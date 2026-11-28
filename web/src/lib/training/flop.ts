@@ -32,7 +32,9 @@ import {
   comboLo,
   FLOP_REPRESENTATIVES,
   flopCards,
+  mapFlop,
   permuteCard,
+  pickedFlop,
   rangesAt,
   SUIT_PERMUTATIONS,
   type ActionInfo,
@@ -87,7 +89,16 @@ export interface FlopSpotOptions extends DealFocus {
   line?: string | null;
   /** Only where the hero sits in this seat (`BB`); any seat when absent (the study plan's flop target, §10 2026-10-31). */
   hero?: ChartPosition | null;
+  /** Only against a villain in this seat; any when absent. */
+  villain?: ChartPosition | null;
   bias?: DealBias;
+  /**
+   * The flop to deal (three cards, the Trainer's picked spot): in its own
+   * suits when the library solved it on the line, else the library's nearest
+   * solved flop (`mapFlop`), as the analysis reads a real hand's. Any held
+   * flop when absent.
+   */
+  cards?: readonly string[] | null;
 }
 
 export interface FlopTrainerSpot {
@@ -192,7 +203,7 @@ export function flopSeatings(charts: ChartSet, options: FlopSpotOptions) {
     return analysisReadsLine(set, line);
   }).map(asRiverLine);
   return riverSeatings({ pot: options.pot, seat: flopFilterSeat(options), role: options.role }, lines).filter(
-    (s) => !options.hero || s.hero === options.hero,
+    (s) => (!options.hero || s.hero === options.hero) && (!options.villain || s.villain === options.villain),
   );
 }
 
@@ -208,6 +219,37 @@ export interface FlopPlan {
   hero: ChartPosition;
   villain: ChartPosition;
   flop: string;
+  /** A picked flop the library holds exactly: its canonical suits back to the picked ones (`permuteCard`). */
+  suits?: readonly number[];
+}
+
+/**
+ * The library flop a picked flop is dealt as: its own canonical key with the
+ * suits back to the picked ones, else the nearest representative the line
+ * holds (random suits). Null when the cards are not a flop or neither is held.
+ */
+export function pickedLibraryFlop(
+  library: Pick<FlopLibrary, "has">,
+  set: string,
+  line: string,
+  cards: readonly string[],
+): { flop: string; suits?: number[] } | null {
+  if (cards.length !== 3 || new Set(cards).size !== 3) return null;
+  let picked: ReturnType<typeof pickedFlop>;
+  try {
+    picked = pickedFlop(cards);
+  } catch {
+    return null;
+  }
+  if (library.has(set, line, picked.key)) {
+    const suits = [0, 1, 2, 3];
+    picked.perm.forEach((to, from) => {
+      suits[to] = from;
+    });
+    return { flop: picked.key, suits };
+  }
+  const mapped = mapFlop(cards, FLOP_REPRESENTATIVES);
+  return library.has(set, line, mapped.representative) ? { flop: mapped.representative } : null;
 }
 
 /**
@@ -217,6 +259,15 @@ export interface FlopPlan {
  */
 export function planFlop(charts: ChartSet, library: Pick<FlopLibrary, "has">, options: FlopSpotOptions, rng: Rng): FlopPlan | null {
   const set = trainerSet(charts, options.set).id;
+  const cards = options.cards && options.cards.length === 3 ? options.cards : null;
+  if (cards) {
+    // A picked flop: the seatings whose line holds it (or its nearest solved flop).
+    const seatings = flopSeatings(charts, options).filter((s) => pickedLibraryFlop(library, set, s.line.id, cards));
+    if (seatings.length === 0) return null;
+    const seating = pickOne(seatings, rng);
+    const held = pickedLibraryFlop(library, set, seating.line.id, cards)!;
+    return { set, line: seating.line, seat: seating.seat, hero: seating.hero, villain: seating.villain, flop: held.flop, ...(held.suits ? { suits: held.suits } : {}) };
+  }
   const seatings = flopSeatings(charts, options).filter((s) => libraryFlops(library, set, s.line.id).length > 0);
   if (seatings.length === 0) return null;
   const seating = pickOne(seatings, rng);
@@ -346,7 +397,7 @@ function attempt(charts: ChartSet, plan: FlopPlan, chunk: FlopChunk, options: Fl
   if (!walked) return null;
 
   // The chunk's suits relabelled: the same canonical flop, so the hand reads this chunk exactly.
-  const perm = pickOne(SUIT_PERMUTATIONS, rng);
+  const perm = plan.suits ?? pickOne(SUIT_PERMUTATIONS, rng);
   const relabel = (code: string) => cardCode(permuteCard(cardIndex(code), perm));
   const board = flopCards(chunk.header.flop).map(relabel);
 

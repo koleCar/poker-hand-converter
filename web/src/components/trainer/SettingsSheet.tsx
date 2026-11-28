@@ -1,8 +1,11 @@
 /**
  * A new training session (`sessions.ts`): its name and its settings, one
  * sheet. Every choice is a row of chips (one click, no dropdown to open),
- * only the rows the chosen mode reads, in three groups - the spot, how the
- * training runs, and what an answer shows. The settings are fixed once the
+ * only the rows the chosen spot reads, in three groups - the spot, how the
+ * training runs, and what an answer shows. The spot is the player's leaks
+ * ("For you"), one picked the Solver's way (`SpotPicker`: the preflop line,
+ * the flop, turn and river, each picked or random), or any of a street that
+ * fits the filters ("Random spots"). The settings are fixed once the
  * session starts; opened from a running session, the sheet starts a new one
  * and says so. Settings another session already trains offer to continue it.
  * A row's longer explanation sits behind an ⓘ beside its label, shown on
@@ -12,7 +15,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "@rail/ui/icon/Icon";
 import type { ChartPosition } from "../../lib/charts";
 import { DEAL_BIASES, FLOP_FACINGS, PLAY_FAMILIES, RIVER_POTS, RIVER_ROLES, RIVER_SEATS } from "../../lib/training";
 import { useTrainerHost } from "./host";
@@ -24,11 +26,12 @@ import {
   INPUTS,
   PAUSES,
   PLAYS,
+  NO_PICK,
   RANGES,
   REPEATS,
+  STREET_MODES,
   TABLES,
   TIMEBANKS,
-  TRAINER_MODES,
   familiesAt,
   flopLinesAt,
   flopSeatsAt,
@@ -37,52 +40,12 @@ import {
   setsFor,
   type TrainerSettings,
 } from "./settings";
+import { lineSettings, PickedSeats, pickedPath, SpotPicker, useCharts } from "./SpotPicker";
+import { RIVER_LINES, RIVER_LINES_HU, flopPlayers } from "../../lib/training";
 import { analyticsAction, sizeLabel } from "./analytics";
 import { ANALYTICS } from "../../lib/stats/analytics";
 import styles from "./trainer.module.css";
-
-interface ChipsProps<T extends string> {
-  label: string;
-  value: T;
-  options: ReadonlyArray<{ value: T; label: string }>;
-  onChange: (value: T) => void;
-  /** What the chosen value does, in the ⓘ's hover box beside the label. */
-  info?: string;
-}
-
-function Chips<T extends string>({ label, value, options, onChange, info }: ChipsProps<T>) {
-  return (
-    <div className={styles.field} role="radiogroup" aria-label={label}>
-      <span className={styles.fieldLabel}>
-        {label}
-        {info ? (
-          <span className={styles.infoTip}>
-            <button type="button" className={styles.infoButton} aria-label={info}>
-              <Icon name="info" />
-            </button>
-            <span className={styles.infoBox} role="tooltip">
-              {info}
-            </span>
-          </span>
-        ) : null}
-      </span>
-      <span className={styles.chips}>
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={option.value === value}
-            className={styles.chip}
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </span>
-    </div>
-  );
-}
+import { Chips } from "./Chips";
 
 export function SettingsSheet({
   initial,
@@ -114,7 +77,11 @@ export function SettingsSheet({
     setSettings((current) => {
       const next = { ...current, ...patch };
       // A whole hand starts preflop or on the flop: a turn or river spot mode becomes the flop.
-      if (next.play === "hand" && !HAND_MODES.includes(next.mode)) next.mode = "flop";
+      if (next.play === "hand" && !HAND_MODES.includes(next.mode)) {
+        next.mode = "flop";
+        next.flopLine = null;
+        next.turnLine = null;
+      }
       return next;
     });
   const auto = defaultName(settings, t);
@@ -137,6 +104,26 @@ export function SettingsSheet({
   const postflop = mode === "flop" || mode === "turn" || mode === "river";
   // A whole hand starts from a heads-up line, and on the flop from its root: what is faced is played out.
   const hand = settings.play === "hand";
+  const source = mode === "focus" ? "focus" : settings.pre !== null ? "pick" : "random";
+  // The picked spot's charts: its line seat by seat, and what keeps it from being trained.
+  const charts = useCharts(settings.set);
+  const path = source === "pick" && charts && mode !== "focus" ? pickedPath(charts, settings, mode) : null;
+  const pickBlocked = source === "pick" && (!path || path.problem !== null);
+  const setSource = (value: string) => {
+    if (value === "focus") onChange({ ...NO_PICK, mode: "focus" });
+    else if (value === "pick") onChange({ ...NO_PICK, ...(charts ? lineSettings(charts, "") : { pre: "", mode: "preflop" }) });
+    else onChange({ ...NO_PICK, mode: mode === "focus" ? "preflop" : mode });
+  };
+  // A random spot's seats: the hero's, then the villain's among the lines that seat plays.
+  const randomSeats = (() => {
+    if (mode === "flop") return flopSeatsAt(set);
+    if (mode === "turn" || mode === "river") {
+      const lines = seatsAt(set).length === 2 ? RIVER_LINES_HU : RIVER_LINES;
+      const live = new Set(lines.flatMap((line) => flopPlayers(line.line, line.seats)));
+      return seatsAt(set).filter((seat) => live.has(seat));
+    }
+    return [];
+  })();
 
   const s = t.sessions;
   return (
@@ -161,7 +148,7 @@ export function SettingsSheet({
           className={styles.nameForm}
           onSubmit={(event) => {
             event.preventDefault();
-            if (!unchanged && name.trim()) onStart(name.trim(), settings);
+            if (!unchanged && !pickBlocked && name.trim()) onStart(name.trim(), settings);
           }}
         >
           <label className={styles.field}>
@@ -196,7 +183,7 @@ export function SettingsSheet({
             <button type="button" className={styles.linkButton} onClick={onClose}>
               {s.cancel}
             </button>
-            <button type="submit" className={twin ? styles.chip : styles.next} disabled={unchanged || !name.trim()}>
+            <button type="submit" className={twin ? styles.chip : styles.next} disabled={unchanged || pickBlocked || !name.trim()}>
               {twin ? s.startAnyway : s.start}
             </button>
           </div>
@@ -204,10 +191,11 @@ export function SettingsSheet({
 
         <section className={styles.sheetSection}>
           <Chips
-            label={t.modesLabel}
-            value={settings.mode}
-            options={TRAINER_MODES.filter((id) => settings.play !== "hand" || HAND_MODES.includes(id)).map((id) => ({ value: id, label: t.modes[id] ?? id }))}
-            onChange={(value) => onChange({ mode: value })}
+            label={t.pick.source}
+            value={source}
+            options={(["focus", "pick", "random"] as const).map((value) => ({ value, label: t.pick.sources[value] }))}
+            onChange={setSource}
+            info={t.pick.sourceHints[source]}
           />
           {canPlayHands ? (
             <Chips label={t.play.label} value={settings.play} options={PLAYS.map((value) => ({ value, label: t.play[value] }))} onChange={(play) => onChange({ play })} />
@@ -221,9 +209,35 @@ export function SettingsSheet({
               label={t.table}
               value={set}
               options={setsFor(mode).map((spec) => ({ value: spec.id, label: t.tableValue(spec.players, spec.stackBb, Boolean(spec.straddle), Boolean(spec.ante)) }))}
-              onChange={(value) => onChange({ set: value, line: null })}
+              onChange={(value) => onChange({ set: value, line: null, ...(source === "pick" ? { ...NO_PICK, pre: "", mode: "preflop" as const } : {}) })}
             />
-            {mode === "preflop" ? (
+            {source === "pick" ? (
+              <>
+                <SpotPicker settings={settings} charts={charts} hand={hand} onChange={onChange} />
+                {path?.players && mode !== "preflop" ? (
+                  <>
+                    <PickedSeats settings={settings} players={path.players} onChange={onChange} />
+                    {hand && mode === "flop" ? null : (
+                      <Chips
+                        label={t.facing}
+                        value={mode !== "flop" && settings.facing === "raise" ? "any" : settings.facing}
+                        options={anyOf(mode === "flop" ? FLOP_FACINGS : (["check", "bet"] as const), t.facings)}
+                        onChange={(facing) => onChange({ facing })}
+                      />
+                    )}
+                  </>
+                ) : null}
+              </>
+            ) : null}
+            {source === "random" ? (
+              <Chips
+                label={t.pick.street}
+                value={mode}
+                options={STREET_MODES.filter((id) => !hand || HAND_MODES.includes(id)).map((id) => ({ value: id, label: t.modes[id] ?? id }))}
+                onChange={(value) => onChange({ mode: value })}
+              />
+            ) : null}
+            {source === "random" && mode === "preflop" ? (
               <>
                 <Chips
                   label={t.family}
@@ -252,7 +266,7 @@ export function SettingsSheet({
                 ) : null}
               </>
             ) : null}
-            {postflop ? (
+            {source === "random" && postflop ? (
               <>
                 <Chips label={t.pot} value={settings.pot} options={anyOf(RIVER_POTS, t.pots)} onChange={(pot) => onChange({ pot })} />
                 <Chips label={t.side} value={settings.side} options={anyOf(RIVER_SEATS, t.sides)} onChange={(side) => onChange({ side })} />
@@ -275,14 +289,34 @@ export function SettingsSheet({
                 ) : null}
               </>
             ) : null}
-            {mode === "flop" ? (
+            {source === "random" && postflop ? (
               <>
                 <Chips
                   label={t.hero}
-                  value={settings.seat && flopSeatsAt(set).includes(settings.seat) ? settings.seat : ""}
-                  options={seatChips(flopSeatsAt(set))}
+                  value={settings.seat && randomSeats.includes(settings.seat) ? settings.seat : ""}
+                  options={seatChips(randomSeats)}
                   onChange={(seat) => onChange({ seat: (seat || null) as ChartPosition | null })}
                 />
+                <Chips
+                  label={t.pick.villain}
+                  value={settings.vs && randomSeats.includes(settings.vs) && settings.vs !== settings.seat ? settings.vs : ""}
+                  options={seatChips(randomSeats.filter((seat) => seat !== settings.seat))}
+                  onChange={(vs) => onChange({ vs: (vs || null) as ChartPosition | null })}
+                />
+                <Chips
+                  label={t.pick.alternate}
+                  value={settings.alternate ? "on" : "off"}
+                  options={[
+                    { value: "off", label: t.off },
+                    { value: "on", label: t.on },
+                  ]}
+                  onChange={(value) => onChange({ alternate: value === "on" })}
+                  info={t.pick.alternateHint}
+                />
+              </>
+            ) : null}
+            {source === "random" && mode === "flop" ? (
+              <>
                 <Chips
                   label={t.line}
                   value={settings.line ?? ""}

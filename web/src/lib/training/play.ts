@@ -333,7 +333,8 @@ function startFlop(charts: ChartSet, library: FlopLibrary, options: FlopSpotOpti
   const set = trainerSet(charts, options.set);
   const plan = planFlop(set, library, options, rng);
   if (!plan) return null;
-  const perm = pickOne(SUIT_PERMUTATIONS, rng);
+  // A picked flop the library holds keeps its own suits.
+  const perm = plan.suits ?? pickOne(SUIT_PERMUTATIONS, rng);
   const flop = flopCards(plan.flop).map((code) => cardCode(permuteCard(cardIndex(code), perm)));
   const preflop = lineActs(set, plan.line.line);
   const base: HandScript = { id: `TP${seed.toString(36)}`, hero: plan.hero, heroCards: null, ...scriptSeats(plan.line), stackBb: set.game.stackBb, preflop };

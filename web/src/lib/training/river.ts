@@ -108,6 +108,50 @@ const PATTERNS: Record<string, StreetPattern> = {
   b75: { id: "b75", steps: [["o", "bet", 0.75], ["i", "call"]] },
 };
 
+/**
+ * The flop and turn lines a picked spot can name, out of position first:
+ * checked through, a check then a bet called, a bet called (33% or 75%).
+ */
+export const STREET_LINES = ["xx", "xb33", "xb75", "b33", "b75"] as const;
+export type StreetLineId = (typeof STREET_LINES)[number];
+
+/** A named street line's pattern; null for a name it does not know. */
+export function streetPattern(id: string | null | undefined): StreetPattern | null {
+  return id && (STREET_LINES as readonly string[]).includes(id) ? PATTERNS[id] : null;
+}
+
+/**
+ * `n` board cards: the fixed ones where they are given, the rest taken from
+ * the shuffled deck in order (skipping the fixed ones). With nothing fixed,
+ * exactly the deck's first `n`, so an unpicked seed deals what it always
+ * did. Null when a fixed card is not a card or is given twice.
+ */
+export function boardFrom(deck: readonly number[], n: number, fixed?: ReadonlyArray<string | null> | null): number[] | null {
+  const pinned = (fixed ?? []).slice(0, n);
+  if (!pinned.some(Boolean)) return deck.slice(0, n);
+  const taken = new Set<number>();
+  const out: Array<number | null> = [];
+  for (let i = 0; i < n; i += 1) {
+    const code = pinned[i];
+    if (!code) {
+      out.push(null);
+      continue;
+    }
+    let index: number;
+    try {
+      index = cardIndex(code);
+    } catch {
+      return null;
+    }
+    if (!(index >= 0 && index < 52) || taken.has(index)) return null;
+    taken.add(index);
+    out.push(index);
+  }
+  const rest = deck.filter((card) => !taken.has(card));
+  let k = 0;
+  return out.map((card) => card ?? rest[k++]);
+}
+
 /** How often each pattern is played, by who has the initiative (the preflop raiser). */
 export const PATTERN_WEIGHTS: Record<"ip" | "oop" | "none", Record<"flop" | "turn", Array<[string, number]>>> = {
   // The preflop raiser in position: c-bets or checks back; the caller rarely leads.
@@ -163,6 +207,14 @@ export interface RiverSpotOptions extends DealFocus {
   hero?: ChartPosition | null;
   /** Only lines against this villain; any when absent. */
   villain?: ChartPosition | null;
+  /** Only this line, by id (`btn-bb`): the Trainer's picked spot. Any that fits when absent. */
+  line?: string | null;
+  /** Cards the board must hold, by position (null: drawn); the rest are dealt as always. */
+  board?: ReadonlyArray<string | null> | null;
+  /** The flop played this way (`STREET_LINES`) rather than drawn from the common patterns. */
+  flopLine?: StreetLineId | null;
+  /** The turn played this way. */
+  turnLine?: StreetLineId | null;
 }
 
 /** The seat a spot filter pins: a `facing` filter is an in-position spot by definition. */
@@ -412,7 +464,7 @@ export interface RiverSetup {
 export function riverSetup(charts: ChartSet, options: RiverSpotOptions, rng: Rng, seed: number): RiverSetup | null {
   // The set the preflop is dealt from; `charts` (the library) is what the walk and the solve read, as the analysis does.
   const set = trainerSet(charts, options.set);
-  const lines = riverLines(set, options.pot ?? "any");
+  const lines = riverLines(set, options.pot ?? "any").filter((l) => !options.line || l.id === options.line);
   if (lines.length === 0) return null;
   let line: RiverLine;
   let seat: RiverSeat;
@@ -435,16 +487,20 @@ export function riverSetup(charts: ChartSet, options: RiverSpotOptions, rng: Rng
   const initiative = raiser === null ? "none" : raiser === ip ? "ip" : "oop";
 
   const deck = shuffled(rng);
-  const board = deck.slice(0, 5).map(cardCode);
+  const boardIdx = boardFrom(deck, 5, options.board);
+  if (!boardIdx) return null;
+  const board = boardIdx.map(cardCode);
   const preflop = lineActs(set, line.line);
   const stackBb = set.game.stackBb;
   const base: HandScript = { id: `TR${seed.toString(36)}`, hero, heroCards: null, ...scriptSeats(line), stackBb, preflop, board };
 
   // Flop and turn, sized against the pot as it stands.
   const afterPre = scriptMoney(base);
-  const flop = patternActs(drawPattern(PATTERN_WEIGHTS[initiative].flop, rng), oop, ip, afterPre.pot, Math.min(afterPre.behind[oop], afterPre.behind[ip]));
+  const flopPattern = streetPattern(options.flopLine) ?? drawPattern(PATTERN_WEIGHTS[initiative].flop, rng);
+  const flop = patternActs(flopPattern, oop, ip, afterPre.pot, Math.min(afterPre.behind[oop], afterPre.behind[ip]));
   const afterFlop = scriptMoney({ ...base, flop });
-  const turn = patternActs(drawPattern(PATTERN_WEIGHTS[initiative].turn, rng), oop, ip, afterFlop.pot, Math.min(afterFlop.behind[oop], afterFlop.behind[ip]));
+  const turnPattern = streetPattern(options.turnLine) ?? drawPattern(PATTERN_WEIGHTS[initiative].turn, rng);
+  const turn = patternActs(turnPattern, oop, ip, afterFlop.pot, Math.min(afterFlop.behind[oop], afterFlop.behind[ip]));
   const toRiver: HandScript = { ...base, flop, turn, river: [] };
   const money = scriptMoney(toRiver);
   const potBb = money.streetPot.river ?? 0;
@@ -468,7 +524,6 @@ export function riverSetup(charts: ChartSet, options: RiverSpotOptions, rng: Rng
     if (standIn < 0 || walk.riverStart.hero[c] > walk.riverStart.hero[standIn]) standIn = c;
   }
   if (standIn < 0 || !(walk.riverStart.hero[standIn] > 0)) return null;
-  const boardIdx = deck.slice(0, 5);
   const heroFirst = seat === "oop";
   const solve = solveRiverSpot({
     hand,

@@ -17,7 +17,10 @@ import { GRADES, type DecisionAnalysis, type Grade } from "../../lib/analysis/ty
 import type { TrainerSpot } from "../../lib/training";
 import { ANALYTICS } from "../../lib/stats/analytics";
 import type { TrainerDict } from "./host";
-import { DEFAULT_SETTINGS, parseSettings, settingsFields, type Repeat, type SpotRequest, type TrainerSettings } from "./settings";
+import { walkLine } from "../../lib/analysis/reports";
+import { flopPlayersOf } from "../../lib/analysis/flopLibrary";
+import { streetPattern } from "../../lib/training";
+import { DEFAULT_SETTINGS, parseSettings, seatsAt, settingsFields, type Repeat, type SpotRequest, type TrainerSettings } from "./settings";
 
 /** The deal that gives a spot again. */
 export interface SpotRef {
@@ -235,7 +238,50 @@ export function earlierOn(answers: readonly SessionAnswer[], key: string): Sessi
 /* --------------------------------------------------------------- names - */
 
 /** A session's name from its settings: "BB vs BTN open", "Flop · BTN vs BB · facing a bet". */
+/**
+ * A picked spot in a few words: the preflop line ("BTN open, BB call"), then
+ * where it is trained - preflop the seat to act, else the street with the
+ * picked cards and how each street before went ("Turn · AhKd7c X-B33-C").
+ */
+export function pickedText(s: TrainerSettings, t: TrainerDict): string {
+  const seats = seatsAt(s.set);
+  const line = s.pre ?? "";
+  const { steps, next } = walkLine(line, seats);
+  let raises = 0;
+  const acts = steps
+    .filter((step) => step.code !== "f")
+    .map((step) => {
+      if (step.code === "r") {
+        raises += 1;
+        return `${step.position} ${raises === 1 ? "open" : `${raises + 1}-bet`}`;
+      }
+      if (step.code === "a") return `${step.position} all-in`;
+      if (step.code === "k") return `${step.position} check`;
+      return `${step.position} ${raises === 0 ? "limp" : "call"}`;
+    });
+  const parts = [acts.join(", ")];
+  if (s.mode === "preflop" || s.mode === "focus") {
+    // Nobody has acted yet: the first seat's open ("UTG first in").
+    if (next) parts.push(acts.length > 0 ? next : t.sessions.names.firstIn(next));
+    return parts.filter(Boolean).join(" · ");
+  }
+  const short = (id: string | null) =>
+    (streetPattern(id)?.steps ?? []).map(([, type, size]) => (type === "bet" ? `B${Math.round((size ?? 0) * 100)}` : type === "call" ? "C" : "X")).join("-");
+  const board = [s.flopCards ?? "???", s.flopLine ? short(s.flopLine) : null, s.flopLine ? (s.turnCard ?? "?") : null, s.turnLine ? short(s.turnLine) : null, s.turnLine ? (s.riverCard ?? "?") : null]
+    .filter(Boolean)
+    .join(" ");
+  parts.push(t.modes[s.mode] ?? s.mode);
+  if (s.flopCards || s.flopLine) parts.push(board);
+  if (s.side !== "any" && line) {
+    const [oop, ip] = flopPlayersOf(line, seats);
+    parts.push(`${t.hero} ${s.side === "oop" ? oop : ip}`);
+  }
+  if (s.alternate) parts.push(t.pick.alternate.toLowerCase());
+  return parts.filter(Boolean).join(" · ");
+}
+
 export function defaultName(s: TrainerSettings, t: TrainerDict): string {
+  if (s.pre !== null && s.mode !== "focus") return `${pickedText(s, t)}${s.play === "hand" ? ` · ${t.play.hand.toLowerCase()}` : ""}`.slice(0, 60);
   const n = t.sessions.names;
   const lang = t.lang === "hr" ? "hr" : "en";
   let name: string;
