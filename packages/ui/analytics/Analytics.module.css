@@ -316,7 +316,7 @@
 .spotHead,
 .spot {
   display: grid;
-  grid-template-columns: minmax(140px, 240px) 64px minmax(0, 1fr) minmax(0, 1fr) minmax(110px, 150px) 64px;
+  grid-template-columns: minmax(140px, 1fr) 64px 52px minmax(100px, 180px) 72px 64px 84px;
   gap: var(--space-3);
   align-items: center;
 }
@@ -346,9 +346,24 @@
 }
 
 /* The row's cells, placed in order here (not by the row's areas). */
-.spot .gap,
+.spot .you,
+.spot .track,
+.spot .target,
 .spot .cost {
   grid-area: auto;
+}
+
+.spot .track {
+  block-size: 14px;
+}
+
+.spot .dot {
+  inset-block-start: 1px;
+}
+
+.spotGo {
+  justify-self: end;
+  font-size: var(--font-size-sm);
 }
 
 .spot .spotName {
@@ -556,8 +571,7 @@
 }
 
 .columnCost.loss,
-.blockCost.loss,
-.findingCost.loss {
+.blockCost.loss {
   color: var(--loss-fg);
 }
 
@@ -632,99 +646,10 @@ button.openStat:hover {
 }
 
 /* ----------------------------------------------------------- Overview
-   The findings as cards under the graph, the stats in range as pills. */
-
-.findings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.finding {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.findingHead {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 110px;
-  gap: var(--space-3);
-  align-items: start;
-  inline-size: 100%;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-3);
-  background: var(--surface-raised);
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.findingHead:hover {
-  background: var(--surface-hover);
-}
-
-.findingHead:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 1px;
-}
-
-.findingHead.open {
-  border-color: var(--border-strong);
-}
-
-.findingNumber {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-bold);
-  line-height: 1.1;
-}
-
-.findingBody {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-inline-size: 0;
-}
-
-.headline {
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.35;
-}
-
-.evidence {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-
-.evidence b {
-  font-variant-numeric: tabular-nums;
-}
+   The plan under the graph, the stats in range as pills. */
 
 .dim {
   color: var(--text-tertiary);
-}
-
-.findingCost {
-  display: flex;
-  flex-direction: column;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-
-.findingCost span {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-2xs, var(--font-size-xs));
-  font-weight: var(--font-weight-regular);
 }
 
 .findingDetail {
@@ -751,6 +676,112 @@ button.openStat:hover {
 
 .why a {
   flex: none;
+}
+
+/* The plan (board PL-A-Overview): one row per finding, costliest first. */
+.plan {
+  display: flex;
+  flex-direction: column;
+}
+
+.planTop {
+  display: flex;
+  justify-content: flex-end;
+  padding-block-end: var(--space-2);
+}
+
+.planHead,
+.planRow {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 52px 180px 72px 64px 104px;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.planHead {
+  padding: 0 var(--space-2) var(--space-1);
+  border-block-end: 1px solid var(--border-default);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--letter-spacing-wide);
+}
+
+.planHead .end {
+  text-align: end;
+}
+
+.planItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.planItem.open {
+  padding-block-end: var(--space-3);
+}
+
+.planRow {
+  padding: var(--space-2);
+  border-radius: var(--radius-2);
+}
+
+.planRow:hover {
+  background: var(--surface-hover);
+}
+
+.planRow > .you,
+.planRow > .track,
+.planRow > .target,
+.planRow > .cost {
+  grid-area: auto;
+}
+
+.planNumber {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.planOpen {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.planOpen b {
+  font-weight: var(--font-weight-semibold);
+}
+
+.planOpen span {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planOpen:hover b {
+  color: var(--text-link);
+}
+
+.planOpen:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.planGo {
+  justify-self: end;
 }
 
 .inRange {
@@ -1259,6 +1290,26 @@ a.handLink:focus-visible {
    A phone: a row is the name with the number and the cost, the track
    under it, then the gap and the times; the target is the band itself. */
 @media (width <= 720px) {
+  /* The plan: number, name, you and cost; the track and the target wait for a wider screen. */
+  .planHead {
+    display: none;
+  }
+
+  .planRow {
+    grid-template-columns: 20px minmax(0, 1fr) auto auto;
+    row-gap: var(--space-1);
+  }
+
+  .planRow > .track,
+  .planRow > .target {
+    display: none;
+  }
+
+  .planGo {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+
   /* The tabs are one row that scrolls sideways, as the breakdown's. */
   .tabs {
     flex-wrap: nowrap;
@@ -1292,17 +1343,15 @@ a.handLink:focus-visible {
     display: none;
   }
 
+  /* A spot: the name, you, the cost and Practise; the decisions, track and target wait for a wider screen. */
   .spot {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .spot > * {
-    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
   }
 
   .spot > .n,
-  .spot > .spotName {
-    grid-column: auto;
+  .spot > .track,
+  .spot > .target {
+    display: none;
   }
 
   .detail {
@@ -1320,11 +1369,6 @@ a.handLink:focus-visible {
 
   .openWide {
     display: none;
-  }
-
-  .findingHead {
-    grid-template-columns: 20px minmax(0, 1fr) auto;
-    padding: var(--space-3);
   }
 
   .findingDetail {

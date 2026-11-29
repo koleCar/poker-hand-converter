@@ -17,7 +17,7 @@
 "use client";
 
 import { RailLoader } from "@rail/ui/loader/RailLoader";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GRADES } from "../../lib/analysis/types";
 import { CHART_SETS } from "../../lib/charts";
 import type { FocusArea } from "../../lib/training/plan";
@@ -54,6 +54,8 @@ export interface SessionTrainerProps {
   onPlayed?: () => void;
   /** The Analytics spot is dealt as near as the dealers can (the bar says so). */
   approximate?: boolean;
+  /** In place of the Analytics bar: the plan's strip while a plan runs (`PlanRun.tsx`). */
+  banner?: ReactNode;
 }
 
 export function SessionTrainer({
@@ -68,6 +70,7 @@ export function SessionTrainer({
   play = null,
   onPlayed,
   approximate = false,
+  banner = null,
 }: SessionTrainerProps) {
   const host = useTrainerHost();
   const { t } = host;
@@ -213,7 +216,7 @@ export function SessionTrainer({
         </button>
       </div>
 
-      {settings.from ? <AnalyticsBar from={settings.from} size={settings.size} approximate={approximate} /> : null}
+      {banner ?? (settings.from ? <AnalyticsBar from={settings.from} size={settings.size} approximate={approximate} /> : null)}
 
       {settings.mode === "focus" ? (
         <FocusBar

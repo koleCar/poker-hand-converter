@@ -50,8 +50,9 @@ import type {
   StatGroupDef,
 } from "../model/checker";
 import type { Graph } from "../reports/model";
-import { checkStats, type CheckerSumsIn } from "../model/checker";
+import { bandHalf, checkStats, toneOf, type CheckerSumsIn } from "../model/checker";
 import type { CheckerFilters } from "./model";
+import { parseSpot, spotKeyOf } from "./spot";
 
 /* --------------------------------------------------- no target yet -- */
 
@@ -709,6 +710,116 @@ export function practiseQuery(finding: CheckerFinding): string {
   if (finding.why.handClass) query.set("classes", finding.why.handClass);
   setFigures(query, { player: finding.why.spotPlayer, target: finding.why.spotTarget, cost: finding.cost, tone: finding.tone });
   return query.toString();
+}
+
+/* ------------------------------------------------------------- Plan -- */
+
+/** Findings the plan lists, costliest first. */
+export const PLAN_MAX = 8;
+/** A spot with fewer analysed decisions is trained with its neighbours: the same pot and role at any seat, else every spot. */
+export const PLAN_SAMPLE = 100;
+
+/** One spot of the training plan: a finding, where to practise it and how far off it is there. */
+export interface PlanItem {
+  finding: CheckerFinding;
+  /** The spot dealt: the finding's costliest, its pot and role at any seat (`pot|role||`) under {@link PLAN_SAMPLE}, '' every spot. */
+  spot: string;
+  /** Analysed decisions behind the figures. */
+  n: number;
+  player: number | null;
+  target: number | null;
+  bandLow: number | null;
+  bandHigh: number | null;
+  tone: CheckerTone;
+  /** The Trainer's query (`from=analytics…`); null when the lead stat is not one the Trainer deals (a coded stat). */
+  query: string | null;
+}
+
+type PlanFigures = Pick<PlanItem, "n" | "player" | "target" | "bandLow" | "bandHigh" | "tone">;
+
+const figuresOfRow = (row: CheckerFigures): PlanFigures => ({
+  n: row.n,
+  player: row.player,
+  target: row.target,
+  bandLow: row.bandLow,
+  bandHigh: row.bandHigh,
+  tone: row.tone,
+});
+
+/** Rows summed: the player's and the target's rate over all their decisions, judged with the stat's band. */
+function mergedFigures(stat: CatalogueStat | undefined, rows: readonly CheckerRow[]): PlanFigures {
+  const n = rows.reduce((sum, row) => sum + row.n, 0);
+  const taken = rows.reduce((sum, row) => sum + row.taken, 0);
+  const judged = rows.filter((row) => row.target !== null);
+  const judgedN = judged.reduce((sum, row) => sum + row.n, 0);
+  const player = n > 0 ? (taken * 100) / n : null;
+  const target = judgedN > 0 ? judged.reduce((sum, row) => sum + (row.target ?? 0) * row.n, 0) / judgedN : null;
+  if (player === null || target === null || !stat) return { n, player, target, bandLow: null, bandHigh: null, tone: n > 0 ? "few" : "none" };
+  const half = bandHalf(target / 100, n, stat.band.floor);
+  return {
+    n,
+    player,
+    target,
+    bandLow: Math.max(0, target - half),
+    bandHigh: Math.min(100, target + half),
+    tone: toneOf(player - target, half, n, stat.sample.min),
+  };
+}
+
+/**
+ * The training plan (canvas board PL-A-Overview): the costliest findings in
+ * order, each with the spot to practise. The finding's costliest spot when
+ * it has {@link PLAN_SAMPLE} analysed decisions; under that the same pot and
+ * role at every seat, and under that again every spot of the stat, so a
+ * drill never chases a handful of hands.
+ */
+export function planOf(catalogue: Catalogue, result: CheckerResult, max = PLAN_MAX): PlanItem[] {
+  return result.findings.slice(0, max).map((finding) => {
+    const stat = catalogue.get(finding.lead);
+    const checked = result.stats.find((entry) => entry.id === finding.lead) ?? null;
+    const rows = (checked?.spots ?? []).filter((row) => row.key !== "" && row.n > 0);
+    const own = finding.why.spot ? rows.find((row) => row.key === finding.why.spot) : undefined;
+    let spot = "";
+    let figures: PlanFigures | null = null;
+    if (own && own.n >= PLAN_SAMPLE) {
+      spot = own.key;
+      figures = figuresOfRow(own);
+    } else if (own) {
+      const { pot, role } = parseSpot(own.key);
+      const near = rows.filter((row) => {
+        const other = parseSpot(row.key);
+        return other.pot === pot && other.role === role;
+      });
+      const merged = mergedFigures(stat, near);
+      if (merged.n >= PLAN_SAMPLE) {
+        spot = spotKeyOf({ pot, role, hero: "", opponent: "" });
+        figures = merged;
+      }
+    }
+    figures ??= checked ? figuresOfRow(checked) : mergedFigures(stat, rows);
+    let query: string | null = null;
+    if (stat?.kind === "rate" || stat?.kind === "share") {
+      const params = new URLSearchParams({ from: "analytics", stat: finding.lead });
+      if (spot) params.set("spot", spot);
+      if (finding.why.handClass) params.set("classes", finding.why.handClass);
+      setFigures(params, { player: figures.player, target: figures.target, cost: finding.cost, tone: figures.tone });
+      query = params.toString();
+    }
+    return { finding, spot, ...figures, query };
+  });
+}
+
+/**
+ * The Trainer's query for the whole plan (canvas board PL-C-Session):
+ * `from=plan&p=<item query>&p=…`, the trainable items in the plan's order.
+ * The Trainer reads each `p` as an Analytics link (`planLink`).
+ */
+export function planQuery(items: readonly PlanItem[]): string | null {
+  const queries = items.map((item) => item.query).filter((query): query is string => query !== null);
+  if (queries.length === 0) return null;
+  const params = new URLSearchParams({ from: "plan" });
+  for (const query of queries) params.append("p", query);
+  return params.toString();
 }
 
 /* ------------------------------------------------------- Drill-down -- */

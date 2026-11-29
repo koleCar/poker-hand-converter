@@ -30,6 +30,8 @@ import {
   isOff,
   isUncovered,
   spotLines,
+  trackOf,
+  drillQuery,
   type AllStatsOrder,
   type AllStatsRow,
   type AllStatsShow,
@@ -117,6 +119,8 @@ export interface AllStatsProps {
   partial?: boolean;
   /** The surface filling the checker's rows: hands left (Step 12). */
   filling?: number | null;
+  /** The Trainer's link for a query: a spot's "Practise ▸". */
+  practiseHref?: ((query: string) => string) | undefined;
 }
 
 export function AllStats({
@@ -130,6 +134,7 @@ export function AllStats({
   error = null,
   partial = false,
   filling = null,
+  practiseHref,
 }: AllStatsProps) {
   const ui = useUiStrings();
   const words = ui.analytics;
@@ -180,7 +185,7 @@ export function AllStats({
                   locked={locked}
                   onToggle={() => setOpen(open === item.stat.id ? null : item.stat.id)}
                 />
-                {!locked && open === item.stat.id ? <StatSpots catalogue={catalogue} result={result} stat={item.stat} /> : null}
+                {!locked && open === item.stat.id ? <StatSpots catalogue={catalogue} result={result} stat={item.stat} practiseHref={practiseHref} /> : null}
               </Fragment>
             ),
           )}
@@ -263,19 +268,13 @@ function StatRow({
   );
 }
 
-/** The class a stat counts, as a bar's word. */
-function actionOf(stat: CatalogueStat): BarPart["action"] | null {
-  if (stat.kind !== "rate") return null;
-  if (stat.class === "vpip") return "play";
-  if (stat.class === "pfr") return "raise";
-  return stat.class;
-}
-
 /**
- * A stat's spots, open (All stats' row, a Streets block, an Overview
- * finding): each spot's fold / call / raise for the player over the target's,
- * the gap and the cost, then the bars' key. A share or a coded stat says what
- * it counts instead.
+ * A stat's spots, open (All stats' row, a Streets block, an Overview plan
+ * row): one line per spot - the spot, its decisions, you (in your tone) on
+ * the band track, the target band, the cost and "Practise ▸", which opens
+ * the Trainer on that spot alone (`drillQuery`). The fold / call / raise
+ * split of each spot is the drill-down's ("All spots, sizes and hands").
+ * A share or a coded stat says what it counts instead.
  */
 export function StatSpots({
   catalogue,
@@ -283,6 +282,7 @@ export function StatSpots({
   stat,
   className,
   limit,
+  practiseHref,
 }: {
   catalogue: Catalogue;
   result: CheckerResult | null;
@@ -291,6 +291,8 @@ export function StatSpots({
   className?: string;
   /** Show the first (costliest) spots only, with a toggle for the rest. */
   limit?: number;
+  /** The Trainer's link for a query; absent: no "Practise ▸". */
+  practiseHref?: ((query: string) => string) | undefined;
 }) {
   const ui = useUiStrings();
   const words = ui.analytics;
@@ -307,10 +309,6 @@ export function StatSpots({
   }
   const checked = result?.stats.find((entry) => entry.id === stat.id);
   const source = checked?.source ? (words.checker.source[checked.source] ?? s.target) : s.target;
-  const hasCall = lines.some((line) => line.you?.some((part) => part.action === "call" || part.action === "play"));
-  const hasRaise = lines.some((line) => line.you?.some((part) => part.action === "raise"));
-  const hasRest = lines.some((line) => line.you?.some((part) => part.action === "rest"));
-  const bet = stat.class === "bet";
   return (
     <div className={box}>
       {lines.length === 0 ? (
@@ -320,13 +318,14 @@ export function StatSpots({
           <div className={styles.spotHead} aria-hidden="true">
             <span>{s.spots.spot}</span>
             <span className={styles.end}>{s.heads.times}</span>
-            <span>{s.spots.you}</span>
+            <span className={styles.end}>{s.spots.you}</span>
+            <span />
             <span>{source}</span>
-            <span>{s.heads.gap}</span>
             <span className={styles.end}>{words.screen.figures.per100(words.screen.figures.bb)}</span>
+            <span />
           </div>
           {(limit === undefined || all ? lines : lines.slice(0, limit)).map((line) => (
-            <SpotRow key={line.row.key} stat={stat} row={line.row} you={line.you} target={line.target} bet={bet} />
+            <SpotRow key={line.row.key} stat={stat} row={line.row} practiseHref={practiseHref} />
           ))}
         </>
       )}
@@ -337,80 +336,52 @@ export function StatSpots({
             {all ? s.fewerSpots : s.allSpots(countIn(ui.intlLocale, lines.length))}
           </button>
         ) : null}
-        <span className={styles.key}>
-          {bet ? (
-            <span>
-              <i className={styles.bet} />
-              {s.bars.bet}
-            </span>
-          ) : (
-            <>
-              <span>
-                <i className={styles.fold} />
-                {s.bars.fold}
-              </span>
-              {hasCall ? (
-                <span>
-                  <i className={styles.call} />
-                  {s.bars.call}
-                </span>
-              ) : null}
-              {hasRaise ? (
-                <span>
-                  <i className={styles.raise} />
-                  {s.bars.raise}
-                </span>
-              ) : null}
-            </>
-          )}
-          {hasRest || bet ? <span>{bet ? s.bars.check : s.bars.other}</span> : null}
-          <span>{s.key}</span>
-        </span>
       </div>
     </div>
   );
 }
 
-function SpotRow({
-  stat,
-  row,
-  you,
-  target,
-  bet,
-}: {
-  stat: CatalogueStat;
-  row: CheckerRow;
-  you: BarPart[] | null;
-  target: BarPart[] | null;
-  bet: boolean;
-}) {
+function SpotRow({ stat, row, practiseHref }: { stat: CatalogueStat; row: CheckerRow; practiseHref?: ((query: string) => string) | undefined }) {
   const ui = useUiStrings();
   const words = ui.analytics;
   const s = words.screen.stats;
   const locale = ui.intlLocale;
   const name = spotName(row.key, words.spot);
-  const action = actionOf(stat);
-  const named = action === null || action === "rest" ? null : s.bars[action];
   const uncovered = isUncovered(row);
-  const gap =
-    row.player !== null && row.target !== null && named
-      ? s.spotGap(named, rateIn(row.player, words, locale), rateIn(row.target, words, locale))
-      : uncovered
-        ? words.checker.noTargetYet
-        : row.player !== null
-          ? rateIn(row.player, words, locale)
-          : words.checker.noTarget;
+  const tone = TONE[row.tone] ?? styles.none;
+  const track = trackOf(row.bandLow, row.bandHigh, row.player);
   const cost = isOff(row.tone) || row.tone === "few" ? costIn(row.cost, locale) : null;
+  const query = drillQuery(stat.id, row.key, null, [], { player: row.player, target: row.target, cost: row.cost, tone: row.tone });
   return (
     <div className={styles.spot}>
       <span className={styles.spotName} title={name}>
         {name}
       </span>
       <span className={styles.n}>{countIn(locale, uncovered ? row.opps : row.n)}</span>
-      <ActionBar parts={you} who={s.you} bet={bet} />
-      <ActionBar parts={target} who={s.target} bet={bet} reference />
-      <span className={`${styles.gap} ${TONE[row.tone] ?? ""}`}>{gap}</span>
+      <span className={`${styles.you} ${tone}`}>{row.player === null ? "—" : rateIn(row.player, words, locale)}</span>
+      <span className={styles.track}>
+        {track ? (
+          <>
+            <i className={styles.band} style={{ insetInlineStart: `${track.bandLeft}%`, inlineSize: `${track.bandWidth}%` }} />
+            {track.dot !== null ? <i className={`${styles.dot} ${tone}`} style={{ insetInlineStart: `${track.dot}%` }} /> : null}
+          </>
+        ) : null}
+      </span>
+      <span className={styles.target}>
+        {row.bandLow !== null && row.bandHigh !== null
+          ? s.range(fixedIn(locale, 0)(row.bandLow), fixedIn(locale, 0)(row.bandHigh))
+          : uncovered
+            ? words.checker.noTargetYet
+            : "—"}
+      </span>
       <span className={`${styles.cost} ${cost ? styles.loss : styles.nil}`}>{cost ?? "—"}</span>
+      <span className={styles.spotGo}>
+        {practiseHref ? (
+          <a className={styles.link} href={practiseHref(query)}>
+            {words.screen.overview.plan.practise}
+          </a>
+        ) : null}
+      </span>
     </div>
   );
 }

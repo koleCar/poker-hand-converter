@@ -447,6 +447,27 @@ export const trainerEn = {
     playOn: "Go on with the drill",
   },
 
+  /** The plan from Analytics (canvas board PL-C-Session): pick the spots and the hands per spot, then one spot after another. */
+  plan: {
+    title: "Practise the plan",
+    perSpot: "Hands per spot",
+    total: (hands: number) => `${num(hands)} hands`,
+    start: "Start",
+    cancel: "Cancel",
+    spotOf: (index: number, count: number) => `Spot ${num(index)} of ${num(count)}`,
+    count: (done: number, per: number) => `${num(done)} / ${num(per)}`,
+    next: "Next spot ▸",
+    skip: "Skip",
+    finish: "Finish ▸",
+    end: "End plan",
+    done: "Plan done",
+    hands: "Hands",
+    drill: "This plan",
+    target: "Reference",
+    again: "Practise again",
+    sessions: "Sessions",
+  },
+
   session: {
     label: "This session",
     answers: "Hands",
