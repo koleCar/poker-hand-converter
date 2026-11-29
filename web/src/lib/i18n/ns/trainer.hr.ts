@@ -433,6 +433,26 @@ export const trainerHr = {
     playOn: "Nastavi s vježbom",
   },
 
+  plan: {
+    title: "Vježbaj plan",
+    perSpot: "Ruku po spotu",
+    total: (hands: number) => `${num(hands)} ruku`,
+    start: "Kreni",
+    cancel: "Odustani",
+    spotOf: (index: number, count: number) => `Spot ${num(index)} od ${num(count)}`,
+    count: (done: number, per: number) => `${num(done)} / ${num(per)}`,
+    next: "Sljedeći spot ▸",
+    skip: "Preskoči",
+    finish: "Završi ▸",
+    end: "Prekini plan",
+    done: "Plan gotov",
+    hands: "Ruke",
+    drill: "Ovaj plan",
+    target: "Referenca",
+    again: "Vježbaj ponovo",
+    sessions: "Sesije",
+  },
+
   session: {
     label: "Ova sesija",
     answers: "Ruke",

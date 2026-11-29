@@ -715,7 +715,19 @@ Status: done in 96824995 (2026-11-22)
   board's); open, it shows `findingWhy`, "Practise this ▸" and the lead
   stat's spots (`StatSpots`). Below: "In range" pills, then "All stats →"
   and "How your pool plays →" (switch the tab).
-- **"Practise this ▸"** links to the Trainer route Step 9 names, with
+- **Training plan (2026-11-29, canvas page `ideas-plan`, boards PL-A-Overview
+  + PL-C-Session):** the three cards became an ordered plan, `planOf` in
+  `packages/ui/analytics/view.ts`: up to 8 findings, costliest first, a row
+  each (headline, stat and spot, you on the band track, the target band, the
+  cost, "Practise ▸"); the first row open (why + `StatSpots`). Each row
+  practises the finding's costliest spot when it has 100+ analysed decisions
+  (`PLAN_SAMPLE`); under that the same pot and role at any seat
+  (`pot|role||`), under that every spot, with the figures of what is dealt.
+  "Practise the plan ▸" sends every trainable row as one link
+  (`planQuery`: `from=plan&p=<row query>&p=…`); the Trainer side is
+  docs/TRAINER.md §9. Everything stays in the Analysis tab; Reports is
+  untouched.
+- **"Practise this ▸"** (before the plan) linked to the Trainer route Step 9 names, with
   `practiseQuery(finding)` = `from=analytics&stat=<lead>&spot=<why.spot>`
   `&classes=<why.handClass>` (no `size`: the finding has none). Web:
   `/analysis/train?…` (the Trainer ignores the keys until Step 9; checked

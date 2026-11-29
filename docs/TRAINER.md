@@ -342,7 +342,29 @@ next hand and a villain seat and alternating seats.
   (`pause: "never"`), moves on after every answer like a right one does under
   "Wait only after a mistake" (with its Stay link).
 
-## 9. Not in this version
+## 9. The plan from Analytics (2026-11-29)
+
+Analytics' Overview lists the player's findings as an ordered plan and
+"Practise the plan ▸" opens the Trainer with `from=plan&p=<query>&p=…`
+(docs/ANALYTICS.md Step 7; canvas boards PL-A-Overview, PL-C-Session).
+
+- `planLink` (`analytics.ts`) reads each `p` as an Analytics link, in order,
+  dropping repeats and stats the Trainer cannot deal. Web: `WebTrainer`'s
+  query; app: the `#/trainer/<param>` route (`linkOfParam`).
+- `PlanRun.tsx`: `PlanSheet` (the spots, all ticked, and 10 / 20 / 30 hands
+  per spot, remembered in `rail.trainer.planPer`), `PlanStrip` (in place of
+  the From Analytics bar: a segment per spot, "Spot 2 of 6", the spot,
+  `done / per`, Skip → "Next spot ▸" once the hands are done, End plan) and
+  `PlanDone` (per spot: hands, the rate in this plan, the reference on the
+  same hands, each linking back to the stat in Analysis).
+- Each spot trains in its own Analytics session (`openLink` in `Trainer.tsx`,
+  the same twin rule as a single "Practise ▸"), so its answers stay with
+  that spot. The run itself is only in memory: left halfway, the plan starts
+  again from Analytics.
+- An any-seat spot (`pot|role||`) is no longer "approximate": any seat is
+  what it asks for.
+
+## 10. Not in this version
 
 - The app's sessions are per computer, not in the account.
 - Whole-hand decisions are kept in a session but never dealt again (a hand's

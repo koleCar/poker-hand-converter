@@ -1,26 +1,29 @@
 /**
- * Overview under the graph (docs/ANALYTICS.md Step 7; board AN-Main,
- * "Overview"): the three costliest findings (`checkStats`' `findings`) as
- * cards - the headline, its stats against their targets, the cost - each
- * opening to its why-sentence, "Practise this ▸" and the lead stat's spots
+ * Overview under the graph (docs/ANALYTICS.md Step 7; canvas board
+ * PL-A-Overview): the training plan - the costliest findings in order, each
+ * a row with the spot to practise, the player against the target there on
+ * the band track, the cost and "Practise ▸" - and "Practise the plan ▸",
+ * which takes the trainable rows to the Trainer as one plan (board
+ * PL-C-Session). A row opens to its why-sentence and the lead stat's spots
  * (`StatSpots`, as in All stats). Below them the stats in range as pills,
  * and the ways on to All stats and Pool. With nothing off target, one line
  * and the pills.
  *
- * Pro (`lock`): the graph above stays; the findings, the pills and the
- * targets are held back behind the surface's lock.
+ * Pro (`lock`): the graph above stays; the plan, the pills and the targets
+ * are held back behind the surface's lock.
  */
 import { useState, type ReactNode } from "react";
 
 import { useUiStrings } from "../i18n";
 import { RailLoader } from "../loader/RailLoader";
-import type { Catalogue, CheckerFinding, CheckerResult } from "../model/checker";
+import type { Catalogue, CheckerResult } from "../model/checker";
 import { fixedIn } from "../stats/format";
 import { SPOTS_SHOWN, StatSpots, TONE, costIn, hoverOf, rateIn } from "./AllStats";
+import { spotName } from "./spot";
 import styles from "./Analytics.module.css";
 import { findingHeadline, findingWhy, statName } from "./findings";
 import { PendingLine, pendingOf } from "./States";
-import { overviewOf, practiseQuery, type AnalyticsView } from "./view";
+import { overviewOf, planOf, planQuery, trackOf, type AnalyticsView, type PlanItem } from "./view";
 import { Dismissible } from "../notice/Dismissible";
 
 export interface OverviewProps {
@@ -35,7 +38,7 @@ export interface OverviewProps {
   partial?: boolean;
   /** Another tab: All stats, Pool. */
   onView: (view: AnalyticsView) => void;
-  /** The Trainer's link for a finding's query (`practiseQuery`); absent: "Practise this" is not offered. */
+  /** The Trainer's link for a query (a plan row's, the whole plan's `planQuery`); absent: "Practise" is not offered. */
   practiseHref?: (query: string) => string;
   /** The surface filling the checker's rows: hands left (Step 12). */
   filling?: number | null;
@@ -58,7 +61,7 @@ export function Overview({
   const o = s.overview;
   const locale = ui.intlLocale;
   const locked = lock !== undefined && lock !== null;
-  // The first card is open (the board's); a click opens another or closes it.
+  // The first row is open (the board's); a click opens another or closes it.
   const [open, setOpen] = useState<number | null>(0);
 
   const links = (
@@ -85,19 +88,37 @@ export function Overview({
     return null;
   }
   const model = overviewOf(result);
+  const plan = planOf(catalogue, result);
+  const all = planQuery(plan);
   const left = pendingOf(result, filling);
   return (
     <section className={styles.overview} aria-label={o.findings}>
       <PendingLine left={left} />
       {partial ? <p className={styles.quiet}>{s.stats.partial}</p> : null}
       {model.state === "findings" ? (
-        <div className={styles.findings}>
-          {model.findings.map((finding, index) => (
-            <FindingCard
-              key={`${finding.family}-${finding.lean}`}
+        <div className={styles.plan}>
+          {all && practiseHref ? (
+            <div className={styles.planTop}>
+              <a className="btn btn--primary btn--sm" href={practiseHref(all)}>
+                {o.plan.practiseAll}
+              </a>
+            </div>
+          ) : null}
+          <div className={styles.planHead} aria-hidden="true">
+            <span />
+            <span />
+            <span className={styles.end}>{o.plan.you}</span>
+            <span />
+            <span>{o.plan.target}</span>
+            <span className={styles.end}>{s.figures.per100(s.figures.bb)}</span>
+            <span />
+          </div>
+          {plan.map((item, index) => (
+            <PlanRow
+              key={`${item.finding.family}-${item.finding.lean}`}
               catalogue={catalogue}
               result={result}
-              finding={finding}
+              item={item}
               number={index + 1}
               open={open === index}
               onToggle={() => setOpen(open === index ? null : index)}
@@ -129,10 +150,11 @@ export function Overview({
   );
 }
 
-function FindingCard({
+/** One row of the plan: the finding, its spot, you against the target there, the cost, "Practise ▸"; open: why and the spots. */
+function PlanRow({
   catalogue,
   result,
-  finding,
+  item,
   number,
   open,
   onToggle,
@@ -140,7 +162,7 @@ function FindingCard({
 }: {
   catalogue: Catalogue;
   result: CheckerResult;
-  finding: CheckerFinding;
+  item: PlanItem;
   number: number;
   open: boolean;
   onToggle: () => void;
@@ -149,48 +171,48 @@ function FindingCard({
   const ui = useUiStrings();
   const words = ui.analytics;
   const s = words.screen;
+  const o = s.overview;
   const locale = ui.intlLocale;
+  const { finding } = item;
   const lead = catalogue.get(finding.lead);
   const cost = costIn(finding.cost, locale);
+  const tone = TONE[item.tone] ?? styles.none;
+  const track = trackOf(item.bandLow, item.bandHigh, item.player);
+  const where = item.spot ? spotName(item.spot, words.spot) : o.plan.everySpot;
+  const count = new Intl.NumberFormat(locale).format(item.n);
   return (
-    <div className={styles.finding}>
-      <button type="button" className={`${styles.findingHead}${open ? ` ${styles.open}` : ""}`} aria-expanded={open} onClick={onToggle}>
-        <span className={styles.findingNumber}>{number}</span>
-        <span className={styles.findingBody}>
-          <span className={styles.headline}>{findingHeadline(catalogue, finding, words)}</span>
-          <span className={styles.evidence}>
-            {finding.stats.map(({ id }) => {
-              const stat = catalogue.get(id);
-              const figures = result.stats.find((entry) => entry.id === id);
-              if (!stat || !figures || figures.player === null) return null;
-              return (
-                <span key={id} title={hoverOf(stat, words)}>
-                  {statName(stat, words)} <b className={TONE[figures.tone] ?? styles.none}>{rateIn(figures.player, words, locale)}</b>
-                  {figures.bandLow !== null && figures.bandHigh !== null ? (
-                    <span className={styles.dim}>
-                      {" "}
-                      {s.overview.target(s.stats.range(fixedIn(locale, 0)(figures.bandLow), fixedIn(locale, 0)(figures.bandHigh)))}
-                    </span>
-                  ) : null}
-                </span>
-              );
-            })}
-          </span>
+    <div className={`${styles.planItem}${open ? ` ${styles.open}` : ""}`}>
+      <div className={styles.planRow}>
+        <span className={styles.planNumber}>{number}</span>
+        <button type="button" className={styles.planOpen} aria-expanded={open} onClick={onToggle}>
+          <b>{findingHeadline(catalogue, finding, words)}</b>
+          <span title={o.plan.decisions(count)}>{lead ? `${statName(lead, words)}${words.spot.separator}${where}` : where}</span>
+        </button>
+        <span className={`${styles.you} ${tone}`}>{item.player === null ? "—" : rateIn(item.player, words, locale)}</span>
+        <span className={styles.track}>
+          {track ? (
+            <>
+              <i className={styles.band} style={{ insetInlineStart: `${track.bandLeft}%`, inlineSize: `${track.bandWidth}%` }} />
+              {track.dot !== null ? <i className={`${styles.dot} ${tone}`} style={{ insetInlineStart: `${track.dot}%` }} /> : null}
+            </>
+          ) : null}
         </span>
-        <span className={`${styles.findingCost}${cost ? ` ${styles.loss}` : ""}`}>
-          {cost ?? "—"}
-          <span>{s.figures.per100(s.figures.bb)}</span>
+        <span className={styles.target}>
+          {item.bandLow !== null && item.bandHigh !== null ? s.stats.range(fixedIn(locale, 0)(item.bandLow), fixedIn(locale, 0)(item.bandHigh)) : "—"}
         </span>
-      </button>
+        <span className={`${styles.cost}${cost ? ` ${styles.loss}` : ` ${styles.nil}`}`}>{cost ?? "—"}</span>
+        <span className={styles.planGo}>
+          {practiseHref && item.query ? (
+            <a className="btn btn--ghost btn--sm" href={practiseHref(item.query)}>
+              {o.plan.practise}
+            </a>
+          ) : null}
+        </span>
+      </div>
       {open ? (
         <div className={styles.findingDetail}>
           <div className={styles.why}>
             <p>{findingWhy(catalogue, finding, words, locale)}</p>
-            {practiseHref ? (
-              <a className="btn btn--primary btn--sm" href={practiseHref(practiseQuery(finding))}>
-                {s.overview.practise}
-              </a>
-            ) : null}
           </div>
           {lead ? <StatSpots catalogue={catalogue} result={result} stat={lead} className={styles.findingSpots} limit={SPOTS_SHOWN} /> : null}
         </div>

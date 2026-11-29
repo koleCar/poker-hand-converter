@@ -28,6 +28,9 @@ import {
   blockStats,
   firstOpenBlock,
   overviewOf,
+  PLAN_SAMPLE,
+  planOf,
+  planQuery,
   practiseQuery,
   streetColumns,
   type BarPart,
@@ -47,7 +50,7 @@ import { replayerEn } from "@rail/ui/strings/replayer.en";
 import { replayerHr } from "@rail/ui/strings/replayer.hr";
 
 import { ANALYTICS } from "../../web/src/lib/stats/analytics.js";
-import { checkStats, type CheckerResult, type CheckerSumsIn, type CodedIn } from "../../web/src/lib/stats/checker.js";
+import { checkStats, type CheckerResult, type CheckerRow, type CheckerSumsIn, type CodedIn } from "../../web/src/lib/stats/checker.js";
 
 const ROOT = join(import.meta.dirname, "../..");
 const CASES = JSON.parse(
@@ -245,6 +248,84 @@ describe("Overview: the findings", () => {
   });
 });
 
+/** A spot row with the checker's fields the plan reads; the rest empty. */
+function spotRow(key: string, n: number, taken: number, target: number): CheckerRow {
+  const player = (taken * 100) / n;
+  return {
+    key, n, taken, opps: n, oppsTaken: taken, player, target, half: 5, bandLow: target - 5, bandHigh: target + 5,
+    gap: player - target, direction: player > target ? "high" : "low", tone: "off", costHigh: 0, costLow: 0, cost: 0.1,
+    coverage: 1, shareOfTaken: null, worth: null,
+  };
+}
+
+/** The over-folder's result with the turn fold's spots replaced: the finding's own spot thin, its neighbours not. */
+function thinSpot(rows: CheckerRow[], own: string): CheckerResult {
+  const res = result("overfolder");
+  return {
+    ...res,
+    stats: res.stats.map((stat) => (stat.id === "turn_fold_vs_bet" ? { ...stat, spots: rows } : stat)),
+    findings: res.findings.map((finding, index) => (index === 0 ? { ...finding, why: { ...finding.why, spot: own } } : finding)),
+  };
+}
+
+describe("Overview: the plan", () => {
+  it("one row per finding, costliest first, at most eight", () => {
+    const res = result("preflop");
+    const plan = planOf(ANALYTICS, res);
+    expect(plan.map((item) => item.finding)).toEqual(res.findings.slice(0, 8));
+    expect(planOf(ANALYTICS, result("perfect"))).toEqual([]);
+  });
+
+  it("a spot with enough decisions is practised as it is, with its own figures", () => {
+    const res = result("overfolder");
+    const [item] = planOf(ANALYTICS, res);
+    if (!item) throw new Error("item");
+    const own = res.stats.find((stat) => stat.id === item.finding.lead)?.spots.find((row) => row.key === item.finding.why.spot);
+    if (!own) throw new Error("own");
+    expect(own.n).toBeGreaterThanOrEqual(PLAN_SAMPLE);
+    expect(item.spot).toBe(own.key);
+    expect([item.n, item.player, item.target, item.tone]).toEqual([own.n, own.player, own.target, own.tone]);
+    const query = new URLSearchParams(item.query ?? "");
+    expect(query.get("from")).toBe("analytics");
+    expect(query.get("stat")).toBe(item.finding.lead);
+    expect(query.get("spot")).toBe(own.key);
+    expect(query.get("classes")).toBe(item.finding.why.handClass);
+  });
+
+  it("a thin spot is practised with its neighbours: the same pot and role at any seat", () => {
+    const res = thinSpot(
+      [spotRow("3bet|caller|BB|BTN", 41, 21, 34), spotRow("3bet|caller|SB|CO", 120, 56, 35), spotRow("single-raised|pfr|CO|BB", 900, 450, 40)],
+      "3bet|caller|BB|BTN",
+    );
+    const [item] = planOf(ANALYTICS, res);
+    if (!item) throw new Error("item");
+    expect(item.spot).toBe("3bet|caller||");
+    expect(item.n).toBe(161);
+    expect(item.player).toBeCloseTo((77 * 100) / 161, 6);
+    expect(item.target).toBeCloseTo((34 * 41 + 35 * 120) / 161, 6);
+    expect(item.bandLow).not.toBeNull();
+    expect(new URLSearchParams(item.query ?? "").get("spot")).toBe("3bet|caller||");
+  });
+
+  it("thin with its neighbours too: every spot, the stat's own figures", () => {
+    const res = thinSpot([spotRow("3bet|caller|BB|BTN", 41, 21, 34), spotRow("3bet|caller|SB|CO", 20, 9, 35), spotRow("single-raised|pfr|CO|BB", 900, 450, 40)], "3bet|caller|BB|BTN");
+    const [item] = planOf(ANALYTICS, res);
+    const stat = res.stats.find((entry) => entry.id === "turn_fold_vs_bet");
+    if (!item || !stat) throw new Error("item");
+    expect(item.spot).toBe("");
+    expect([item.n, item.player, item.tone]).toEqual([stat.n, stat.player, stat.tone]);
+    expect(new URLSearchParams(item.query ?? "").has("spot")).toBe(false);
+  });
+
+  it("the whole plan's query: every trainable row's, in order", () => {
+    const plan = planOf(ANALYTICS, result("preflop"));
+    const query = new URLSearchParams(planQuery(plan) ?? "");
+    expect(query.get("from")).toBe("plan");
+    expect(query.getAll("p")).toEqual(plan.map((item) => item.query));
+    expect(planQuery([])).toBeNull();
+  });
+});
+
 describe("Streets rendered", () => {
   for (const locale of ["en", "hr"] as const) {
     const words = locale === "en" ? analyticsUiEn : analyticsUiHr;
@@ -308,15 +389,18 @@ describe("Overview rendered", () => {
     const intl = strings(locale).intlLocale;
     const base = { catalogue: ANALYTICS, onView: () => undefined, practiseHref: (query: string) => `/analysis/train?${query}` };
 
-    it(`the over-folder: the card open with its why, its spots and Practise this; the pills and the links, ${locale}`, () => {
+    it(`the over-folder: the plan's row open with its why and spots, Practise and the whole plan; the pills and the links, ${locale}`, () => {
       const res = result("overfolder");
       const finding = res.findings[0];
-      if (!finding) throw new Error("finding");
+      const [item] = planOf(ANALYTICS, res);
+      if (!finding || !item?.query) throw new Error("finding");
       const html = text(render(locale, createElement(Overview, { ...base, result: res })));
       expect(html).toContain(findingHeadline(ANALYTICS, finding, words));
       expect(html).toContain(findingWhy(ANALYTICS, finding, words, intl));
-      expect(html).toContain(`href="/analysis/train?${practiseQuery(finding)}"`);
-      expect(html).toContain(words.screen.overview.practise);
+      expect(html).toContain(`href="/analysis/train?${item.query}"`);
+      expect(html).toContain(words.screen.overview.plan.practise);
+      expect(html).toContain(`href="/analysis/train?${planQuery([item])}"`);
+      expect(html).toContain(words.screen.overview.plan.practiseAll);
       expect(html).toContain(words.screen.stats.spots.spot);
       const cost = finding.cost.toFixed(1).replace(".", locale === "en" ? "." : ",");
       expect(html).toContain(`−${cost}`);
@@ -329,7 +413,8 @@ describe("Overview rendered", () => {
     it(`the perfect hero: one line, then the pills, ${locale}`, () => {
       const html = text(render(locale, createElement(Overview, { ...base, result: result("perfect") })));
       expect(html).toContain(words.screen.overview.clear);
-      expect(html).not.toContain(words.screen.overview.practise);
+      expect(html).not.toContain(words.screen.overview.plan.practise);
+      expect(html).not.toContain(words.screen.overview.plan.practiseAll);
       expect(html).not.toContain("aria-expanded");
       // One pill per stat in range: each its hover line and its number.
       for (const stat of overviewOf(result("perfect")).inRange) {
@@ -338,9 +423,10 @@ describe("Overview rendered", () => {
       expect(html).toContain(words.screen.overview.inRange);
     });
 
-    it(`without a Trainer link: no Practise this, ${locale}`, () => {
+    it(`without a Trainer link: no Practise, ${locale}`, () => {
       const html = text(render(locale, createElement(Overview, { ...base, practiseHref: undefined, result: result("overfolder") })));
-      expect(html).not.toContain(words.screen.overview.practise);
+      expect(html).not.toContain(words.screen.overview.plan.practise);
+      expect(html).not.toContain(words.screen.overview.plan.practiseAll);
     });
 
     it(`the Free plan: the lock and the links, no finding, ${locale}`, () => {

@@ -151,7 +151,16 @@ export const analyticsUiEn = {
       inRange: "In range",
       /** A finding's stat against its target: "target 36–42%". */
       target: (range: string) => `target ${range}%`,
-      practise: "Practise this ▸",
+      /** The plan's rows (board PL-A-Overview): column heads, a row's spot, its way into the Trainer, the whole plan's. */
+      plan: {
+        you: "You",
+        target: "Target",
+        everySpot: "Every spot",
+        practise: "Practise ▸",
+        practiseAll: "Practise the plan ▸",
+        /** The spot was merged with its neighbours or is still thin: "on 281 decisions". */
+        decisions: (count: string) => `on ${count} decisions`,
+      },
       allStats: "All stats →",
       pool: "How your pool plays →",
     },

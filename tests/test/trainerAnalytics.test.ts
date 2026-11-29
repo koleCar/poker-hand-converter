@@ -44,8 +44,9 @@ import type { SolveResult } from "../../web/src/lib/solver/index.js";
 import { comboIndex } from "../../web/src/lib/solver/index.js";
 import { trainerEn } from "../../web/src/lib/i18n/ns/trainer.en.js";
 import { trainerHr } from "../../web/src/lib/i18n/ns/trainer.hr.js";
-import { analyticsAction, analyticsLink, analyticsTarget, drillGoal, flopLineOf, sideOf, type GoalAnswer } from "../../web/src/components/trainer/analytics.js";
+import { analyticsAction, analyticsLink, analyticsTarget, drillGoal, flopLineOf, planLink, sideOf, type GoalAnswer } from "../../web/src/components/trainer/analytics.js";
 import { AnalyticsBar, GoalPanel } from "../../web/src/components/trainer/FromAnalytics.js";
+import { PlanDone, PlanStrip, type PlanRun } from "../../web/src/components/trainer/PlanRun.js";
 import { TrainerHostProvider, type TrainerHost } from "../../web/src/components/trainer/host.js";
 import { gradePlayed, playedSpot } from "../../web/src/components/trainer/played.js";
 import { answerMix, defaultName, sameTraining, type SessionAnswer } from "../../web/src/components/trainer/sessions.js";
@@ -71,6 +72,16 @@ function viaDesktop(query: string): URLSearchParams {
 /** The web's route: Next's `searchParams` record. */
 function viaWeb(query: string): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(query).entries());
+}
+
+/** Next's `searchParams` with a repeated key: its values as an array. */
+function viaWebAll(query: string): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {};
+  for (const [key, value] of new URLSearchParams(query)) {
+    const had = out[key];
+    out[key] = had === undefined ? value : ([] as string[]).concat(had, value);
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------ links -- */
@@ -199,6 +210,8 @@ describe("Analytics links read back (Step 9)", () => {
   it("deal as near as they can, and say so, where the dealers hold no such spot", () => {
     expect(analyticsTarget(FOLD, "single-raised|caller|BB|multi", null, [], { stat: FOLD, spot: "", you: null, ref: null, cost: null })!.approximate).toBe(true);
     expect(analyticsTarget(FOLD, "bomb|bomb|BB|SB", null, [], { stat: FOLD, spot: "", you: null, ref: null, cost: null })!.approximate).toBe(true);
+    // The plan's spot at any seat (`pot|role||`) is dealt exactly: any seat is what it asks for.
+    expect(analyticsTarget(FOLD, "3bet|caller||", null, [], { stat: FOLD, spot: "", you: null, ref: null, cost: null })!.approximate).toBe(false);
     expect(flopLineOf("nlhe-cash-6max-100bb", "srp", "BTN", "CO")).toBeNull();
     expect(sideOf("BTN", "BB")).toBe("ip");
     expect(sideOf("SB", "UTG")).toBe("oop");
@@ -221,6 +234,33 @@ describe("Analytics links read back (Step 9)", () => {
     expect(lockedSummary(settings, trainerEn)).toContain("Hands you tend to fold");
     expect(lockedSummary(settings, trainerEn)).toContain("Facing 20–40% of the pot");
     expect(lockedSummary(settings, trainerHr)).toContain("Ruke koje često foldaš");
+  });
+});
+
+describe("the plan read back (board PL-C-Session)", () => {
+  const one = drillQuery(FOLD, BB_VS_SB, null, ["middle_pair"], FIGURES);
+  const two = drillQuery("turn_fold_vs_bet", "3bet|caller||", null, [], FIGURES);
+  const plan = (() => {
+    const params = new URLSearchParams({ from: "plan" });
+    for (const p of [one, two, one, "from=analytics&stat=no_such_stat"]) params.append("p", p);
+    return params.toString();
+  })();
+
+  it("its spots in order, each an Analytics link; repeats and unknown stats dropped", () => {
+    const spots = planLink(viaWebAll(plan));
+    expect(spots?.map((spot) => spot.query)).toEqual([one, two]);
+    expect(spots?.[0]?.link).toEqual(analyticsLink(viaWeb(one)));
+    expect(spots?.[1]?.link.target).toMatchObject({ mode: "turn", pot: "3bp", role: "caller", seat: null, vs: null, faced: "bet" });
+  });
+
+  it("the same on the web's address and the desktop's route parameter", () => {
+    expect(planLink(viaDesktop(plan))).toEqual(planLink(viaWebAll(plan)));
+  });
+
+  it("not a plan: one spot's link, or a plan with nothing the Trainer deals", () => {
+    expect(planLink(viaWebAll(one))).toBeNull();
+    expect(planLink(viaWebAll("from=plan&p=from%3Danalytics%26stat%3Dno_such_stat"))).toBeNull();
+    expect(planLink(viaWebAll("from=plan"))).toBeNull();
   });
 });
 
@@ -455,6 +495,39 @@ describe("the From Analytics bar and the goal panel (Step 9)", () => {
     const hr = render("hr", createElement(GoalPanel, { settings, answers: [] }));
     expect(hr).toContain("Cilj iz Analitike");
     expect(hr).toContain("Tvoj postotak folda ovdje");
+  });
+});
+
+describe("the plan's strip and its end (board PL-C-Session)", () => {
+  const plan = (() => {
+    const params = new URLSearchParams({ from: "plan" });
+    params.append("p", drillQuery(FOLD, BB_VS_SB, null, [], FIGURES));
+    params.append("p", drillQuery("turn_fold_vs_bet", "3bet|caller||", null, [], FIGURES));
+    return planLink(viaWebAll(params.toString()))!;
+  })();
+  const answers = [sessionAnswer("fold", { fold: 0.2, call: 0.8 }), sessionAnswer("call", { fold: 0.2, call: 0.8 })];
+  const run: PlanRun = { spots: plan, per: 2, index: 0, sessions: ["a"], answers: [answers], done: false };
+
+  it("say which spot of how many, its hands, and on to the next once they are done (EN, HR)", () => {
+    const en = render("en", createElement(PlanStrip, { run, onNext: () => undefined, onEnd: () => undefined }));
+    expect(en).toContain("Spot 1 of 2");
+    expect(en).toContain("Folds too much · Flop · Fold vs bet");
+    expect(en).toContain("2 / 2");
+    expect(en).toContain("Next spot ▸");
+    expect(en).toContain("End plan");
+    const early = render("en", createElement(PlanStrip, { run: { ...run, answers: [answers.slice(0, 1)] }, onNext: () => undefined, onEnd: () => undefined }));
+    expect(early).toContain("Skip");
+    const last = render("hr", createElement(PlanStrip, { run: { ...run, index: 1, sessions: ["a", "b"], answers: [answers, answers] }, onNext: () => undefined, onEnd: () => undefined }));
+    expect(last).toContain("Spot 2 od 2");
+    expect(last).toContain("Završi ▸");
+  });
+
+  it("at the end: each spot's hands, the rate in this plan and the reference's", () => {
+    const html = render("en", createElement(PlanDone, { run: { ...run, done: true, answers: [answers, []] }, onAgain: () => undefined, onSessions: () => undefined }));
+    expect(html).toContain("Plan done");
+    expect(html).toContain(">50%<");
+    expect(html).toContain(">20%<");
+    expect(html).toContain("Practise again");
   });
 });
 

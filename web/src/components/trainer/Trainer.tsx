@@ -31,7 +31,8 @@ import { SessionReview } from "./SessionReview";
 import { defaultName, emptyCounts, newSessionId, sameTraining, sessionSettings, whenText, type SessionAnswer, type TrainerSession } from "./sessions";
 import { SettingsSheet } from "./SettingsSheet";
 import { settingsFields, targetSettings, type TrainerSettings } from "./settings";
-import type { AnalyticsLink, PlayedRef } from "./analytics";
+import type { AnalyticsLink, PlanSpot, PlayedRef } from "./analytics";
+import { PlanDone, PlanSheet, PlanStrip, type PlanRun } from "./PlanRun";
 import styles from "./trainer.module.css";
 import { Dismissible } from "@rail/ui/notice/Dismissible";
 
@@ -47,7 +48,18 @@ export function analyticsSettings(link: AnalyticsLink, base: TrainerSettings): T
   return { ...shaped.settings, mode: shaped.mode, play: "spot" };
 }
 
-export function Trainer({ initial, suggest = false, analytics = null }: { initial: TrainerSettings; suggest?: boolean; analytics?: AnalyticsLink | null }) {
+export function Trainer({
+  initial,
+  suggest = false,
+  analytics = null,
+  plan = null,
+}: {
+  initial: TrainerSettings;
+  suggest?: boolean;
+  analytics?: AnalyticsLink | null;
+  /** Analytics' plan (`planLink`): the sheet to pick its spots, then one spot after another. */
+  plan?: PlanSpot[] | null;
+}) {
   const host = useTrainerHost();
   const { t } = host;
   const store = host.sessions;
@@ -60,6 +72,9 @@ export function Trainer({ initial, suggest = false, analytics = null }: { initia
   // "Play it ▸" from Analytics: the played decision the session deals first, once.
   const [played, setPlayed] = useState<{ session: string; ref: PlayedRef } | null>(null);
   const opened = useRef(false);
+  // The plan from Analytics: picking its spots, then running them.
+  const [picking, setPicking] = useState(plan !== null);
+  const [run, setRun] = useState<PlanRun | null>(null);
   const asked = useRef(new Set<string>());
 
   const failed = useCallback((e: unknown) => setError(e instanceof Error ? e.message : String(e)), []);
@@ -147,6 +162,46 @@ export function Trainer({ initial, suggest = false, analytics = null }: { initia
     [save, host],
   );
 
+  /** An Analytics link's session: one not archived that trains the same spot (its figures brought up to date), else a new one; opened to train. */
+  const openLink = useCallback(
+    (link: AnalyticsLink, list: readonly TrainerSession[]): string => {
+      const settings = analyticsSettings(link, initial);
+      const twin = list.find((s) => !s.archived && sameTraining(sessionSettings(s), settings));
+      if (!twin) return start(defaultName(settings, t), settings);
+      // Analytics' figures move with new hands: the session keeps the latest.
+      save({ ...twin, fields: settingsFields(settings) });
+      setAgain(null);
+      setView({ kind: "train", id: twin.id });
+      loadAnswers(twin.id);
+      host.onSession?.(twin.id);
+      return twin.id;
+    },
+    [initial, start, t, save, loadAnswers, host],
+  );
+
+  const startPlan = useCallback(
+    (spots: PlanSpot[], per: number) => {
+      const first = spots[0];
+      if (!first) return;
+      const id = openLink(first.link, sessions ?? []);
+      setPicking(false);
+      setRun({ spots, per, index: 0, sessions: [id], answers: [[]], done: false });
+    },
+    [openLink, sessions],
+  );
+
+  const nextSpot = useCallback(() => {
+    if (!run) return;
+    const index = run.index + 1;
+    const spot = run.spots[index];
+    if (!spot) {
+      setRun({ ...run, done: true });
+      return;
+    }
+    const id = openLink(spot.link, sessions ?? []);
+    setRun({ ...run, index, sessions: [...run.sessions, id], answers: [...run.answers, []] });
+  }, [run, openLink, sessions]);
+
   // Once the list is in: the saved drills of before become sessions, then the session the address names opens,
   // or the sheet for a new one (a link's settings, or nothing to continue yet).
   useEffect(() => {
@@ -161,21 +216,11 @@ export function Trainer({ initial, suggest = false, analytics = null }: { initia
       }
       saveDrills([]);
     }
+    // The plan: its sheet is up (`picking`); nothing else opens.
+    if (plan) return;
     // An Analytics link: its session (one that trains the same spot, or a new one), straight to training.
     if (analytics) {
-      const settings = analyticsSettings(analytics, initial);
-      const twin = sessions.find((s) => !s.archived && sameTraining(sessionSettings(s), settings));
-      let id: string;
-      if (twin) {
-        // Analytics' figures move with new hands: the session keeps the latest.
-        save({ ...twin, fields: settingsFields(settings) });
-        setView({ kind: "train", id: twin.id });
-        loadAnswers(twin.id);
-        host.onSession?.(twin.id);
-        id = twin.id;
-      } else {
-        id = start(defaultName(settings, t), settings);
-      }
+      const id = openLink(analytics, sessions);
       if (analytics.play) setPlayed({ session: id, ref: analytics.play });
       return;
     }
@@ -184,7 +229,7 @@ export function Trainer({ initial, suggest = false, analytics = null }: { initia
       setView({ kind: "train", id: wanted.id });
       loadAnswers(wanted.id);
     } else if (suggest || (sessions.length === 0 && drills.length === 0)) setSheet({ initial, from: null });
-  }, [sessions, host, suggest, initial, save, loadAnswers, analytics, start, t]);
+  }, [sessions, host, suggest, initial, save, loadAnswers, analytics, plan, openLink]);
 
   const openId = view.kind !== "list" ? view.id : null;
   const onAnswer = useCallback(
@@ -210,6 +255,12 @@ export function Trainer({ initial, suggest = false, analytics = null }: { initia
           : list,
       );
       store.record(id, answer);
+      // The plan counts the answers of its current spot's session.
+      setRun((current) =>
+        current && !current.done && current.sessions[current.index] === id
+          ? { ...current, answers: current.answers.map((list, index) => (index === current.index ? [...list, answer] : list)) }
+          : current,
+      );
     },
     [openId, store],
   );
@@ -218,11 +269,26 @@ export function Trainer({ initial, suggest = false, analytics = null }: { initia
   const canPlayHands = Boolean(host.playStart && host.playGrade && host.playAnswer);
 
   let body;
+  const running = run !== null && !run.done && current !== null && view.kind === "train" && run.sessions[run.index] === current.id;
   if (sessions === null) {
     body = (
       <div className={styles.loading}>
         <RailLoader label={t.sessions.loading} showLabel centered />
       </div>
+    );
+  } else if (run?.done) {
+    body = (
+      <PlanDone
+        run={run}
+        onAgain={() => {
+          setRun(null);
+          setPicking(true);
+        }}
+        onSessions={() => {
+          setRun(null);
+          show({ kind: "list" });
+        }}
+      />
     );
   } else if (current && view.kind === "train") {
     body = (
@@ -239,6 +305,7 @@ export function Trainer({ initial, suggest = false, analytics = null }: { initia
         play={played?.session === current.id ? played.ref : null}
         onPlayed={() => setPlayed(null)}
         approximate={analytics !== null && analytics.approximate && sessionSettings(current).from?.stat === analytics.target.from?.stat}
+        banner={running && run ? <PlanStrip run={run} onNext={nextSpot} onEnd={() => setRun({ ...run, done: true })} /> : null}
       />
     );
   } else if (current && view.kind === "review") {
@@ -284,6 +351,7 @@ export function Trainer({ initial, suggest = false, analytics = null }: { initia
         </Dismissible>
       ) : null}
       {body}
+      {picking && plan && sessions !== null ? <PlanSheet spots={plan} onStart={startPlan} onClose={() => setPicking(false)} /> : null}
       {sheet ? (
         <SettingsSheet
           initial={sheet.initial}
