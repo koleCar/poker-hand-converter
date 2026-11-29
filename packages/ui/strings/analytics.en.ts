@@ -391,7 +391,7 @@ export const analyticsUiEn = {
       fewerSpots: "Fewer spots",
       spots: {
         spot: "Spot",
-        you: "You · fold / call / raise",
+        you: "You",
         target: "Target",
       },
       key: "Upper bar you · lower bar target",
@@ -405,8 +405,6 @@ export const analyticsUiEn = {
         other: "Other",
       },
       /** A bar's label for assistive technology: "You: Fold 52%, Call 39%, Raise 9%". */
-      /** A spot's gap, its numbers always: "Fold 52% vs 31%". */
-      spotGap: (action: string, you: string, target: string) => `${action} ${you} vs ${target}`,
       barLabel: (who: string, parts: string) => `${who}: ${parts}`,
       you: "You",
       target: "Target",

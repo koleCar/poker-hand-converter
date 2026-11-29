@@ -26,6 +26,7 @@ import { Streets } from "@rail/ui/analytics/Streets";
 import {
   STREET_COLUMNS,
   blockStats,
+  drillQuery,
   firstOpenBlock,
   overviewOf,
   PLAN_SAMPLE,
@@ -345,7 +346,9 @@ describe("Streets rendered", () => {
       // One block open: its stats and the spots' table.
       expect(html.split('aria-expanded="true"')).toHaveLength(2);
       expect(html).toContain(words.screen.stats.spots.spot);
-      expect(html).toContain(words.screen.stats.key);
+      // One line per spot: no bars' key under it, and no Practise without a Trainer link.
+      expect(html).not.toContain(words.screen.stats.key);
+      expect(html).not.toContain(words.screen.overview.plan.practise);
     });
 
     it(`the perfect hero: in range everywhere, no cost, nothing open, ${locale}`, () => {
@@ -396,7 +399,16 @@ describe("Overview rendered", () => {
       if (!finding || !item?.query) throw new Error("finding");
       const html = text(render(locale, createElement(Overview, { ...base, result: res })));
       expect(html).toContain(findingHeadline(ANALYTICS, finding, words));
-      expect(html).toContain(findingWhy(ANALYTICS, finding, words, intl));
+      // The why keeps the hands; the spot it would name is the table's first line.
+      const why = findingWhy(ANALYTICS, { ...finding, why: { ...finding.why, spot: null } }, words, intl);
+      expect(html).toContain(why);
+      expect(html).not.toContain(findingWhy(ANALYTICS, finding, words, intl));
+      // Each spot of the table practises that spot alone.
+      const spots = res.stats.find((stat) => stat.id === finding.lead)?.spots.filter((row) => row.key !== "" && row.n > 0) ?? [];
+      expect(spots.length).toBeGreaterThan(0);
+      for (const row of spots.slice(0, 3)) {
+        expect(html).toContain(`href="/analysis/train?${drillQuery(finding.lead, row.key, null, [], { player: row.player, target: row.target, cost: row.cost, tone: row.tone })}"`);
+      }
       expect(html).toContain(`href="/analysis/train?${item.query}"`);
       expect(html).toContain(words.screen.overview.plan.practise);
       expect(html).toContain(`href="/analysis/train?${planQuery([item])}"`);

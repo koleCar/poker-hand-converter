@@ -727,6 +727,14 @@ Status: done in 96824995 (2026-11-22)
   (`planQuery`: `from=plan&p=<row query>&p=…`); the Trainer side is
   docs/TRAINER.md §9. Everything stays in the Analysis tab; Reports is
   untouched.
+- **Spots, one line each (2026-11-29, owner: "pojednostavi analysis tab …
+  svaki red linka u trenera"):** `StatSpots` (open plan row, All stats row,
+  Streets block) shows a spot as name · decisions · you (toned) on the band
+  track · the target band · bb/100 · "Practise ▸" (`drillQuery` of that spot
+  alone). The you / target fold-call-raise bars, the gap text and the bars'
+  key are gone there (they repeated the same two numbers); the split stays
+  in the drill-down. The open plan row's why-sentence leaves out its
+  "Biggest gap: <spot>" clause, since the table's first line is that spot.
 - **"Practise this ▸"** (before the plan) linked to the Trainer route Step 9 names, with
   `practiseQuery(finding)` = `from=analytics&stat=<lead>&spot=<why.spot>`
   `&classes=<why.handClass>` (no `size`: the finding has none). Web:

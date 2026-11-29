@@ -316,7 +316,7 @@
 .spotHead,
 .spot {
   display: grid;
-  grid-template-columns: minmax(140px, 240px) 64px minmax(0, 1fr) minmax(0, 1fr) minmax(110px, 150px) 64px;
+  grid-template-columns: minmax(140px, 1fr) 64px 52px minmax(100px, 180px) 72px 64px 84px;
   gap: var(--space-3);
   align-items: center;
 }
@@ -346,9 +346,24 @@
 }
 
 /* The row's cells, placed in order here (not by the row's areas). */
-.spot .gap,
+.spot .you,
+.spot .track,
+.spot .target,
 .spot .cost {
   grid-area: auto;
+}
+
+.spot .track {
+  block-size: 14px;
+}
+
+.spot .dot {
+  inset-block-start: 1px;
+}
+
+.spotGo {
+  justify-self: end;
+  font-size: var(--font-size-sm);
 }
 
 .spot .spotName {
@@ -1328,17 +1343,15 @@ a.handLink:focus-visible {
     display: none;
   }
 
+  /* A spot: the name, you, the cost and Practise; the decisions, track and target wait for a wider screen. */
   .spot {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .spot > * {
-    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
   }
 
   .spot > .n,
-  .spot > .spotName {
-    grid-column: auto;
+  .spot > .track,
+  .spot > .target {
+    display: none;
   }
 
   .detail {

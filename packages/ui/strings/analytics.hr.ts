@@ -311,7 +311,7 @@ export const analyticsUiHr: AnalyticsStrings = {
       fewerSpots: "Manje situacija",
       spots: {
         spot: "Situacija",
-        you: "Ti · fold / call / raise",
+        you: "Ti",
         target: "Cilj",
       },
       key: "Gornja traka ti · donja cilj",
@@ -324,7 +324,6 @@ export const analyticsUiHr: AnalyticsStrings = {
         check: "Check",
         other: "Ostalo",
       },
-      spotGap: (action: string, you: string, target: string) => `${action} ${you} prema ${target}`,
       barLabel: (who: string, parts: string) => `${who}: ${parts}`,
       you: "Ti",
       target: "Cilj",

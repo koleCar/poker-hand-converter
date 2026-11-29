@@ -180,6 +180,9 @@ function PlanRow({
   const track = trackOf(item.bandLow, item.bandHigh, item.player);
   const where = item.spot ? spotName(item.spot, words.spot) : o.plan.everySpot;
   const count = new Intl.NumberFormat(locale).format(item.n);
+  // The spots table under it names the spots and their numbers: the why keeps the hands, not the spot again.
+  const spotsShown = lead?.kind === "rate";
+  const why = findingWhy(catalogue, spotsShown ? { ...finding, why: { ...finding.why, spot: null } } : finding, words, locale);
   return (
     <div className={`${styles.planItem}${open ? ` ${styles.open}` : ""}`}>
       <div className={styles.planRow}>
@@ -211,10 +214,12 @@ function PlanRow({
       </div>
       {open ? (
         <div className={styles.findingDetail}>
-          <div className={styles.why}>
-            <p>{findingWhy(catalogue, finding, words, locale)}</p>
-          </div>
-          {lead ? <StatSpots catalogue={catalogue} result={result} stat={lead} className={styles.findingSpots} limit={SPOTS_SHOWN} /> : null}
+          {why ? (
+            <div className={styles.why}>
+              <p>{why}</p>
+            </div>
+          ) : null}
+          {lead ? <StatSpots catalogue={catalogue} result={result} stat={lead} className={styles.findingSpots} limit={SPOTS_SHOWN} practiseHref={practiseHref} /> : null}
         </div>
       ) : null}
     </div>

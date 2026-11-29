@@ -318,6 +318,7 @@ export function AnalyticsScreen({
             loading={checkerLoading}
             error={checked.error}
             partial={partial}
+            practiseHref={practiseHref}
           />
         ) : view === "stats" ? (
           <AllStats
@@ -330,6 +331,7 @@ export function AnalyticsScreen({
             loading={checkerLoading}
             error={checked.error}
             partial={partial}
+            practiseHref={practiseHref}
           />
         ) : view === "pool" && (pool !== undefined || checkerLocked) ? (
           <Pool
