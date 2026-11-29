@@ -211,19 +211,19 @@
 }
 
 .picker [data-suit="s"] {
-  color: var(--pcard-ink-s, var(--text-primary));
+  color: var(--pcard-ink-s);
 }
 
 .picker [data-suit="h"] {
-  color: var(--pcard-ink-h, #d33);
+  color: var(--pcard-ink-h);
 }
 
 .picker [data-suit="d"] {
-  color: var(--pcard-ink-d, #27c);
+  color: var(--pcard-ink-d);
 }
 
 .picker [data-suit="c"] {
-  color: var(--pcard-ink-c, #2a2);
+  color: var(--pcard-ink-c);
 }
 
 /* The deck: four rows of thirteen. */
