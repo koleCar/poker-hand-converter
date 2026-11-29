@@ -1,0 +1,268 @@
+/* The Trainer's spot picker (`SpotPicker.tsx`): the Solver's action strip, sized for the settings sheet. */
+
+.picker {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.streetHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.streetHead b {
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.muted {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+}
+
+/* The cards in a row that scrolls. */
+.strip {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+  min-inline-size: 0;
+  padding: 2px 2px 6px;
+  overflow-x: auto;
+}
+
+/* A position card: who acts and the pot, then the options. */
+.card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-inline-size: 7.25rem;
+  padding: 0 0 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  font-size: var(--font-size-sm);
+}
+
+.card[data-kind="current"] {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-border) 16%, transparent);
+}
+
+/* A decision a later seat would face if everyone before it folded. */
+.card[data-kind="ahead"] {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: transparent;
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 5px 8px 3px;
+}
+
+.pot {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+}
+
+.opt {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px;
+  padding: 3px 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.opt:hover {
+  background: var(--surface-hover, color-mix(in srgb, var(--text-primary) 6%, transparent));
+}
+
+.opt[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-subtle);
+  color: var(--accent-on-subtle);
+  font-weight: var(--font-weight-medium);
+}
+
+/* A past card's other options: still there to pick, quieter. */
+.card[data-kind="past"] .opt[aria-pressed="false"],
+.card[data-kind="ahead"] .opt {
+  color: var(--text-secondary);
+}
+
+.dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--chart-raise);
+}
+
+.opt[data-tone="fold"] .dot {
+  background: var(--chart-fold);
+}
+
+.opt[data-tone="call"] .dot {
+  background: var(--chart-call);
+}
+
+.opt[data-tone="check"] .dot {
+  background: var(--chart-check);
+}
+
+.opt[data-tone="allin"] .dot {
+  background: var(--chart-allin);
+}
+
+.share {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.mini {
+  padding: 1px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.mini:hover {
+  border-color: var(--border-hover);
+}
+
+.mini[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-subtle);
+  color: var(--accent-on-subtle);
+}
+
+.where {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.note {
+  margin: 0;
+  color: var(--warning-text, var(--text-secondary));
+  font-size: var(--font-size-sm);
+}
+
+/* A street's cards: the slots, then Random | Pick. */
+.street,
+.actions {
+  display: grid;
+  gap: var(--space-1);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.actions {
+  padding-block-start: 0;
+  border: 0;
+}
+
+.slots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.slot {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.9rem;
+  padding: 2px 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--surface-raised);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.slot[data-empty] {
+  border-style: dashed;
+  color: var(--text-tertiary);
+  font-weight: normal;
+}
+
+.slotActions {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.picker [data-suit="s"] {
+  color: var(--pcard-ink-s);
+}
+
+.picker [data-suit="h"] {
+  color: var(--pcard-ink-h);
+}
+
+.picker [data-suit="d"] {
+  color: var(--pcard-ink-d);
+}
+
+.picker [data-suit="c"] {
+  color: var(--pcard-ink-c);
+}
+
+/* The deck: four rows of thirteen. */
+.deck {
+  display: grid;
+  gap: 3px;
+}
+
+.deckRow {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.deckCard {
+  display: grid;
+  place-items: center;
+  padding: 3px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.1;
+  cursor: pointer;
+}
+
+.deckCard:hover:not(:disabled) {
+  border-color: var(--border-hover);
+}
+
+.deckCard[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-subtle);
+}
+
+.deckCard:disabled {
+  opacity: 0.3;
+  cursor: default;
+}

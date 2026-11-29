@@ -197,7 +197,7 @@ function OneHand({ request, settings, onScored, onAnswer, onHandDone, newHand }:
             ref: null,
             ...answerMix(d),
           });
-          if (settings.pause === "mistakes" && STREAK_GRADES.includes(d.grade)) setHolding(true);
+          if (settings.pause === "never" || (settings.pause === "mistakes" && STREAK_GRADES.includes(d.grade))) setHolding(true);
         })
         .catch((e: unknown) => {
           setAnswered((prev) => (prev ? { ...prev, error: e instanceof Error ? e.message : String(e) } : prev));

@@ -218,6 +218,13 @@ export interface PreflopSpotOptions {
    */
   vs?: ChartPosition | null;
   bias?: DealBias;
+  /**
+   * Only the decision at the end of this chart line (`fffr`: the small blind
+   * facing the button's open): the Trainer's picked spot. Family, seat and
+   * raiser are then read from the node, not filtered by. A line with no
+   * decision there deals nothing.
+   */
+  line?: string | null;
 }
 
 export interface PreflopTrainerSpot {
@@ -295,8 +302,14 @@ function answerAct(hero: ChartPosition, item: PreflopMenuItem, stackBb: number):
 export function dealPreflop(library: ChartSet, options: PreflopSpotOptions, seed: number): PreflopTrainerSpot | null {
   const charts = trainerSet(library, options.set);
   const rng: Rng = seeded(seed);
-  let nodes = trainerNodes(charts, options.family, options.seat ?? null, options.vs ?? null);
-  if (nodes.length === 0 && options.vs) nodes = trainerNodes(charts, options.family, options.seat ?? null);
+  let nodes: ChartNode[];
+  if (typeof options.line === "string") {
+    const picked = charts.nodes.get(options.line);
+    nodes = picked && picked.options.length >= 2 ? [picked] : [];
+  } else {
+    nodes = trainerNodes(charts, options.family, options.seat ?? null, options.vs ?? null);
+    if (nodes.length === 0 && options.vs) nodes = trainerNodes(charts, options.family, options.seat ?? null);
+  }
   if (nodes.length === 0) return null;
   const node = nodes[pickWeighted(nodes.map((n) => Math.sqrt(n.reach)), rng)];
   const weights = dealingWeights(charts, node, options.bias ?? "range");

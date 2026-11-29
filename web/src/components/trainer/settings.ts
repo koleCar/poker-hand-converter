@@ -10,16 +10,19 @@
  * generators and the same grader the Learn exercises and the old trainer use).
  */
 
-import { FLOP_LIBRARY_SETS, flopLinesFor, flopPlayersOf, lineSeats } from "../../lib/analysis/flopLibrary";
+import { FLOP_LIBRARY_SETS, flopLinesFor, flopPlayersOf, lineSeats, sameLine } from "../../lib/analysis/flopLibrary";
 import { CHART_SETS, DEFAULT_CHART_SET, PLANNED_CHART_SETS, type ChartPosition } from "../../lib/charts";
 import {
   ALL_PREFLOP_SEATS,
   DEAL_BIASES,
   FLOP_FACINGS,
   PREFLOP_FAMILIES,
+  RIVER_LINES,
+  RIVER_LINES_HU,
   RIVER_POTS,
   RIVER_ROLES,
   RIVER_SEATS,
+  STREET_LINES,
   trainerFamilies,
   trainerSeats,
   type DealBias,
@@ -31,6 +34,7 @@ import {
   type RiverRole,
   type RiverSeat,
   type RiverSpotOptions,
+  type StreetLineId,
   type TurnSpotOptions,
 } from "../../lib/training";
 import type { FocusTarget } from "./focus";
@@ -45,7 +49,8 @@ export type TrainerMode = (typeof TRAINER_MODES)[number];
 export type StreetMode = Exclude<TrainerMode, "focus">;
 export const STREET_MODES: readonly StreetMode[] = ["preflop", "flop", "turn", "river"];
 
-export const PAUSES = ["always", "mistakes"] as const;
+/** After an answer: wait for the player, wait only after a mistake, or always move on to the next hand by itself. */
+export const PAUSES = ["always", "mistakes", "never"] as const;
 
 /** One decision a spot, or the whole hand played on to the end (T2, `lib/training/play.ts`). */
 export const PLAYS = ["spot", "hand"] as const;
@@ -117,6 +122,26 @@ export interface TrainerSettings {
   classes: string[];
   /** The Analytics stat and spot the session practises (the bar and the goal); null for any other session. */
   from: AnalyticsFrom | null;
+  /**
+   * A spot picked the Solver's way (`SpotPicker`): the chart line walked
+   * preflop (`fffrfc`: the button opens, the big blind calls). Null: the
+   * spot is any that fits the filters above, as before. With a line, `mode`
+   * is where the picked path stops: preflop at the line's decision, else the
+   * first street whose line is not picked.
+   */
+  pre: string | null;
+  /** A picked spot's flop, six characters (`AhKd7c`); null: a random flop. */
+  flopCards: string | null;
+  /** How the flop went, out of position first (`STREET_LINES`): the turn is trained. Null: the flop is. */
+  flopLine: StreetLineId | null;
+  /** A picked spot's turn card; null: a random turn. */
+  turnCard: string | null;
+  /** How the turn went: the river is trained. */
+  turnLine: StreetLineId | null;
+  /** A picked spot's river card; null: a random river. */
+  riverCard: string | null;
+  /** Postflop spots: the hero plays one seat, then the other, in turn. */
+  alternate: boolean;
 }
 
 export const DEFAULT_SETTINGS: TrainerSettings = {
@@ -143,6 +168,23 @@ export const DEFAULT_SETTINGS: TrainerSettings = {
   size: null,
   classes: [],
   from: null,
+  pre: null,
+  flopCards: null,
+  flopLine: null,
+  turnCard: null,
+  turnLine: null,
+  riverCard: null,
+  alternate: false,
+};
+
+/** The picked spot's fields, cleared: a spot dealt from the filters. */
+export const NO_PICK: Pick<TrainerSettings, "pre" | "flopCards" | "flopLine" | "turnCard" | "turnLine" | "riverCard"> = {
+  pre: null,
+  flopCards: null,
+  flopLine: null,
+  turnCard: null,
+  turnLine: null,
+  riverCard: null,
 };
 
 /** The sets each street deals from (the river and turn trainers: the 6-max default and heads-up). */
@@ -171,8 +213,13 @@ export function setFor(mode: TrainerMode, set: string): string {
   return setsFor(mode).some((spec) => spec.id === set) ? set : DEFAULT_CHART_SET;
 }
 
-/** Why the Trainer cannot deal: no flop library published (`flop`), or the set not transcribed yet (`set`). */
-export type Unavailable = "flop" | "set";
+/**
+ * Why the Trainer cannot deal: no flop library published (`flop`), the set
+ * not transcribed yet (`set`), or a picked line the street's solves do not
+ * cover (`line`: the flop library has no such line, or the turn and river
+ * trainers do not play it).
+ */
+export type Unavailable = "flop" | "set" | "line";
 
 /**
  * Whether a street mode (a whole hand when `hand`: from the flop unless the
@@ -182,7 +229,9 @@ export type Unavailable = "flop" | "set";
  */
 export function unavailable(mode: StreetMode, s: TrainerSettings, hand = false): Unavailable | null {
   if ((mode === "flop" || (hand && mode !== "preflop")) && FLOP_SETS.length === 0) return "flop";
-  return isTranscribed(setFor(mode, s.set)) ? null : "set";
+  if (!isTranscribed(setFor(mode, s.set))) return "set";
+  if (s.pre !== null && mode !== "preflop" && !pickedLine(mode, s)) return "line";
+  return null;
 }
 
 export function playersOf(set: string): number {
@@ -210,6 +259,44 @@ export function flopSeatsAt(set: string): ChartPosition[] {
   return lines.length > 0 ? lineSeats(lines[0]).filter((seat) => live.has(seat)) : [];
 }
 
+/** The flop library's line a picked preflop line reaches at the table; null when it holds none. */
+export function libraryLineOf(set: string, pre: string) {
+  return flopLinesAt(set).find((line) => sameLine(line.key, pre)) ?? null;
+}
+
+/** The turn and river trainers' line a picked preflop line reaches at the table; null when they play none. */
+export function riverLineOf(set: string, pre: string) {
+  return (playersOf(set) === 2 ? RIVER_LINES_HU : RIVER_LINES).find((line) => sameLine(line.line, pre)) ?? null;
+}
+
+/** The id of the line a picked spot deals on, for its street; null when that street's solves do not hold it. */
+export function pickedLine(mode: StreetMode, s: TrainerSettings): string | null {
+  if (s.pre === null || mode === "preflop") return null;
+  const set = setFor(mode, s.set);
+  // The street deals from another table than the line was picked on: not this spot.
+  if (set !== s.set) return null;
+  return mode === "flop" ? (libraryLineOf(set, s.pre)?.id ?? null) : (riverLineOf(set, s.pre)?.id ?? null);
+}
+
+/** Two-character card codes from a picked field (`AhKd7c`). */
+export const cardsIn = (text: string | null): string[] => (text ? (text.match(/../g) ?? []) : []);
+
+/**
+ * The seat and the seats a deal number gives: with `alternate`, every other
+ * deal swaps the hero's side (in position, out of position) and the hero's
+ * and villain's seats. What is faced follows the side: a check is faced in
+ * position only, a bet out of position after the hero's check.
+ */
+function sides(s: TrainerSettings, round: number) {
+  const flip = s.alternate && round % 2 === 1;
+  const other = (side: RiverSeat) => (side === "ip" ? "oop" : "ip");
+  const side: RiverSeat | "any" = s.alternate ? (s.side === "any" ? (flip ? "ip" : "oop") : flip ? other(s.side) : s.side) : s.side;
+  const hero = flip ? s.vs : s.seat;
+  const villain = flip ? s.seat : s.vs;
+  const facing = side === "oop" && s.facing === "check" ? "any" : s.facing;
+  return { side, hero, villain, facing };
+}
+
 /** A spot request: what to deal, from which generator. */
 export type SpotRequest =
   | { kind: "preflop"; options: PreflopSpotOptions }
@@ -217,8 +304,16 @@ export type SpotRequest =
   | { kind: "turn"; options: TurnSpotOptions }
   | { kind: "river"; options: RiverSpotOptions };
 
-/** What a street mode deals from: the settings it reads, the table its own. */
-export function spotOptions(mode: StreetMode, s: TrainerSettings): SpotRequest {
+/**
+ * What a street mode deals from: the settings it reads, the table its own.
+ * `round` (the table's deal count) alternates the hero's seat when the
+ * settings say so.
+ */
+export function spotOptions(mode: StreetMode, s: TrainerSettings, round = 0): SpotRequest {
+  if (mode === "preflop" && s.pre !== null) {
+    return { kind: "preflop", options: { set: s.set, family: "random", line: s.pre, bias: s.deal } };
+  }
+  if (s.pre !== null && mode !== "preflop") return pickedOptions(mode, s, round);
   if (mode === "preflop") {
     const seats = seatsAt(s.set);
     const seat = s.seat && seats.includes(s.seat) ? s.seat : null;
@@ -228,18 +323,22 @@ export function spotOptions(mode: StreetMode, s: TrainerSettings): SpotRequest {
   }
   // Analytics' narrowing (Step 9): the bet faced of one size bucket, the hero's hand of the classes chosen.
   const focus = { ...(s.size ? { size: s.size } : {}), ...(s.classes.length > 0 ? { classes: [...s.classes] } : {}) };
+  const turn = sides(s, round);
   if (mode === "flop") {
-    const hero = s.seat && flopSeatsAt(s.set).includes(s.seat) ? s.seat : null;
+    const seats = flopSeatsAt(s.set);
+    const hero = turn.hero && seats.includes(turn.hero) ? turn.hero : null;
+    const villain = turn.villain && seats.includes(turn.villain) && turn.villain !== hero ? turn.villain : null;
     const line = s.line && flopLinesAt(s.set).some((l) => l.id === s.line) ? s.line : null;
     return {
       kind: "flop",
       options: {
         set: setFor("flop", s.set),
         pot: s.pot,
-        seat: s.side,
+        seat: turn.side,
         role: s.role,
-        facing: s.facing,
+        facing: turn.facing,
         ...(hero ? { hero } : {}),
+        ...(villain ? { villain } : {}),
         ...(line ? { line } : {}),
         bias: s.deal,
         ...focus,
@@ -249,12 +348,43 @@ export function spotOptions(mode: StreetMode, s: TrainerSettings): SpotRequest {
   // The turn and river solvers deal heads-up lines of the default 6-max set or a heads-up set.
   const set = setFor(mode, s.set);
   // Out of position a bet to answer is the villain's after the hero's check.
-  const facing = s.facing === "bet" && s.side === "oop" ? "check-bet" : s.facing === "check" || s.facing === "bet" ? s.facing : "any";
-  // The seats only from Analytics: the street modes' sheet has no seat row for the turn and river.
-  const seats = s.from ? { ...(s.seat ? { hero: s.seat } : {}), ...(s.vs ? { villain: s.vs } : {}) } : {};
-  const options = { set, pot: s.pot, seat: s.side, role: s.role, bias: s.deal, facing, ...seats, ...focus } as const;
+  const facing = turn.facing === "bet" && turn.side === "oop" ? "check-bet" : turn.facing === "check" || turn.facing === "bet" ? turn.facing : "any";
+  const seats = { ...(turn.hero ? { hero: turn.hero } : {}), ...(turn.villain && turn.villain !== turn.hero ? { villain: turn.villain } : {}) };
+  const options = { set, pot: s.pot, seat: turn.side, role: s.role, bias: s.deal, facing, ...seats, ...focus } as const;
   if (mode === "turn") return { kind: "turn", options };
   return { kind: "river", options };
+}
+
+/**
+ * A picked spot's request (`pre` set): the line, the picked cards (the rest
+ * drawn), how each street before went, and the side the hero plays. The
+ * pot, role and seats are the line's own, so those filters are not read.
+ */
+function pickedOptions(mode: Exclude<StreetMode, "preflop">, s: TrainerSettings, round: number): SpotRequest {
+  const turn = sides({ ...s, seat: null, vs: null }, round);
+  const line = pickedLine(mode, s) ?? "-";
+  const focus = { ...(s.size ? { size: s.size } : {}), ...(s.classes.length > 0 ? { classes: [...s.classes] } : {}) };
+  const flop = cardsIn(s.flopCards);
+  if (mode === "flop") {
+    return {
+      kind: "flop",
+      options: { set: setFor("flop", s.set), line, seat: turn.side, facing: turn.facing, ...(flop.length === 3 ? { cards: flop } : {}), bias: s.deal, ...focus },
+    };
+  }
+  const facing = turn.facing === "bet" && turn.side === "oop" ? "check-bet" : turn.facing === "check" || turn.facing === "bet" ? turn.facing : "any";
+  const board = [...(flop.length === 3 ? flop : [null, null, null]), s.turnCard, ...(mode === "river" ? [s.riverCard] : [])];
+  const options = {
+    set: setFor(mode, s.set),
+    line,
+    seat: turn.side,
+    facing,
+    bias: s.deal,
+    ...(board.some(Boolean) ? { board } : {}),
+    flopLine: s.flopLine ?? "xx",
+    ...focus,
+  } as const;
+  if (mode === "turn") return { kind: "turn", options };
+  return { kind: "river", options: { ...options, turnLine: s.turnLine ?? "xx" } };
 }
 
 /**
@@ -265,10 +395,12 @@ export function spotOptions(mode: StreetMode, s: TrainerSettings): SpotRequest {
  */
 export function targetSettings(target: FocusTarget, base: TrainerSettings): { mode: StreetMode; settings: TrainerSettings } {
   // Analytics' narrowing and origin (Step 9); a study plan's or a leak's target carries none, so none is kept.
-  const narrowed: Pick<TrainerSettings, "size" | "classes" | "from"> = {
+  const narrowed: Pick<TrainerSettings, "size" | "classes" | "from" | keyof typeof NO_PICK | "alternate"> = {
     size: target.sizes?.[0] ?? null,
     classes: [...(target.classes ?? [])],
     from: target.from ?? null,
+    ...NO_PICK,
+    alternate: false,
   };
   // The turn and river: Analytics' seats and what is faced; a leak's turn or river spot leaves them open.
   const later = target.from ? { seat: target.seat ?? null, vs: target.vs ?? null, facing: target.faced ?? "any" } : { facing: "any" as const };
@@ -384,7 +516,22 @@ export function parseSettings(raw: Record<string, unknown> | null | undefined): 
     size: typeof r.size === "string" && SIZES.includes(r.size) ? r.size : null,
     classes: classesOf(r.classes),
     from: fromOf(r.from),
+    pre: typeof r.pre === "string" && /^[fckra]{0,24}$/.test(r.pre) ? r.pre : null,
+    flopCards: cardsField(r.flopCards, 3),
+    flopLine: oneOf(r.flopLine, [...STREET_LINES, ""] as const, "") || null,
+    turnCard: cardsField(r.turnCard, 1),
+    turnLine: oneOf(r.turnLine, [...STREET_LINES, ""] as const, "") || null,
+    riverCard: cardsField(r.riverCard, 1),
+    alternate: flag(r.alternate, d.alternate),
   };
+}
+
+/** `n` distinct cards spelled together (`AhKd7c`), or null. */
+function cardsField(value: unknown, n: number): string | null {
+  if (typeof value !== "string" || value.length !== n * 2) return null;
+  const cards = value.match(/../g) ?? [];
+  if (!cards.every((card) => /^[2-9TJQKA][shdc]$/.test(card)) || new Set(cards).size !== n) return null;
+  return value;
 }
 
 /** The fields that differ from the default, as strings (an address's query, a stored record). */
@@ -410,7 +557,8 @@ export function settingsFields(s: TrainerSettings): Record<string, string> {
  * not chosen). A river leak's hand starts on the flop of its kind of line.
  */
 export function playOptions(mode: StreetMode, s: TrainerSettings): PlayOptions {
-  const preflop = spotOptions("preflop", s);
+  // A picked line that reaches the flop starts there: its preflop is the line's, not a decision to deal.
+  const preflop = spotOptions("preflop", mode !== "preflop" ? { ...s, pre: null } : s);
   const flop = spotOptions("flop", { ...s, facing: "any" });
   const family = preflop.kind === "preflop" && preflop.options.family !== "random" && !PLAY_FAMILIES.includes(preflop.options.family) ? "random" : undefined;
   return {
