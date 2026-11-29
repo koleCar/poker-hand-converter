@@ -307,7 +307,64 @@ the desktop's `#/trainer/<the same query, encoded>` (read with
   `analysis_hand` (web) or the store's `hand_phf` and stored analysis
   (desktop, `handAnalysisOf`).
 
-## 8. Not in this version
+## 8. Picked spots, auto next hand, seats (2026-11-28)
+
+The owner asked for the session sheet to pick a spot "the way the Solver
+picks one", in place of the old "What to practise" row, plus an automatic
+next hand and a villain seat and alternating seats.
+
+- **Spot** (`SettingsSheet.tsx`): For you | Pick a spot | Random spots. Random
+  spots is the old per-street mode (a Street row, then the filters).
+- **Pick a spot** (`SpotPicker.tsx`): the preflop line seat by seat on the
+  Solver's own model (`solver/preflop.ts` `preflopState`: past cards, the
+  decision to make, the decisions folds reach). A line that ends at a decision
+  trains that decision (`PreflopSpotOptions.line`). A line that reaches a
+  heads-up flop shows the flop (Random | Pick, a deck), the flop action as
+  cards (OOP: check / bet 33% / bet 75%; then IP; a bet is called), and once
+  the flop's action is picked the turn the same way, then the river. The spot
+  is trained on the first street whose action is not picked; that street's
+  actions stay the solve's own ("Facing" narrows them).
+- **Deals**: settings `pre`, `flopCards`, `flopLine`, `turnCard`, `turnLine`,
+  `riverCard` (`settings.ts` `pickedOptions`). The flop deals on the library
+  line `sameLine` finds (`FlopSpotOptions.cards`: the exact chunk in the
+  picked suits when solved, else the nearest representative). The turn and
+  river take `line`, `board` (fixed cards, the rest drawn: `boardFrom`, an
+  unpicked seed deals what it always did) and `flopLine` / `turnLine`
+  (`STREET_LINES`: xx, xb33, xb75, b33, b75). A line the street's solves do
+  not hold says so (`Unavailable` `line`) and the sheet will not start it.
+- **Seats**: picked spots - You and Villain rows (the line's two players,
+  mirrored) and Alternate seats. Random postflop spots - You and Villain seat
+  rows (turn and river too) and Alternate seats. Alternating swaps the side and
+  the two seats every other deal of a table (`spotOptions(mode, s, round)`,
+  `SpotPlayer` passes its deal count; tables start apart). Not for preflop or
+  whole hands.
+- **After an answer**: a third choice, "Next hand automatically"
+  (`pause: "never"`), moves on after every answer like a right one does under
+  "Wait only after a mistake" (with its Stay link).
+
+## 9. The plan from Analytics (2026-11-29)
+
+Analytics' Overview lists the player's findings as an ordered plan and
+"Practise the plan ▸" opens the Trainer with `from=plan&p=<query>&p=…`
+(docs/ANALYTICS.md Step 7; canvas boards PL-A-Overview, PL-C-Session).
+
+- `planLink` (`analytics.ts`) reads each `p` as an Analytics link, in order,
+  dropping repeats and stats the Trainer cannot deal. Web: `WebTrainer`'s
+  query; app: the `#/trainer/<param>` route (`linkOfParam`).
+- `PlanRun.tsx`: `PlanSheet` (the spots, all ticked, and 10 / 20 / 30 hands
+  per spot, remembered in `rail.trainer.planPer`), `PlanStrip` (in place of
+  the From Analytics bar: a segment per spot, "Spot 2 of 6", the spot,
+  `done / per`, Skip → "Next spot ▸" once the hands are done, End plan) and
+  `PlanDone` (per spot: hands, the rate in this plan, the reference on the
+  same hands, each linking back to the stat in Analysis).
+- Each spot trains in its own Analytics session (`openLink` in `Trainer.tsx`,
+  the same twin rule as a single "Practise ▸"), so its answers stay with
+  that spot. The run itself is only in memory: left halfway, the plan starts
+  again from Analytics.
+- An any-seat spot (`pot|role||`) is no longer "approximate": any seat is
+  what it asks for.
+
+## 10. Not in this version
 
 - The app's sessions are per computer, not in the account.
 - Whole-hand decisions are kept in a session but never dealt again (a hand's

@@ -40,7 +40,7 @@ import { focusAreas } from "../../../lib/training/plan";
 import { TrainerHostProvider, type FocusState, type TrainerHost } from "../../trainer/host";
 import { localSessionStore, type SessionStore } from "../../trainer/sessions";
 import { initialSettings } from "./trainerQuery";
-import { analyticsLink } from "../../trainer/analytics";
+import { analyticsLink, planLink } from "../../trainer/analytics";
 import { Trainer } from "../../trainer/Trainer";
 import { useIntlLocale } from "../../stats/format";
 import { ChartGrid } from "../ChartGrid";
@@ -76,6 +76,8 @@ export function WebTrainer({ query }: { query: Record<string, string | string[] 
   const [initialSession] = useState(() => (typeof query.session === "string" ? query.session : null));
   // From Analytics (`from=analytics&stat=…`, docs/ANALYTICS.md Step 9): that spot's session, straight to training.
   const [analytics] = useState(() => analyticsLink(query, initial.set));
+  // Analytics' plan (`from=plan&p=…`, Overview's "Practise the plan ▸"): its spots one after another.
+  const [plan] = useState(() => planLink(query, initial.set));
   // Sessions live in the account; without a database (a local build), in this browser.
   const sessions = useMemo<SessionStore>(() => (isDatabaseConfigured ? accountSessionStore() : localSessionStore()), []);
 
@@ -154,7 +156,7 @@ export function WebTrainer({ query }: { query: Record<string, string | string[] 
 
   return (
     <TrainerHostProvider host={host}>
-      <Trainer initial={initial} suggest={suggest && !analytics} analytics={analytics} />
+      <Trainer initial={initial} suggest={suggest && !analytics && !plan} analytics={analytics} plan={plan} />
     </TrainerHostProvider>
   );
 }

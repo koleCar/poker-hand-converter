@@ -11,7 +11,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../lib/auth";
-import { isDatabaseConfigured, rebuildStats, saveHand } from "../../lib/db";
+import { isDatabaseConfigured, saveHand } from "../../lib/db";
+import { deriveNow } from "../../lib/db/derive";
 import { useDict } from "../../lib/i18n/client";
 import { getParser, toStandardText } from "../../lib/phf";
 import { conversionEngine } from "../../lib/wasm/engine";
@@ -19,6 +20,7 @@ import type { PhfHand } from "../../lib/phf/types";
 import { ReplayViewer } from "@rail/ui/replayer/ReplayViewer";
 import { ShareHandButton } from "../share/ShareHandButton";
 import { Icon } from "@rail/ui/icon/Icon";
+import { Dismissible } from "@rail/ui/notice/Dismissible";
 
 /** `standard` is our own re-import format, not a room, so it is not a label. */
 function siteLabel(id: string): string | null {
@@ -126,7 +128,7 @@ export function ReplayPanel({ request, onSaved }: ReplayPanelProps) {
       onSaved?.();
       if (!result.duplicate) {
         // Background, server-side; see ConverterTab.
-        void rebuildStats().catch(() => undefined);
+        void deriveNow().catch(() => undefined);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : en.converter.save.failed);
@@ -137,8 +139,8 @@ export function ReplayPanel({ request, onSaved }: ReplayPanelProps) {
 
   return (
     <>
-      {error ? <p className="notice notice--error">{error}</p> : null}
-      {notice ? <p className="notice notice--info">{notice}</p> : null}
+      {error ? <Dismissible className="notice notice--error">{error}</Dismissible> : null}
+      {notice ? <Dismissible className="notice notice--info">{notice}</Dismissible> : null}
 
       {loaded ? (
         <section className="card card--flush">

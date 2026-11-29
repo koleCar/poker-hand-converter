@@ -17,7 +17,7 @@
 "use client";
 
 import { RailLoader } from "@rail/ui/loader/RailLoader";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GRADES } from "../../lib/analysis/types";
 import { CHART_SETS } from "../../lib/charts";
 import type { FocusArea } from "../../lib/training/plan";
@@ -27,7 +27,7 @@ import { useTrainerHost, type FocusState, type TrainerDict } from "./host";
 import { HandPlayer } from "./HandPlayer";
 import { HAND_MODES, playOptions, setFor, spotOptions, targetSettings, unavailable, type StreetMode, type TrainerSettings } from "./settings";
 import { Fold, Tick } from "./Session";
-import { earlierOn, figuresOf, pickRepeat, sessionSettings, todayOf, type SessionAnswer, type SpotRef, type TrainerSession } from "./sessions";
+import { earlierOn, figuresOf, pickedText, pickRepeat, sessionSettings, todayOf, type SessionAnswer, type SpotRef, type TrainerSession } from "./sessions";
 import { SpotPlayer, type TableStatus } from "./SpotPlayer";
 import { TableBox } from "./TrainerTable";
 import { analyticsAction, sizeLabel, type PlayedRef } from "./analytics";
@@ -35,6 +35,7 @@ import { AnalyticsBar, GoalPanel } from "./FromAnalytics";
 import { PlayedPlayer } from "./PlayedPlayer";
 import { park, parked } from "./parked";
 import styles from "./trainer.module.css";
+import { Dismissible } from "@rail/ui/notice/Dismissible";
 
 export interface SessionTrainerProps {
   session: TrainerSession;
@@ -53,6 +54,8 @@ export interface SessionTrainerProps {
   onPlayed?: () => void;
   /** The Analytics spot is dealt as near as the dealers can (the bar says so). */
   approximate?: boolean;
+  /** In place of the Analytics bar: the plan's strip while a plan runs (`PlanRun.tsx`). */
+  banner?: ReactNode;
 }
 
 export function SessionTrainer({
@@ -67,6 +70,7 @@ export function SessionTrainer({
   play = null,
   onPlayed,
   approximate = false,
+  banner = null,
 }: SessionTrainerProps) {
   const host = useTrainerHost();
   const { t } = host;
@@ -212,7 +216,7 @@ export function SessionTrainer({
         </button>
       </div>
 
-      {settings.from ? <AnalyticsBar from={settings.from} size={settings.size} approximate={approximate} /> : null}
+      {banner ?? (settings.from ? <AnalyticsBar from={settings.from} size={settings.size} approximate={approximate} /> : null)}
 
       {settings.mode === "focus" ? (
         <FocusBar
@@ -239,9 +243,9 @@ export function SessionTrainer({
             </div>
           ) : null}
           {blocked ? (
-            <div className={styles.notice}>
-              <p>{blocked === "flop" ? t.unavailable.flop : t.unavailable.set}</p>
-            </div>
+            <Dismissible as="div" className={styles.notice}>
+              <p>{t.unavailable[blocked]}</p>
+            </Dismissible>
           ) : null}
           {play ? (
             <PlayedPlayer key={`${play.hand}|${play.action}`} played={play} settings={plan?.settings ?? settings} onScored={scored} onAnswer={onAnswer} onDone={() => onPlayed?.()} />
@@ -265,6 +269,7 @@ export function SessionTrainer({
                   onAnswer={onAnswer}
                   earlier={earlier}
                   parkKey={`${session.id}|${i}`}
+                  table={i}
                   resume={!again}
                 />
               ))}
@@ -463,9 +468,12 @@ export function lockedSummary(s: TrainerSettings, t: TrainerDict): string {
   const set = setFor(s.mode, s.set);
   const spec = CHART_SETS.find((one) => one.id === set);
   parts.push(spec ? t.tableValue(spec.players, spec.stackBb, Boolean(spec.straddle), Boolean(spec.ante)) : set);
-  parts.push(t.modes[s.mode] ?? s.mode);
+  if (s.pre !== null && mode) parts.push(pickedText(s, t));
+  else parts.push(t.modes[s.mode] ?? s.mode);
   parts.push(t.play[s.play]);
-  if (mode === "preflop") {
+  if (s.pre !== null && mode) {
+    if (mode !== "preflop" && s.facing !== "any") parts.push(`${t.facing.toLowerCase()} ${(t.facings[s.facing] ?? s.facing).toLowerCase()}`);
+  } else if (mode === "preflop") {
     if (s.family !== "random") parts.push(t.families[s.family] ?? s.family);
     if (s.seat || s.vs) parts.push([s.seat ?? t.any, s.vs ? `${t.vs.toLowerCase()} ${s.vs}` : null].filter(Boolean).join(" "));
   } else if (mode) {

@@ -29,10 +29,11 @@ import { useTrainerHost } from "./host";
 import { park, parked, unpark } from "./parked";
 import { SeenBefore } from "./SeenBefore";
 import { answerMix, cardsText, spotKey, type SessionAnswer, type SpotRef } from "./sessions";
-import type { SpotRequest, StreetMode, TrainerSettings } from "./settings";
+import { spotOptions, type SpotRequest, type StreetMode, type TrainerSettings } from "./settings";
 import { ActionStrip, StatusRow } from "./SpotFelt";
 import { TableBox, TrainerTable, type HeroMove } from "./TrainerTable";
 import styles from "./trainer.module.css";
+import { Dismissible } from "@rail/ui/notice/Dismissible";
 
 const DEAL_TRIES = 3;
 /** Seeds tried for a deal Analytics narrowed (a size, hand classes): a board may hold none of the classes. */
@@ -61,6 +62,8 @@ export interface SpotPlayerProps {
   parkKey?: string;
   /** Open on the spot kept under `parkKey`, if it was dealt for this request; else deal a new one. */
   resume?: boolean;
+  /** The table's place among several: with alternating seats, tables start on different seats. */
+  table?: number;
 }
 
 /** A table's spot as it was left (`parked.ts`). */
@@ -96,7 +99,7 @@ export function SpotPlayer(props: SpotPlayerProps) {
       else unpark(parkKey);
     };
   }, [parkKey]);
-  return <OneSpot key={key} {...props} next={next} kept={kept?.key === key ? kept.value : null} onState={onState} />;
+  return <OneSpot key={key} {...props} round={round} next={next} kept={kept?.key === key ? kept.value : null} onState={onState} />;
 }
 
 /** The menu index an analysis option is (same action, same size). */
@@ -121,6 +124,8 @@ interface Answered {
 }
 
 interface OneSpotProps extends SpotPlayerProps {
+  /** How many spots this table dealt before this one. */
+  round: number;
   next: () => void;
   /** The spot as the table was left (`parked.ts`): shown again as it was, not dealt. */
   kept: ParkedSpot | null;
@@ -128,7 +133,7 @@ interface OneSpotProps extends SpotPlayerProps {
   onState: (state: ParkedSpot | null) => void;
 }
 
-function OneSpot({ request, mode, settings, keys, compact = false, onScored, onStatus, pickRef, onAnswer, earlier, next, kept, onState }: OneSpotProps) {
+function OneSpot({ request, mode, settings, keys, compact = false, onScored, onStatus, pickRef, onAnswer, earlier, next, kept, onState, round, table = 0 }: OneSpotProps) {
   const host = useTrainerHost();
   const { t } = host;
   const optionText = useOptionText();
@@ -145,6 +150,8 @@ function OneSpot({ request, mode, settings, keys, compact = false, onScored, onS
   /** "Look up in Solver": finding the spot, or the Solver has none. */
   const [lookup, setLookup] = useState<"idle" | "looking" | "none">("idle");
   const requestJson = JSON.stringify(request);
+  // What this spot is dealt from: the request, its seats swapped every other deal when the seats alternate.
+  const [dealJson] = useState(() => (settings.alternate && request.kind !== "preflop" ? JSON.stringify(spotOptions(mode, settings, round + table)) : requestJson));
   // Dealing already began (a kept spot): the deal below is not made.
   const [resumed] = useState(Boolean(kept));
   // The host as it is now: a host that changes (an answer kept on the web) must not deal this table's spot again.
@@ -158,7 +165,7 @@ function OneSpot({ request, mode, settings, keys, compact = false, onScored, onS
     if (resumed) return;
     let live = true;
     const host = hostNow.current;
-    const parsed = JSON.parse(requestJson) as SpotRequest;
+    const parsed = JSON.parse(dealJson) as SpotRequest;
     (async (): Promise<{ spot: TrainerSpot; ref: SpotRef } | null> => {
       // The spot again, exactly: its own request and seed. A reference that changed since (another deal) is dealt anew.
       if (forced) {
@@ -187,7 +194,7 @@ function OneSpot({ request, mode, settings, keys, compact = false, onScored, onS
     return () => {
       live = false;
     };
-  }, [requestJson, forced, resumed]);
+  }, [dealJson, forced, resumed]);
 
   // What to keep if the table is left: a dealt spot, waiting or answered; not one being graded (it is dealt anew).
   useEffect(() => {
@@ -276,7 +283,7 @@ function OneSpot({ request, mode, settings, keys, compact = false, onScored, onS
           ...answerMix(d),
         });
       }
-      if (settings.pause === "mistakes" && STREAK_GRADES.includes(scored.grade)) setHolding(true);
+      if (settings.pause === "never" || (settings.pause === "mistakes" && STREAK_GRADES.includes(scored.grade))) setHolding(true);
       void result;
     },
     [onScored, spot, host, settings.pause, earlier, onAnswer, optionText, ref],
@@ -404,12 +411,12 @@ function OneSpot({ request, mode, settings, keys, compact = false, onScored, onS
 
   if (error) {
     return (
-      <div className={styles.notice}>
+      <Dismissible as="div" className={styles.notice}>
         <p>{t.failed(error)}</p>
         <button type="button" className={styles.linkButton} onClick={next}>
           {t.retry}
         </button>
-      </div>
+      </Dismissible>
     );
   }
   if (!dealt) {
@@ -426,12 +433,12 @@ function OneSpot({ request, mode, settings, keys, compact = false, onScored, onS
   }
   if (!spot || !felt) {
     return (
-      <div className={styles.notice}>
+      <Dismissible as="div" className={styles.notice}>
         <p>{t.noSpot}</p>
         <button type="button" className={styles.linkButton} onClick={next}>
           {t.retry}
         </button>
-      </div>
+      </Dismissible>
     );
   }
 

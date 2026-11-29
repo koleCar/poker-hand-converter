@@ -47,7 +47,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "../lib/auth";
 import { handsLeft, handsLeftToday, isFreeEnforced, saveRoom } from "../lib/db/entitlements";
 import { useEntitlements } from "../lib/entitlements/context";
-import { isDatabaseConfigured, rebuildStats, recordConversionFailures } from "../lib/db";
+import { isDatabaseConfigured, recordConversionFailures } from "../lib/db";
+import { deriveNow } from "../lib/db/derive";
 import { currentUserId, requireDb } from "../lib/db/client";
 import { createUploadApi, type UploadClient } from "../lib/db/upload";
 import { useDict, useLocale } from "../lib/i18n/client";
@@ -79,6 +80,7 @@ import {
   type UploadManifest,
 } from "./converter/uploadManifest";
 import "../styles/converter.css";
+import { Dismissible } from "@rail/ui/notice/Dismissible";
 
 const AUTO_SAVE_KEY = "pokerconverter.autoSave";
 
@@ -388,11 +390,13 @@ export function ConverterTab({ onHandsSaved, onOpenHand, onReplay, replay }: Con
   const afterSave = useCallback(
     (progress: SaveProgress) => {
       onHandsSaved?.();
-      // Statistics are derived server-side from what was just stored, and in
-      // the background: a statistics failure must never read as "your upload
-      // failed". The statistics screen picks up anything this misses.
+      // Every product (statistics, facts, EV, the pool) is worked out on the
+      // server from what was just stored (docs/POOL.md P1): this drains the
+      // upload's own hands now, in the background - a failure there must
+      // never read as "your upload failed" - and the scheduled worker picks
+      // up anything it misses.
       if (progress.inserted > 0) {
-        void rebuildStats().catch(() => undefined);
+        void deriveNow().catch(() => undefined);
       }
     },
     [onHandsSaved],
@@ -881,7 +885,7 @@ export function ConverterTab({ onHandsSaved, onOpenHand, onReplay, replay }: Con
       </p>
       {busy && saveLine ? <p className="muted conv-progress__detail">{saveLine}</p> : null}
       {read.done > 0 ? <p className="muted conv-progress__detail">{t.resumed(read.done)}</p> : null}
-      {saveStatus ? <p className="notice notice--warn conv-progress__detail">{saveStatus}</p> : null}
+      {saveStatus ? <Dismissible className="notice notice--warn conv-progress__detail" messageKey={upload?.state}>{saveStatus}</Dismissible> : null}
     </div>
   );
 
@@ -941,11 +945,11 @@ export function ConverterTab({ onHandsSaved, onOpenHand, onReplay, replay }: Con
 
       <section className="conv-notices">
         {!isDatabaseConfigured ? (
-          <p className="notice notice--warn">{t.dbNotConfigured}</p>
+          <Dismissible className="notice notice--warn">{t.dbNotConfigured}</Dismissible>
         ) : null}
 
         {resumable && !busy ? (
-          <div className="notice notice--info conv-signin">
+          <Dismissible as="div" className="notice notice--info conv-signin">
             <span>
               {t.resumeNotice(
                 new Date(resumable.updatedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }),
@@ -958,14 +962,14 @@ export function ConverterTab({ onHandsSaved, onOpenHand, onReplay, replay }: Con
                 {t.resumeForget}
               </button>
             </span>
-          </div>
+          </Dismissible>
         ) : null}
 
         {/* The held-results offer. Deliberately phrased around what is already
             done, not what is being asked for: the work exists, it just has
             nowhere to live yet. */}
         {held ? (
-          <div className="notice notice--info conv-signin">
+          <Dismissible as="div" className="notice notice--info conv-signin">
             <span>{held.kind === "hands" ? t.held(held.hands.length) : t.heldTooMany(held.count)}</span>
             <span className="conv-signin__actions">
               <button
@@ -981,17 +985,17 @@ export function ConverterTab({ onHandsSaved, onOpenHand, onReplay, replay }: Con
                 {t.notNow}
               </button>
             </span>
-          </div>
+          </Dismissible>
         ) : null}
 
         {capNotice ? (
-          <p className="notice notice--warn">
+          <Dismissible className="notice notice--warn">
             {capNotice}{" "}
             <Link href={paths.pricing()}>{capText.upgrade}</Link>
-          </p>
+          </Dismissible>
         ) : null}
 
-        {error ? <p className="notice notice--error">{error}</p> : null}
+        {error ? <Dismissible className="notice notice--error">{error}</Dismissible> : null}
       </section>
 
 

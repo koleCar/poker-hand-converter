@@ -38,6 +38,8 @@ export interface StreetsProps {
   partial?: boolean;
   /** The surface filling the checker's rows: hands left (Step 12). */
   filling?: number | null;
+  /** The Trainer's link for a query: a spot's "Practise ▸". */
+  practiseHref?: ((query: string) => string) | undefined;
 }
 
 /** The key in the tab row: the bars' colours, upper bar you, lower bar the target. */
@@ -62,7 +64,7 @@ export function StreetsKey() {
   );
 }
 
-export function Streets({ catalogue, result, coded, lock, loading = false, error = null, partial = false, filling = null }: StreetsProps) {
+export function Streets({ catalogue, result, coded, lock, loading = false, error = null, partial = false, filling = null, practiseHref }: StreetsProps) {
   const ui = useUiStrings();
   const words = ui.analytics;
   const s = words.screen;
@@ -91,6 +93,7 @@ export function Streets({ catalogue, result, coded, lock, loading = false, error
         chosen={picked?.block === open.group.id ? picked.stat : null}
         onChoose={(stat) => setPicked({ block: open.group.id, stat })}
         className={where}
+        practiseHref={practiseHref}
       />
     ) : null;
 
@@ -198,6 +201,7 @@ function OpenBlock({
   chosen,
   onChoose,
   className,
+  practiseHref,
 }: {
   catalogue: Catalogue;
   result: CheckerResult | null;
@@ -205,6 +209,7 @@ function OpenBlock({
   chosen: string | null;
   onChoose: (stat: string) => void;
   className: string;
+  practiseHref?: ((query: string) => string) | undefined;
 }) {
   const ui = useUiStrings();
   const words = ui.analytics;
@@ -254,7 +259,7 @@ function OpenBlock({
           );
         })}
       </div>
-      <StatSpots key={current.stat.id} catalogue={catalogue} result={result} stat={current.stat} className={styles.openSpots} limit={SPOTS_SHOWN} />
+      <StatSpots key={current.stat.id} catalogue={catalogue} result={result} stat={current.stat} className={styles.openSpots} limit={SPOTS_SHOWN} practiseHref={practiseHref} />
     </div>
   );
 }

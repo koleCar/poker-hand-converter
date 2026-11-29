@@ -167,7 +167,8 @@ export function analyticsTarget(
   const trainerPot: RiverPot | null = POT[pot] ?? null;
   const trainerRole: RiverRole | "any" = role === "pfr" || role === "caller" ? role : "any";
   const betting = facesBet(stat);
-  let approximate = (pot !== "" && trainerPot === null) || villain === null || role === "bomb";
+  // A spot at any seat (`pot|role||`, the plan's merged spot) is dealt exactly at any seat; a named opponent the dealers cannot seat is not.
+  let approximate = (pot !== "" && trainerPot === null) || (opponentRaw !== "" && villain === null) || role === "bomb";
 
   if (stat.street === "flop") {
     const set = flopSetOf(baseSet);
@@ -226,6 +227,38 @@ export function analyticsLink(
   const action = numberOf(get("action"));
   const play = hand && action !== null && Number.isInteger(action) && action >= 0 ? { hand, ord: ord !== null && Number.isInteger(ord) ? ord : -1, action } : null;
   return { target: made.target, play, approximate: made.approximate };
+}
+
+/* ----------------------------------------------------------- the plan - */
+
+/** One spot of an Analytics plan, as the Trainer deals it. */
+export interface PlanSpot {
+  /** The item's own query (`from=analytics…`): its key in the run. */
+  query: string;
+  link: AnalyticsLink;
+}
+
+/**
+ * The training plan from Analytics' Overview (`packages/ui/analytics/view.ts`
+ * `planQuery`, canvas board PL-C-Session): `from=plan&p=<query>&p=…`, each
+ * `p` an Analytics link, read in the plan's order. Null when it is not a
+ * plan or no item is one the Trainer deals.
+ */
+export function planLink(
+  query: Record<string, unknown> | URLSearchParams,
+  baseSet: string = DEFAULT_CHART_SET,
+  catalogue: Catalogue = ANALYTICS,
+): PlanSpot[] | null {
+  const from = query instanceof URLSearchParams ? query.get("from") : first(query.from);
+  if (from !== "plan") return null;
+  const raw = query instanceof URLSearchParams ? query.getAll("p") : ([] as unknown[]).concat(query.p ?? []);
+  const spots: PlanSpot[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string" || item === "") continue;
+    const link = analyticsLink(new URLSearchParams(item), baseSet, catalogue);
+    if (link && !spots.some((spot) => spot.query === item)) spots.push({ query: item, link });
+  }
+  return spots.length > 0 ? spots : null;
 }
 
 /* ----------------------------------------------------------- the goal - */

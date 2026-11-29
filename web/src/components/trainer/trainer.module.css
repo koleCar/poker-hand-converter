@@ -514,6 +514,21 @@
   margin: 0;
 }
 
+/* A closable notice (`@rail/ui/notice/Dismissible`): the × in the top-right
+   corner, the rest down the first column. */
+.notice:has(> [data-notice-close]) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.notice > :not([data-notice-close]) {
+  grid-column: 1;
+}
+
+.notice > [data-notice-close] {
+  grid-area: 1 / 2;
+  margin: 0;
+}
+
 /* ------------------------------------------------------------- session */
 
 .side {
@@ -2645,4 +2660,140 @@
 .lookup:disabled {
   color: var(--text-tertiary);
   cursor: default;
+}
+
+/* ------------------------------------------------------------ the plan
+   Analytics' plan (board PL-C-Session): the sheet's spots, the strip over
+   the table while it runs, the summary at the end. */
+
+.planSpots {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.planSpot {
+  display: grid;
+  grid-template-columns: auto 18px minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+  padding: var(--space-2) 0;
+  border-block-start: 1px solid var(--border-subtle);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.planSpot[data-off] {
+  opacity: 0.5;
+}
+
+.planSpot > .focusCost {
+  grid-column: 3;
+  font-size: var(--font-size-xs);
+}
+
+.planRank {
+  color: var(--text-tertiary);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.planName {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.planName .muted {
+  font-size: var(--font-size-xs);
+}
+
+.planStrip {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background: var(--surface-inset);
+}
+
+.planBars {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.planBars i {
+  position: relative;
+  flex: 1 1 0;
+  overflow: hidden;
+  block-size: 5px;
+  border-radius: 3px;
+  background: var(--surface-sunken, var(--surface-raised));
+}
+
+.planBars b {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: var(--success-fg);
+}
+
+.planNow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+.planCount {
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.planActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-inline-start: auto;
+}
+
+.planDone {
+  display: grid;
+  gap: var(--space-4);
+  max-inline-size: 44rem;
+}
+
+.planTable {
+  display: grid;
+}
+
+.planTableHead,
+.planTableRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 84px 84px;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-2) 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.planTableHead {
+  border-block-end: 1px solid var(--border-default);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--letter-spacing-wide);
+}
+
+.planTableHead > :not(:first-child),
+.planTableRow > :not(:first-child) {
+  text-align: end;
+}
+
+.planTableRow {
+  border-block-end: 1px solid var(--border-subtle);
+  font-size: var(--font-size-sm);
 }

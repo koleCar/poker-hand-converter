@@ -151,7 +151,16 @@ export const analyticsUiEn = {
       inRange: "In range",
       /** A finding's stat against its target: "target 36–42%". */
       target: (range: string) => `target ${range}%`,
-      practise: "Practise this ▸",
+      /** The plan's rows (board PL-A-Overview): column heads, a row's spot, its way into the Trainer, the whole plan's. */
+      plan: {
+        you: "You",
+        target: "Target",
+        everySpot: "Every spot",
+        practise: "Practise ▸",
+        practiseAll: "Practise the plan ▸",
+        /** The spot was merged with its neighbours or is still thin: "on 281 decisions". */
+        decisions: (count: string) => `on ${count} decisions`,
+      },
       allStats: "All stats →",
       pool: "How your pool plays →",
     },
@@ -382,7 +391,7 @@ export const analyticsUiEn = {
       fewerSpots: "Fewer spots",
       spots: {
         spot: "Spot",
-        you: "You · fold / call / raise",
+        you: "You",
         target: "Target",
       },
       key: "Upper bar you · lower bar target",
@@ -396,8 +405,6 @@ export const analyticsUiEn = {
         other: "Other",
       },
       /** A bar's label for assistive technology: "You: Fold 52%, Call 39%, Raise 9%". */
-      /** A spot's gap, its numbers always: "Fold 52% vs 31%". */
-      spotGap: (action: string, you: string, target: string) => `${action} ${you} vs ${target}`,
       barLabel: (who: string, parts: string) => `${who}: ${parts}`,
       you: "You",
       target: "Target",

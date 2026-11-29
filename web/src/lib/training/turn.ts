@@ -40,7 +40,9 @@ import {
   MAX_ATTEMPTS,
   MIN_VILLAIN_FREQ,
   PATTERN_WEIGHTS,
+  boardFrom,
   drawFlopPattern,
+  streetPattern,
   facingWeights,
   filterSeat,
   flopPlayers,
@@ -60,6 +62,7 @@ import {
   type RiverPot,
   type RiverRole,
   type RiverSeat,
+  type StreetLineId,
 } from "./river";
 import { pickOne, pickWeighted, seeded, type Rng } from "./rng";
 
@@ -81,6 +84,12 @@ export interface TurnSpotOptions extends DealFocus {
   villain?: ChartPosition | null;
   /** Only turns after the flop checked through (`checked`) or after a flop bet was called (`bet`) (Learn L3). */
   flop?: FlopLineFilter;
+  /** Only this line, by id (`btn-bb`): the Trainer's picked spot. Any that fits when absent. */
+  line?: string | null;
+  /** Cards the board must hold, by position (null: drawn): a picked flop, a picked turn. */
+  board?: ReadonlyArray<string | null> | null;
+  /** The flop played this way (`STREET_LINES`) rather than drawn; wins over `flop`. */
+  flopLine?: StreetLineId | null;
 }
 
 export interface TurnTrainerSpot {
@@ -137,7 +146,7 @@ export interface TurnSetup {
 export function turnSetup(charts: ChartSet, options: TurnSpotOptions, rng: Rng, seed: number): TurnSetup | null {
   // The set the preflop is dealt from; `charts` (the library) is what the walk and the solve read, as the analysis does.
   const set = trainerSet(charts, options.set);
-  const lines = riverLines(set, options.pot ?? "any");
+  const lines = riverLines(set, options.pot ?? "any").filter((l) => !options.line || l.id === options.line);
   if (lines.length === 0) return null;
   const wantSeat = filterSeat(options);
   let line: RiverLine;
@@ -159,7 +168,8 @@ export function turnSetup(charts: ChartSet, options: TurnSpotOptions, rng: Rng, 
   const initiative = raiser === null ? "none" : raiser === ip ? "ip" : "oop";
 
   const deck = shuffled(rng);
-  const boardIdx = deck.slice(0, 4);
+  const boardIdx = boardFrom(deck, 4, options.board);
+  if (!boardIdx) return null;
   const board = boardIdx.map(cardCode);
   const preflop = lineActs(set, line.line);
   const stackBb = set.game.stackBb;
@@ -167,7 +177,7 @@ export function turnSetup(charts: ChartSet, options: TurnSpotOptions, rng: Rng, 
 
   const afterPre = scriptMoney(base);
   const flop = patternActs(
-    drawFlopPattern(PATTERN_WEIGHTS[initiative].flop, options.flop, rng),
+    streetPattern(options.flopLine) ?? drawFlopPattern(PATTERN_WEIGHTS[initiative].flop, options.flop, rng),
     oop,
     ip,
     afterPre.pot,
