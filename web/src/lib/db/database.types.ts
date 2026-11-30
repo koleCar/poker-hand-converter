@@ -1700,6 +1700,42 @@ export type Database = {
         }
         Relationships: []
       }
+      fx_rate_requests: {
+        Row: {
+          asked_at: string
+          currency: string
+          request_id: number
+        }
+        Insert: {
+          asked_at?: string
+          currency: string
+          request_id: number
+        }
+        Update: {
+          asked_at?: string
+          currency?: string
+          request_id?: number
+        }
+        Relationships: []
+      }
+      fx_rates: {
+        Row: {
+          currency: string
+          day: string
+          per_eur_micro: number
+        }
+        Insert: {
+          currency: string
+          day: string
+          per_eur_micro: number
+        }
+        Update: {
+          currency?: string
+          day?: string
+          per_eur_micro?: number
+        }
+        Relationships: []
+      }
       hand_analysis: {
         Row: {
           analysed: number
@@ -6079,6 +6115,30 @@ export type Database = {
         Args: { p_body: string; p_kind: string; p_uid: string }
         Returns: string
       }
+      fx_money: {
+        Args: {
+          p_currency: string
+          p_day: string
+          p_minor: number
+          p_target: string
+          p_target_minor: number
+          p_value: number
+        }
+        Returns: number
+      }
+      fx_parse_csv: {
+        Args: { p_body: string; p_currency: string }
+        Returns: {
+          day: string
+          per_eur_micro: number
+        }[]
+      }
+      fx_per_eur: {
+        Args: { p_currency: string; p_day: string }
+        Returns: number
+      }
+      fx_rates_collect: { Args: never; Returns: number }
+      fx_rates_request: { Args: never; Returns: number }
       game_kind_formats: { Args: { p_kind: string }; Returns: string[] }
       generate_share_slug: { Args: { p_length?: number }; Returns: string }
       get_hand: { Args: { p_id: string }; Returns: Json }
@@ -6716,6 +6776,13 @@ export type Database = {
         Returns: Json
       }
       report_facets: { Args: { p_filter?: Json }; Returns: Json }
+      report_fx: {
+        Args: { p_filter?: Json }
+        Returns: {
+          currency: string
+          minor_units: number
+        }[]
+      }
       report_graph: {
         Args: { p_filter?: Json; p_points?: number }
         Returns: Json
