@@ -30,7 +30,7 @@ names, tabs and layout:
 | Analysis | Analysis (`/analysis`) |
 | Reports | Reports (was "Statistics") |
 | Hands | Hands (was "Hand history") |
-| Solver: both libraries | Solver: both libraries |
+| Solver: the Library tab (preflop charts + flop library) | Solver (`/solver`) |
 
 - A change to one of these **lands in the app first**; the same change then
   goes into the web (same commit series or right after it). Never the other
@@ -38,6 +38,9 @@ names, tabs and layout:
 - When the app drops, adds, renames or reorders a tab, the web does the same.
 - Where the web needs something the app does not (mobile layout, sign-in,
   plan gates), it keeps it, but the tabs and what is in them follow the app.
+- Solver: the library follows the same rules on both. The web has no
+  nodelocks of any kind, so the app's My nodelocks and Custom tabs (solved on
+  the user's computer) stay app-only.
 
 ## Landing a change on prestaging
 
