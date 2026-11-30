@@ -284,6 +284,9 @@ select is((select array_agg(distinct p.proname::text order by p.proname::text) f
                 'save_hand_facts', 'hand_facts_missing',
                 'hand_stats_ev_normalize', 'prune_hand_stats', 'prune_villain_stats', 'refresh_report_summaries',
                 'my_player_notes', 'set_player_note',
+                -- money across currencies (20271130090000): the ECB's rates and the
+                -- conversion every report (free or gated) reads through
+                'report_fx', 'fx_per_eur', 'fx_money', 'fx_parse_csv',
                 -- P1 (20271127090000): every hand is worked out on arrival, whatever the plan
                 -- (the Pro readers stay gated); the opponents' statistics switch
                 'derive_claim', 'derive_save', 'derive_fail', 'derive_pending', 'derive_villains', 'derive_villains_set',

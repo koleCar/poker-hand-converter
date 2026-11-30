@@ -26,7 +26,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(102);
+select plan(123);
 
 insert into auth.users (id, email, email_confirmed_at, created_at) values
   ('00000000-0000-0000-0000-0000000045a1', 'summaries.a@example.com', now(), now()),
@@ -1593,6 +1593,90 @@ select is((select count(*) from jsonb_array_elements(public.report_situations('{
           0::bigint, 'a pot type''s report is its situation row, sum by sum');
 select is(public.report_open('{"statsVersion":"stats/2","stacks":["no-such-depth"]}') -> 'total' ->> 'hands', '0',
           'a filter nothing matches: no hands, not every hand');
+
+-- ---------------------------------------------------------------------------
+-- 7. Money across currencies (fx_rates, 2026-11-30)
+-- ---------------------------------------------------------------------------
+--
+-- The cash hands are in USD and EUR. Without rates the money is withheld; with
+-- one USD rate of 2.000000 per EUR every EUR figure doubles into USD, exactly,
+-- so the converted net is the USD hands' net plus twice the EUR hands'.
+
+select pg_temp.as_postgres();
+create table pg_temp.fx_stakes as
+  select r.currency, jsonb_agg(distinct r.stake) as stakes
+    from public.hero_rollups r
+   where r.owner_id = '00000000-0000-0000-0000-0000000045a1' and r.stats_version = 'stats/2' and r.game_format = 'cash'
+   group by r.currency;
+create table pg_temp.fx_before (cur text, open_net bigint, open_bb bigint, graph_net bigint, sit_net bigint);
+grant select on pg_temp.fx_stakes to authenticated;
+grant all on pg_temp.fx_before to authenticated;
+create function pg_temp.fx_of(p_currency text) returns jsonb language sql as $$
+  select case when p_currency is null then '{"statsVersion":"stats/2","formats":["cash"]}'::jsonb
+              else jsonb_build_object('statsVersion', 'stats/2', 'formats', jsonb_build_array('cash'), 'stakes', s.stakes) end
+    from (select 1) one left join pg_temp.fx_stakes s on s.currency = p_currency
+$$;
+create function pg_temp.fx_net(p_filter jsonb) returns table (open_net bigint, open_bb bigint, graph_net bigint, sit_net bigint)
+language sql as $$
+  select (public.report_open(p_filter) -> 'total' ->> 'net')::bigint,
+         (public.report_open(p_filter) -> 'total' ->> 'net_bb_milli')::bigint,
+         (select (b ->> 'cum_net')::bigint
+            from jsonb_array_elements(public.report_graph(p_filter || '{"includeBombPots":true}', 60) -> 'buckets') b
+           order by (b ->> 'bucket')::integer desc limit 1),
+         (select sum((g ->> 'net')::bigint)::bigint
+            from jsonb_array_elements(public.report_situations(p_filter) -> 'groups' -> 'street') g)
+$$;
+grant execute on function pg_temp.fx_of(text) to authenticated;
+grant execute on function pg_temp.fx_net(jsonb) to authenticated;
+
+select pg_temp.act_as('00000000-0000-0000-0000-0000000045a1');
+select is((select count(*) from public.report_fx(pg_temp.fx_of(null))), 0::bigint, 'no rates: no conversion');
+insert into pg_temp.fx_before select c, n.* from (values ('USD'), ('EUR')) v(c), lateral pg_temp.fx_net(pg_temp.fx_of(c)) n;
+insert into pg_temp.fx_before select 'ALL', n.* from pg_temp.fx_net(pg_temp.fx_of(null)) n;
+select is((select count(*) from pg_temp.fx_before
+            where cur in ('USD', 'EUR') and open_net is not null and graph_net is not null and sit_net is not null),
+          2::bigint, 'each currency alone has its money');
+select throws_ok($$insert into public.fx_rates values ('GBP', '2026-01-01', 1)$$, '42501', null,
+                 'a reader cannot write a rate');
+
+select pg_temp.as_postgres();
+insert into public.fx_rates values ('USD', '2026-01-01', 2000000);
+select pg_temp.act_as('00000000-0000-0000-0000-0000000045a1');
+select is(public.report_open(pg_temp.fx_of(null)) ->> 'currency', 'USD', 'two currencies with rates: in USD');
+select is((public.report_open(pg_temp.fx_of(null)) ->> 'fxConverted')::boolean, true, 'report_open says it converted');
+select is((select open_net from pg_temp.fx_net(pg_temp.fx_of(null))),
+          (select u.open_net + 2 * e.open_net from pg_temp.fx_before u, pg_temp.fx_before e where u.cur = 'USD' and e.cur = 'EUR'),
+          'report_open: the USD net plus twice the EUR net');
+select is((select open_bb from pg_temp.fx_net(pg_temp.fx_of(null))), (select open_bb from pg_temp.fx_before where cur = 'ALL'),
+          'big blinds are not converted');
+select is((select graph_net from pg_temp.fx_net(pg_temp.fx_of(null))),
+          (select u.graph_net + 2 * e.graph_net from pg_temp.fx_before u, pg_temp.fx_before e where u.cur = 'USD' and e.cur = 'EUR'),
+          'report_graph: the last point''s money converted');
+select is((public.report_graph(pg_temp.fx_of(null), 60) ->> 'fxConverted')::boolean, true, 'report_graph says it converted');
+select is((select sit_net from pg_temp.fx_net(pg_temp.fx_of(null))),
+          (select u.sit_net + 2 * e.sit_net from pg_temp.fx_before u, pg_temp.fx_before e where u.cur = 'USD' and e.cur = 'EUR'),
+          'report_situations: the streets'' money converted');
+select is((public.report_open(pg_temp.fx_of('EUR')) ->> 'fxConverted')::boolean, false, 'one currency: as it was');
+select is(public.report_open(pg_temp.fx_of('EUR')) ->> 'currency', 'EUR', 'one currency keeps its own');
+
+select pg_temp.as_postgres();
+insert into public.fx_rates values ('USD', '2026-10-10', 3000000);
+select pg_temp.act_as('00000000-0000-0000-0000-0000000045a1');
+select is(public.fx_per_eur('USD', '2026-10-09'), 2000000::bigint, 'a day takes the latest rate before it');
+select is(public.fx_per_eur('USD', '2026-10-12'), 3000000::bigint, '...the newer one once it is out');
+select is(public.fx_per_eur('USD', '2025-06-01'), 2000000::bigint, 'before the first rate: the first');
+select is(public.fx_per_eur('EUR', '2025-06-01'), 1000000::bigint, 'EUR is 1');
+select is(public.fx_money(-5, 'EUR', 100, '2026-10-12', 'USD', 100), -15::bigint, 'EUR into USD');
+select is(public.fx_money(1, 'USD', 100, '2026-10-12', 'EUR', 100), 0::bigint, 'rounded: a third is 0');
+select is(public.fx_money(-2, 'USD', 100, '2026-10-12', 'EUR', 100), -1::bigint, 'rounded half away from zero');
+select is(public.fx_money(7, 'EUR', 100, '2026-10-12', null, null), 7::bigint, 'no target: as it is');
+select is((select array_agg(c.day::text || '=' || c.per_eur_micro order by c.day) from public.fx_parse_csv(
+            E'KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\r\n'
+            || E'EXR.D.GBP.EUR.SP00.A,D,GBP,EUR,SP00,A,2026-11-20,0.83735\r\n'
+            || E'EXR.D.GBP.EUR.SP00.A,D,GBP,EUR,SP00,A,2026-11-23,\n'
+            || E'EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-11-23,1.0975\n'
+            || E'EXR.D.GBP.EUR.SP00.A,D,GBP,EUR,SP00,A,2026-11-24,160.25\n', 'GBP') c),
+          array['2026-11-20=837350', '2026-11-24=160250000'], 'the ECB''s CSV: its currency''s rates, holidays skipped');
 
 select * from finish();
 rollback;
