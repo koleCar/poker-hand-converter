@@ -272,6 +272,8 @@ export const converterEn = {
     solverTitle: "Open the Solver at this spot of the hand",
     solverLooking: "Finding the spot…",
     solverNone: "The Solver has no spot here: three or more saw the flop, or no table or line of the hand is in the charts.",
+    /** Tags put on or taken off the chosen hands (the menu's submenu, the bar's dropdown): the app's `hands.actions.mark`. */
+    tag: "Tag",
     /** The chosen hands as one hand-history .txt: the desktop app's `hands.actions` words. */
     exportText: {
       action: (count: number) => (count === 1 ? "Export hand to .txt" : `Export ${num(count)} hands to .txt`),

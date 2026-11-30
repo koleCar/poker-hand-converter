@@ -36,8 +36,11 @@
  *   counts and the plan's stored-hands count are read again.
  * - **Export .txt**: the chosen hands (menu or bar) as one hand-history text,
  *   read from the account (`handsText`) and saved by the browser. The app's
- *   Replay (several hands in its replayer window) and Tag (its local tags)
- *   are not here yet: tags need their tables on the web first.
+ *   Replay (several hands in its replayer window) is not here yet.
+ * - **Tags and notes** (web parity W1, the app's): the open hand's header
+ *   has the shared `HandNotes`, the menu and the bar the shared `MarkPanel`
+ *   (Tag), over the account's tags and notes (`webAnnotations`), which sync
+ *   with the app; a change shows on the hand's row.
  *
  * The address stays `/hands`; the open hand is the page's state, as it was.
  */
@@ -50,9 +53,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DataSourceProvider, useHand } from "@rail/ui/data";
 import { ContextMenu, type MenuPoint } from "@rail/ui/hands/ContextMenu";
 import { EMPTY_FILTER, type FilterState } from "@rail/ui/hands/filter";
+import { HandNotes } from "@rail/ui/hands/HandNotes";
 import { HandsScreen } from "@rail/ui/hands/HandsScreen";
+import { MarkPanel } from "@rail/ui/hands/MarkPanel";
+import type { HandList } from "@rail/ui/hands/useHandList";
 import { useUiStrings } from "@rail/ui/i18n";
-import type { HandRow } from "@rail/ui/hands/model";
+import type { HandAnnotations, HandRow } from "@rail/ui/hands/model";
 import { Icon } from "@rail/ui/icon/Icon";
 import { RailLoader } from "@rail/ui/loader/RailLoader";
 import type { ReplayPosition } from "@rail/ui/replayer/position";
@@ -69,6 +75,7 @@ import {
   saveHand,
   type DesktopSync,
 } from "../../lib/db";
+import { webAnnotations } from "../../lib/db/annotations";
 import { webDataSource } from "../../lib/db/dataSource";
 import { deriveNow, fetchDerivePending } from "../../lib/db/derive";
 import { notifyHandsChanged, webHandsSource } from "../../lib/db/handsSource";
@@ -208,6 +215,16 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
   const selected = selection !== null && selection.user === userId ? selection.key : null;
   const select = useCallback((key: string) => setSelection({ user: userId, key }), [userId]);
 
+  // Tags put on or taken off in the Tag menu or bar: their rows show it.
+  const list = useRef<HandList | null>(null);
+  useEffect(
+    () =>
+      webAnnotations.onAnnotated(({ handKey, annotations }) =>
+        list.current?.updateRow(handKey, { tags: annotations.tags, hasNote: annotations.note !== null }),
+      ),
+    [],
+  );
+
   // Deleting: the row menu, then the confirmation for the hands it names
   // (with how to let the chosen ones go once they are gone).
   const [menu, setMenu] = useState<{ keys: string[]; at: MenuPoint } | null>(null);
@@ -262,6 +279,7 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
           <span className={styles.barCount} aria-live="polite">
             {keys.length === 0 ? t.delete.pickHint : t.delete.chosen(keys.length)}
           </span>
+          <TagDropdown handKeys={keys} />
           <button
             type="button"
             className={`${styles.barAction} ${styles.barPlain}`}
@@ -386,6 +404,7 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
           emptyText={t.empty}
           reloadToken={refreshToken}
           panelRef={panelRef}
+          listRef={list}
           onRowsMenu={openMenu}
           renderChosen={chosenBar}
           renderState={(kind, text) =>
@@ -403,11 +422,15 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
               )
             )
           }
-          renderPanel={(handKey, row) => (
+          renderPanel={(handKey, row, hands) => (
             <StoredHandPanel
               key={handKey}
               handKey={handKey}
               row={row}
+              knownTags={hands.facets?.tags.map((tag) => tag.value) ?? NO_TAGS}
+              onAnnotated={(key, annotations) =>
+                hands.updateRow(key, { tags: annotations.tags, hasNote: annotations.note !== null })
+              }
               onClose={close}
               onDelete={() => setToDelete({ keys: [handKey] })}
             />
@@ -438,6 +461,7 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
           label={t.delete.menuLabel(menu.keys.length)}
           onClose={() => setMenu(null)}
           items={[
+            { label: t.tag, submenu: () => <MarkPanel source={webAnnotations} handKeys={menu.keys} /> },
             { label: t.exportText.action(menu.keys.length), onSelect: () => exportHands(menu.keys) },
             { label: t.delete.action(menu.keys.length), onSelect: () => setToDelete({ keys: menu.keys }) },
           ]}
@@ -458,6 +482,67 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
 /** The Solver button: ready, finding the spot, or no spot for the hand where the replayer stands. */
 type SolverButton = "idle" | "looking" | "none";
 
+const NO_TAGS: string[] = [];
+
+/**
+ * The bar's Tag (the app's `HandActions` bar): the shared `MarkPanel` as a
+ * dropdown over the bar, closed by a click outside or Escape.
+ */
+function TagDropdown({ handKeys }: { handKeys: string[] }) {
+  const t = useDict().converter.library;
+  const ui = useUiStrings();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  // The same hands keep the same list, so the panel does not read their
+  // tags again each time the bar draws.
+  const joined = handKeys.join("\n");
+  const keys = useMemo(() => (joined === "" ? [] : joined.split("\n")), [joined]);
+
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    const onDown = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      box.current?.querySelector<HTMLElement>("button")?.focus();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  return (
+    <div ref={box} className={styles.tagBox}>
+      <button
+        type="button"
+        className={`${styles.barAction} ${styles.barPlain}${open ? ` ${styles.barOpen}` : ""}`}
+        disabled={keys.length === 0}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+      >
+        {t.tag}
+        <span className={styles.caret} aria-hidden="true">
+          ▾
+        </span>
+      </button>
+      {open && keys.length > 0 ? (
+        <div className={styles.dropdown} role="menu" aria-label={ui.hands.markers.label}>
+          <MarkPanel source={webAnnotations} handKeys={keys} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * The open hand: the shared replayer, with the desktop app's header actions
  * (`app/src/screens/hands/HandPanel.tsx`: Analysis, Solver) and the web's
@@ -466,11 +551,17 @@ type SolverButton = "idle" | "looking" | "none";
 function StoredHandPanel({
   handKey,
   row,
+  knownTags,
+  onAnnotated,
   onClose,
   onDelete,
 }: {
   handKey: string;
   row: HandRow | null;
+  /** Every tag in use, offered as the reader types one. */
+  knownTags: string[];
+  /** The note or tags changed: the list row shows it. */
+  onAnnotated: (handKey: string, annotations: HandAnnotations) => void;
   onClose: () => void;
   onDelete: () => void;
 }) {
@@ -543,6 +634,13 @@ function StoredHandPanel({
             </button>
             <ShareHandButton hand={hand} storedHandId={handKey} iconOnly />
             <OpenInNewTab handId={handKey} />
+            <HandNotes
+              key={handKey}
+              source={webAnnotations}
+              handKey={handKey}
+              knownTags={knownTags}
+              onAnnotated={onAnnotated}
+            />
             <button
               type="button"
               className="btn btn--icon"

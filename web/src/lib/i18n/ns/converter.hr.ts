@@ -239,6 +239,7 @@ export const converterHr: Dict["converter"] = {
     solverTitle: "Otvori Solver na ovom spotu ruke",
     solverLooking: "Tražim spot…",
     solverNone: "Solver ovdje nema spot: flop su vidjela tri ili više igrača, ili ni stol ni linija ruke nisu u chartovima.",
+    tag: "Označi",
     exportText: {
       action: (count: number) =>
         count === 1 ? "Izvezi ruku u .txt" : `Izvezi ${num(count)} ${plural(count, "ruku", "ruke", "ruku")} u .txt`,

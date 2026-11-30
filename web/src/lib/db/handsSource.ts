@@ -6,8 +6,10 @@
  * (`20270630090000_library_list.sql`). The desktop app implements the same
  * interface over its local store.
  *
- * The web keeps no tags, notes or saved filters (yet): the screen leaves
- * those groups out. Live arrivals (R1.10, R4.3) reach the list through
+ * Tags and notes are the account's (`annotations.ts`, web parity W1:
+ * synced both ways with the app): the list's rows carry them, the filter's
+ * `tags` / `hasNote` are read by the server, and the counts have them.
+ * Live arrivals (R1.10, R4.3) reach the list through
  * `notifyHandsChanged`, which the library calls for each batch the shell
  * hands it.
  */
@@ -25,6 +27,7 @@ import { ANALYSIS_VERSION } from "../analysis/types";
 import { EV_VERSION } from "../equity";
 import { getParser } from "../phf";
 import { FACTS_VERSION, STATS_VERSION } from "../stats";
+import { rememberKnownTags, webAnnotations } from "./annotations";
 import { rpc } from "./client";
 
 /** "PokerStars", not "pokerstars"; our own re-import format has no room. */
@@ -37,7 +40,7 @@ function siteName(id: string, standardFormat: string): string {
 /** The Hands list's filter as the server reads it (`library_where`): the list's and the reports'. */
 export function libraryFilter(filter: HandFilter): Record<string, unknown> {
   // `player` is the app's opponent reference; here it is a name at the
-  // table. Tags and notes are the app's.
+  // table.
   const out: Record<string, unknown> = {
     ...filter,
     player: filter.playerName ?? null,
@@ -48,8 +51,6 @@ export function libraryFilter(filter: HandFilter): Record<string, unknown> {
     factsVersion: FACTS_VERSION,
   };
   delete out.playerName;
-  delete out.tags;
-  delete out.hasNote;
   return out;
 }
 
@@ -98,8 +99,8 @@ export function webHandsSource(standardFormat: string): HandsSource {
         stacks: list("stacks"),
         allIn: list("allIn"),
         anonymizations: list("anonymizations"),
-        tags: [],
-        noted: 0,
+        tags: remembered(list("tags")),
+        noted: Number(raw.noted ?? 0),
       };
     },
     onChanged(listener) {
@@ -107,7 +108,14 @@ export function webHandsSource(standardFormat: string): HandsSource {
       return () => listeners.delete(listener);
     },
     features: WEB_HANDS_FEATURES,
+    annotations: webAnnotations,
   };
+}
+
+/** The tags in use (the account's, whatever the filter) are what the Tag menu offers. */
+function remembered(tags: FacetCount[]): FacetCount[] {
+  rememberKnownTags(tags);
+  return tags;
 }
 
 /**
@@ -115,9 +123,11 @@ export function webHandsSource(standardFormat: string): HandsSource {
  * filter row everywhere; `report_hand_ids` reads a report over any of it).
  */
 export const WEB_HANDS_FEATURES: HandsSource["features"] = {
-  annotations: false,
+  // Tags and notes (20271130200000), synced with the app.
+  annotations: true,
   search: true,
-  sorts: ["oldest", "pot", "won", "lost"],
+  // The app's (`app/src/lib/handsSource.ts`): every column, both ways (20271130220000).
+  sorts: ["oldest", "pot", "potAsc", "won", "lost", "stakes", "stakesAsc", "position", "positionDesc"],
   // None, as on the desktop (2026-11-30, the web follows the app): the old
   // library's table name, showdown and winning positions and room-names
   // filters are gone from Hands and Reports alike; the builder's groups cover
