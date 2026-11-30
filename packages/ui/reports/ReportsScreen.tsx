@@ -257,6 +257,7 @@ function ReportBody({
   const ui = useUiStrings();
   const r = ui.reports;
   const tip = useStatTip();
+  const [zoomSlot, setZoomSlot] = useState<HTMLDivElement | null>(null);
   const { units } = report;
   // The hands and the result are the graph's end - every hand whose money
   // moved, bomb pots included - so the figures and the curve agree. The
@@ -325,27 +326,25 @@ function ReportBody({
           <h2 id="reports-graph" className={styles.cardTitle}>
             {r.graph.heading}
           </h2>
-          <div className={styles.toggle} role="group" aria-label={r.graph.unit}>
-            <button
-              type="button"
-              className={`chip-btn${unit === "bb" ? " is-active" : ""}`}
-              aria-pressed={unit === "bb"}
-              onClick={() => onUnit("bb")}
-            >
-              {r.graph.bigBlinds}
-            </button>
-            <button
-              type="button"
-              className={`chip-btn${unit === "money" ? " is-active" : ""}`}
-              aria-pressed={unit === "money"}
-              disabled={money === null}
-              onClick={() => onUnit("money")}
-            >
-              {units.minorUnits !== null && units.minorUnits <= 1 ? r.graph.chips : r.graph.money}
-            </button>
+          <div className={styles.graphTools}>
+            {/* The graph's zoom controls land here, in the head row. */}
+            <div ref={setZoomSlot} className={styles.zoomSlot} />
+            <div className={styles.unitSwitch} role="group" aria-label={r.graph.unit}>
+              <button type="button" aria-pressed={unit === "bb"} onClick={() => onUnit("bb")}>
+                {r.graph.bigBlinds}
+              </button>
+              <button
+                type="button"
+                aria-pressed={unit === "money"}
+                disabled={money === null}
+                onClick={() => onUnit("money")}
+              >
+                {units.minorUnits !== null && units.minorUnits <= 1 ? r.graph.chips : r.graph.money}
+              </button>
+            </div>
           </div>
         </div>
-        <WinrateGraph graph={report.graph} unit={unit} money={money} />
+        <WinrateGraph graph={report.graph} unit={unit} money={money} toolbarSlot={zoomSlot} />
       </section>
 
       <section className={styles.card} aria-label={r.stats.heading}>

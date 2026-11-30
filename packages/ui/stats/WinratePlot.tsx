@@ -30,6 +30,7 @@
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useReducedMotion } from "../replayer/useFrameTransition";
 import { niceStep, ticks } from "./chartScale";
 import {
@@ -60,7 +61,6 @@ export interface PlotStrings {
     in: string;
     out: string;
     reset: string;
-    hint: string;
     range: (from: string, to: string, total: string) => string;
     navigator: string;
   };
@@ -78,6 +78,12 @@ interface WinratePlotProps {
   formatTick: (value: number, step: number) => string;
   /** The tooltip's content for a point (null: none, the origin). */
   tooltip: (index: number) => ReactNode;
+  /**
+   * Where the zoom controls go: an element in the card's head row (the
+   * Reports card puts them beside its unit switch). Without one they are a
+   * row over the plot.
+   */
+  toolbarSlot?: HTMLElement | null;
 }
 
 const PAD = { top: 18, right: 22, bottom: 30, left: 56 };
@@ -178,7 +184,16 @@ function firstFrame(xs: Float64Array, series: readonly PlotSeries[], target: Tar
   return { xs, values, x0: target.x0, x1: target.x1, y0: target.y0, y1: target.y1 };
 }
 
-export function WinratePlot({ xs, series, ariaLabel, strings, formatHands, formatTick, tooltip }: WinratePlotProps) {
+export function WinratePlot({
+  xs,
+  series,
+  ariaLabel,
+  strings,
+  formatHands,
+  formatTick,
+  tooltip,
+  toolbarSlot = null,
+}: WinratePlotProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const clipId = `stats-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -525,50 +540,52 @@ export function WinratePlot({ xs, series, ariaLabel, strings, formatHands, forma
   const zoomed = win !== null;
   const canZoomIn = view.to - view.from > minSpan + 1e-9;
 
+  // Nothing to zoom on an empty plot: the toolbar keeps its place, so nothing
+  // moves when the first line arrives. Not zoomed there is no range to name.
+  const toolbar = (
+    <div
+      className={`stats-chart__toolbar${zoomed ? "" : " stats-chart__toolbar--idle"}${
+        toolbarSlot ? " stats-chart__toolbar--head" : ""
+      }`}
+      style={series.length === 0 ? { visibility: "hidden" } : undefined}
+      aria-hidden={series.length === 0 || undefined}
+    >
+      {zoomed ? (
+        <p className="stats-chart__range" aria-live="polite">
+          {strings.zoom.range(formatHands(Math.floor(view.from) + 1), formatHands(Math.ceil(view.to)), formatHands(total))}
+        </p>
+      ) : null}
+      <div className="stats-chart__zoom" role="group" aria-label={strings.zoom.label}>
+        <button
+          type="button"
+          className="chip-btn"
+          onClick={() => zoomBy(2, null, "glide")}
+          disabled={!zoomed}
+          aria-label={strings.zoom.out}
+          title={strings.zoom.out}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="chip-btn"
+          onClick={() => zoomBy(0.5, null, "glide")}
+          disabled={!canZoomIn}
+          aria-label={strings.zoom.in}
+          title={strings.zoom.in}
+        >
+          +
+        </button>
+        <button type="button" className="chip-btn" onClick={reset} disabled={!zoomed}>
+          {strings.zoom.reset}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="stats-chart__plot" ref={wrapRef}>
-      {/* Nothing to zoom on an empty plot: the toolbar keeps its height, so the
-          plot does not move when the first line arrives. */}
-      <div
-        className="stats-chart__toolbar"
-        style={series.length === 0 ? { visibility: "hidden" } : undefined}
-        aria-hidden={series.length === 0 || undefined}
-      >
-        <p className={`stats-chart__range${zoomed ? "" : " stats-chart__range--hint"}`} aria-live="polite">
-          {zoomed
-            ? strings.zoom.range(
-                formatHands(Math.floor(view.from) + 1),
-                formatHands(Math.ceil(view.to)),
-                formatHands(total),
-              )
-            : strings.zoom.hint}
-        </p>
-        <div className="stats-chart__zoom" role="group" aria-label={strings.zoom.label}>
-          <button
-            type="button"
-            className="chip-btn"
-            onClick={() => zoomBy(2, null, "glide")}
-            disabled={!zoomed}
-            aria-label={strings.zoom.out}
-            title={strings.zoom.out}
-          >
-            −
-          </button>
-          <button
-            type="button"
-            className="chip-btn"
-            onClick={() => zoomBy(0.5, null, "glide")}
-            disabled={!canZoomIn}
-            aria-label={strings.zoom.in}
-            title={strings.zoom.in}
-          >
-            +
-          </button>
-          <button type="button" className="chip-btn" onClick={reset} disabled={!zoomed}>
-            {strings.zoom.reset}
-          </button>
-        </div>
-      </div>
+      {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
 
       <div className="stats-chart__canvas">
       <svg
