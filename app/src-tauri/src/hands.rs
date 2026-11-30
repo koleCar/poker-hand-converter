@@ -10,19 +10,23 @@
 //!   and "go to hand" by the room's id (the command palette);
 //! - `hand_phf(handKey)`: a hand's PHF (JSON text) for the replayer;
 //! - `hand_annotations`, `hand_set_note`, `hand_add_tag`,
-//!   `hand_remove_tag`: a hand's note and tags (local only for now);
+//!   `hand_remove_tag`: a hand's note and tags;
 //! - `hands_marks`, `hands_mark`: the tags of several hands and one tag put on
 //!   or taken off them all (a hand list's "Mark" menu);
 //! - `saved_filters`, `save_filter`, `delete_saved_filter`: a screen's
 //!   saved filters (the filter as the window wrote it, JSON): the Hands
 //!   screen's, or (R2.7b) the Reports screen's, which share the filter row.
 //!
+//! Notes, tags and saved filters sync two ways with the account (web parity
+//! S1, `rail_store::marks_sync`): each write wakes the sync worker, which
+//! sends it at once.
+//!
 //! All async: they run off the main thread, so a slow query never blocks
 //! the window.
 
 use rail_store::hand_list::{self, FacetCount, HandCursor, HandFilter, HandRow, StakeFacet};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::commands::StoreState;
 
@@ -49,6 +53,14 @@ fn open(store: &StoreState) -> Result<&rail_store::Store, String> {
 
 fn text(error: rail_store::Error) -> String {
     error.to_string()
+}
+
+/// (S1) A note, tag or saved filter was written: the sync worker sends it
+/// now.
+fn marks_written<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(sync) = app.try_state::<crate::sync::SyncState>() {
+        sync.wake();
+    }
 }
 
 /// A room's name in `sites.json` for a site id as hands carry it (the
@@ -573,7 +585,8 @@ pub async fn hand_annotations(
 
 /// Set a hand's note (an empty note removes it).
 #[tauri::command]
-pub async fn hand_set_note(
+pub async fn hand_set_note<R: Runtime>(
+    app: AppHandle<R>,
     store: State<'_, StoreState>,
     hand_key: String,
     note: String,
@@ -586,11 +599,13 @@ pub async fn hand_set_note(
             writer.write(move |tx| hand_list::set_note(tx, &key, &note, rail_store::time::now_ms()))
         })
         .map_err(text)?;
+    marks_written(&app);
     annotations(store, &hand_key)
 }
 
 #[tauri::command]
-pub async fn hand_add_tag(
+pub async fn hand_add_tag<R: Runtime>(
+    app: AppHandle<R>,
     store: State<'_, StoreState>,
     hand_key: String,
     tag: String,
@@ -603,11 +618,13 @@ pub async fn hand_add_tag(
             writer.write(move |tx| hand_list::add_tag(tx, &key, &tag, rail_store::time::now_ms()))
         })
         .map_err(text)?;
+    marks_written(&app);
     annotations(store, &hand_key)
 }
 
 #[tauri::command]
-pub async fn hand_remove_tag(
+pub async fn hand_remove_tag<R: Runtime>(
+    app: AppHandle<R>,
     store: State<'_, StoreState>,
     hand_key: String,
     tag: String,
@@ -618,6 +635,7 @@ pub async fn hand_remove_tag(
         .writer()
         .and_then(|writer| writer.write(move |tx| hand_list::remove_tag(tx, &key, &tag)))
         .map_err(text)?;
+    marks_written(&app);
     annotations(store, &hand_key)
 }
 
@@ -681,7 +699,8 @@ pub async fn hands_marks(
 /// Put `tag` on every hand of `hand_keys` (`on`) or take it off, in one
 /// transaction. Returns each hand's note and tags after it.
 #[tauri::command]
-pub async fn hands_mark(
+pub async fn hands_mark<R: Runtime>(
+    app: AppHandle<R>,
     store: State<'_, StoreState>,
     hand_keys: Vec<String>,
     tag: String,
@@ -706,6 +725,7 @@ pub async fn hands_mark(
             })
         })
         .map_err(text)?;
+    marks_written(&app);
     hand_keys
         .into_iter()
         .map(|hand_key| {
@@ -752,7 +772,8 @@ pub async fn saved_filters(
 /// Save the filter under `name` (replacing one of that name) for `screen`;
 /// returns that screen's saved filters.
 #[tauri::command]
-pub async fn save_filter(
+pub async fn save_filter<R: Runtime>(
+    app: AppHandle<R>,
     store: State<'_, StoreState>,
     name: String,
     filter: String,
@@ -770,12 +791,14 @@ pub async fn save_filter(
             })
         })
         .map_err(text)?;
+    marks_written(&app);
     saved(store, screen)
 }
 
 /// Delete a saved filter; returns `screen`'s saved filters.
 #[tauri::command]
-pub async fn delete_saved_filter(
+pub async fn delete_saved_filter<R: Runtime>(
+    app: AppHandle<R>,
     store: State<'_, StoreState>,
     id: i64,
     screen: Option<String>,
@@ -786,6 +809,7 @@ pub async fn delete_saved_filter(
         .writer()
         .and_then(|writer| writer.write(move |tx| hand_list::delete_saved_filter(tx, id)))
         .map_err(text)?;
+    marks_written(&app);
     saved(store, screen)
 }
 

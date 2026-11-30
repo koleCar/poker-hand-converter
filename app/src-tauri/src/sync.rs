@@ -120,6 +120,13 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>, slot: &SyncSlot) {
             // (T3) The tiling and RNG settings travel in the same rows.
             crate::tiling::pulled(&handle);
         });
+        // (S1) A pull brought tags, notes or saved filters set elsewhere
+        // (the web, another computer): the screens read their data again,
+        // as after an import.
+        let handle = app.clone();
+        worker.on_hand_marks(move || {
+            let _ = handle.emit(crate::watch::CHANGED_EVENT, ());
+        });
     }
     app.manage(SyncState { worker, dirty });
     refresh_tray(app);

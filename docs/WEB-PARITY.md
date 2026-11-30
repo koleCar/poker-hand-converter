@@ -47,6 +47,18 @@ the web.
   from `core/rail-store/src/hand_list.rs`). Measure on a 1M-hand account.
 - **S1** Desktop sync of tags, notes and saved filters (store migration with
   `dirty`/`updated_at`/tombstones; `core/rail-sync/src/worker.rs`).
+  *Done:* store version 33 (`0033_hand_marks_sync.sql`,
+  `rail_store::marks_sync`): every write dirty and stamped
+  `max(now, updated_at + 1)`, removals kept as tombstones until pushed (every
+  reader, the nightly queue too, reads `deleted = 0`), filters keyed on the
+  server by a uuid. The worker sends dirty rows each pass
+  (`put_hand_annotations` 1,000 / `put_saved_filters` 200 a call), pulls
+  every minute by cursor (`kv` `sync.marks.<user>`, `sync.filters.<user>`),
+  last writer wins, a tie keeps the local row. Rows the server refuses (out
+  of bounds: found by halving; the account's cap: new rows parked, removals
+  still sent) are parked, sent again on "Sync now". Like the HUD's layouts,
+  nothing syncs while signed out, on another account, or while the plan
+  holds desktop sync.
 - **W1** Shared `HandNotes` and `MarkPanel` in `packages/ui/hands/` behind an
   optional `HandsSource.annotations` (app first), then the web: notes in the
   hand panel, Tag in the menu and selection bar, the new sorts. Done
