@@ -1870,7 +1870,7 @@ fn migration_20_gives_postflop_leak_rows_their_table() {
     conn.execute_batch("DROP TABLE IF EXISTS pool_player_results;
          ALTER TABLE hand_list DROP COLUMN eff_stack_tenths; ALTER TABLE recompute_list DROP COLUMN eff_stack_tenths; DROP TABLE IF EXISTS analysis_checker_rows; DROP INDEX IF EXISTS hand_analysis_checker_idx;
          ALTER TABLE hand_analysis DROP COLUMN checker_version; ALTER TABLE hand_analysis DROP COLUMN checker_position;
-         DROP TABLE IF EXISTS deleted_hands; DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings;
+         DROP TABLE IF EXISTS deleted_hands; DROP TABLE IF EXISTS range_presets; DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings;
          ALTER TABLE hand_list DROP COLUMN hero_bluff; ALTER TABLE hand_list DROP COLUMN vs_bluff;
          ALTER TABLE recompute_list DROP COLUMN hero_bluff; ALTER TABLE recompute_list DROP COLUMN vs_bluff;")
         .expect("version 21's table");
@@ -1906,7 +1906,7 @@ fn migration_20_gives_postflop_leak_rows_their_table() {
     // Versions 22, 24, 25, 26 and 27's tables and version 23's and 27's columns go too (back to 19).
     conn.execute_batch("DROP TABLE IF EXISTS pool_player_results; ALTER TABLE hand_list DROP COLUMN eff_stack_tenths; ALTER TABLE recompute_list DROP COLUMN eff_stack_tenths; DROP TABLE IF EXISTS analysis_checker_rows; DROP INDEX IF EXISTS hand_analysis_checker_idx;
          ALTER TABLE hand_analysis DROP COLUMN checker_version; ALTER TABLE hand_analysis DROP COLUMN checker_position;
-         DROP TABLE IF EXISTS deleted_hands; DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings;
+         DROP TABLE IF EXISTS deleted_hands; DROP TABLE IF EXISTS range_presets; DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings;
          ALTER TABLE hand_list DROP COLUMN hero_bluff; ALTER TABLE hand_list DROP COLUMN vs_bluff;
          ALTER TABLE recompute_list DROP COLUMN hero_bluff; ALTER TABLE recompute_list DROP COLUMN vs_bluff;")
         .expect("version 21's table");

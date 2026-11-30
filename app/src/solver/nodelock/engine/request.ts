@@ -8,7 +8,7 @@
  * Floats cross exactly: the ranges and the library chunk as base64 of their
  * bytes, where JSON numbers need not parse back to the same bits.
  */
-import { LIVE_TURN, nodelockFlopRun, nodelockHeader, type FlopChunk, type LockSet, type NodelockSpot } from "./door";
+import { LIVE_TURN, nodelockBaseHeader, nodelockFlopRun, nodelockHeader, type FlopChunk, type LockSet, type NodelockSpot } from "./door";
 
 /** Base64 of bytes (`btoa` over 32 KB slices: no argument-count limit). */
 export function base64(bytes: Uint8Array): string {
@@ -26,7 +26,12 @@ export interface NativeRequest {
   /** The game: `nodelockSpotOf`'s spot, its ranges as `rangeBits`. */
   spot: Record<string, unknown> & { ranges: [string, string] };
   lockSet: LockSet;
-  /** Base64 of the chunk the lock is solved on (a flop lock's earlier nodes): the library's, or a based lock's base (§7.4); null for a turn or river lock, whose baseline the engine solves. */
+  /**
+   * Base64 of the chunk the lock is solved on (a flop lock's earlier nodes):
+   * the library's, or a based lock's base (§7.4); null for a turn or river
+   * lock, whose baseline the engine solves, and for a custom spot's solve
+   * itself (no lock, so no earlier node).
+   */
   baseline: string | null;
   /** The result chunk's header (`nodelockHeader`, `lockHash` in it), as `JSON.stringify` writes it. */
   header: string;
@@ -43,15 +48,15 @@ export interface NativeRequest {
  * chunk, or for a based lock (`lockSet.base`, §7.4) its base lock's result.
  * The header names the base (`baseHash`).
  */
-export function nativeRequestOf(lockSet: LockSet, baseline: Uint8Array, chunk: FlopChunk, spot: NodelockSpot, maxIterations?: number): NativeRequest {
-  const header = JSON.stringify(nodelockHeader(chunk.header, lockSet));
+export function nativeRequestOf(lockSet: LockSet, baseline: Uint8Array | null, chunk: FlopChunk | null, spot: NodelockSpot, maxIterations?: number): NativeRequest {
+  const header = JSON.stringify(nodelockHeader(nodelockBaseHeader(lockSet, chunk), lockSet));
   const game = { ...spot.spot, ranges: [rangeBits(spot.spot.ranges[0]), rangeBits(spot.spot.ranges[1])] as [string, string] };
   if (spot.street === "flop") {
     const run = nodelockFlopRun(lockSet, maxIterations);
     return {
       spot: game,
       lockSet,
-      baseline: base64(baseline),
+      baseline: baseline ? base64(baseline) : null,
       header,
       options: { maxIterations: run.maxIterations, targetPct: run.targetExploitability, checkFrom: run.checkFrom, checkEvery: run.checkEvery, dcfr: run.dcfr },
     };

@@ -27,9 +27,10 @@ export interface NodelockRequest {
    * lock (`lockSet.base`, §7.4) its base lock's result chunk as stored. A
    * flop lock freezes its earlier nodes at its strategies and checks it was
    * solved on the same ranges; a turn or river lock takes the ranges at the
-   * deal from it.
+   * deal from it. Null for a custom spot's solve itself (`isCustomSolve`):
+   * its game is the spot's own, solved on nothing.
    */
-  baseline: Uint8Array;
+  baseline: Uint8Array | null;
   /** Default: the library profile's cap (flop), the live turn's (turn and river). */
   maxIterations?: number;
   /** How hard the solve works the computer (`speed.ts`): its threads and, natively, a flop's storage. Default: every thread the engine has. */

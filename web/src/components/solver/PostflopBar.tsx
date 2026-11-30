@@ -63,7 +63,8 @@ function dealable(chunk: FlopChunk, deal: number): boolean {
 }
 
 /** The flop's card: the board as picked and the pot, or the prompt to pick one. */
-export function FlopCard({ board, pot, onChange, t }: { board: readonly string[] | null; pot: number | null; onChange: () => void; t: SolverDict }) {
+/** The flop's card; `onChange` (another flop) absent: a fixed flop, a custom spot's (not a button). */
+export function FlopCard({ board, pot, onChange, t }: { board: readonly string[] | null; pot: number | null; onChange?: () => void; t: SolverDict }) {
   return (
     <StreetCard
       name={t.panel.streetName("flop")}

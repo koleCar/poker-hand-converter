@@ -1330,7 +1330,12 @@ export interface NodeLockFolder {
   sort: number;
   created_at: number;
   updated_at: number;
+  /** The tree it belongs to (migration 31): My nodelocks (`locks`) or the Custom solver (`custom`). */
+  scope: NodeLockScope;
 }
+
+/** Which tree a folder is in: My nodelocks, or the Custom solver's solves. */
+export type NodeLockScope = "locks" | "custom";
 
 /** What `nodelockFolderSave` takes: no `id` makes a folder; no `sort`: the top of its list (or where it was). */
 export interface NodeLockFolderInput {
@@ -1338,6 +1343,18 @@ export interface NodeLockFolderInput {
   name: string;
   parent_id: string | null;
   sort?: number;
+  /** A new folder's tree; default its parent's, else My nodelocks'. An existing folder keeps its own. */
+  scope?: NodeLockScope;
+}
+
+/** A range the user saved for the Custom solver (`rail_store::RangePreset`, migration 31), never synced. */
+export interface RangePreset {
+  id: string;
+  name: string;
+  /** 1,326 weights in [0, 1], `combos.ts` order. */
+  weights: number[];
+  created_at: number;
+  updated_at: number;
 }
 
 /** A tree item: a lock or a folder (`rail_store::NodeLockItem`). */
@@ -1894,6 +1911,12 @@ export const ipc = {
    * nothing moved: a child lock, a folder into its own subtree, an unknown item or anchor.
    */
   nodelockMove: (items: NodeLockItem[], to: NodeLockPlace) => invoke<boolean>("nodelock_move", { items, to }),
+  /** The Custom solver's saved ranges, by name. */
+  rangePresets: () => invoke<RangePreset[]>("range_presets"),
+  /** Saves a range (no id: a new one); the stored range back. */
+  rangePresetSave: (preset: { id?: string; name: string; weights: number[] }) =>
+    invoke<RangePreset>("range_preset_save", { id: preset.id ?? null, name: preset.name, weights: preset.weights }),
+  rangePresetDelete: (ids: string[]) => invoke<number>("range_preset_delete", { ids }),
   /** What deleting these locks (with branches) and folders (with contents) would take; changes nothing. */
   nodelockDeletePreview: (locks: string[], folders: string[]) =>
     invoke<NodeLockDeletePreview>("nodelock_delete_preview", { locks, folders }),

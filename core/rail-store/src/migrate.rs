@@ -159,6 +159,10 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0030_player_hands_by_hand.sql",
         sql: include_str!("../migrations/0030_player_hands_by_hand.sql"),
     },
+    Migration {
+        name: "0031_custom_solver.sql",
+        sql: include_str!("../migrations/0031_custom_solver.sql"),
+    },
 ];
 
 /// What a migration fills in Rust after its SQL, in its transaction (SQL

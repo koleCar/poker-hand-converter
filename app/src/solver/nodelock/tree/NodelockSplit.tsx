@@ -8,11 +8,20 @@ import { Icon } from "@rail/ui/icon/Icon";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import { useT } from "../../../i18n";
+import type { NodeLockRow, NodeLockScope } from "../data";
 import { NodelockTree } from "./NodelockTree";
 import { clampWidth, readHidden, readWidth, TREE_WIDTH, writeHidden, writeWidth } from "./persist";
 import styles from "./tree.module.css";
 
-export function NodelockSide({ openId }: { openId: string | null }) {
+export function NodelockSide({
+  openId,
+  scope = "locks",
+  onEditSpot,
+}: {
+  openId: string | null;
+  scope?: NodeLockScope;
+  onEditSpot?: (row: NodeLockRow, name: string) => void;
+}) {
   const tt = useT().nodelock.tree;
   const [width, setWidth] = useState(readWidth);
   const [hidden, setHidden] = useState(readHidden);
@@ -55,7 +64,7 @@ export function NodelockSide({ openId }: { openId: string | null }) {
   }
   return (
     <aside className={styles.side} style={{ inlineSize: width }}>
-      <NodelockTree openId={openId} onHide={() => setHidden(true)} />
+      <NodelockTree openId={openId} onHide={() => setHidden(true)} scope={scope} onEditSpot={onEditSpot} />
       <div
         className={styles.handle}
         role="separator"

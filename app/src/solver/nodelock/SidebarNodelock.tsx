@@ -14,7 +14,7 @@ import { useT } from "../../i18n";
 import { go, useRoute, useRouteParam } from "../../lib/router";
 import styles from "./nodelock.module.css";
 import { progressLine } from "./progress";
-import { dismissNotice, lockIdOf, LOCKS_PARAM, openLock, useNodelockSession } from "./session";
+import { CUSTOM_PARAM, dismissNotice, lockIdOf, LOCKS_PARAM, openLock, useNodelockSession } from "./session";
 
 export function SidebarNodelock({ collapsed }: { collapsed: boolean }) {
   const t = useT().nodelock;
@@ -25,10 +25,15 @@ export function SidebarNodelock({ collapsed }: { collapsed: boolean }) {
   const share = running?.share ?? null;
   // My nodelocks, unless it is already on screen (a lock open in it stays open).
   const showLocks = () => {
-    if (route !== "solver" || (param !== LOCKS_PARAM && lockIdOf(param) === null)) go("solver", LOCKS_PARAM);
+    // A custom spot's solve is followed in the Custom solver's tree.
+    const home = running?.key.startsWith("custom/") ? CUSTOM_PARAM : LOCKS_PARAM;
+    if (route !== "solver" || (param !== home && lockIdOf(param) === null)) go("solver", home);
   };
   const status = running ? progressLine(t, running) : null;
-  const line = running ? t.sidebarSolving : notice!.status === "solved" ? t.ready(notice!.name) : t.failed(notice!.name);
+  // A custom spot's solve says so; a lock (on the library or on a custom solve) is a nodelock.
+  const customSolve = running ? Boolean(running.customSolve) : Boolean(notice?.custom);
+  const words = customSolve ? t.customSolver : t;
+  const line = running ? words.sidebarSolving : notice!.status === "solved" ? words.ready(notice!.name) : words.failed(notice!.name);
   // Everything the running line leaves out, on hover.
   const details = running ? [`${line}: ${running.name}`, status, batch.total > 1 ? t.batch(batch.done, batch.total) : ""].filter(Boolean).join(" · ") : line;
 

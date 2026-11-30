@@ -1,0 +1,341 @@
+/* The Custom solver (`CustomSetup.tsx`, `RangeEditor.tsx`, docs/CUSTOM-SOLVER.md):
+   the form beside the tree, in the Solver library's look ("Studio"). The
+   library's and the nodelock editor's controls come from their own
+   stylesheets; this lays the form out. */
+
+.setup {
+  display: grid;
+  min-inline-size: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--surface-raised);
+}
+
+/* The form scrolls with the screen, as the library does; its footer (Solve) stays in view. */
+.scroll {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+  padding: 14px;
+}
+
+.foot {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  border-end-start-radius: var(--radius-4);
+  border-end-end-radius: var(--radius-4);
+  background: var(--surface-raised);
+}
+
+.section {
+  display: grid;
+  gap: 10px;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------------------------------------------------------------- the spot */
+
+.spotRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+}
+
+.fieldName {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+}
+
+.input {
+  block-size: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-2);
+  background: var(--surface-inset);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.nameInput {
+  inline-size: 15rem;
+}
+
+.shortInput {
+  inline-size: 5.5rem;
+}
+
+.withUnit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.numberInput {
+  block-size: 28px;
+}
+
+/* The flop: a 4 × 13 deck, the picked cards lit. */
+.board {
+  display: grid;
+  gap: 8px;
+}
+
+.boardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.deck {
+  display: grid;
+  gap: 3px;
+  inline-size: fit-content;
+}
+
+.deckRow {
+  display: grid;
+  grid-template-columns: repeat(13, 2.1rem);
+  gap: 4px;
+}
+
+/* -------------------------------------------------------------- the ranges */
+
+.rangeBody {
+  display: grid;
+  grid-template-columns: minmax(16rem, 30rem) minmax(16rem, 22rem);
+  align-items: start;
+  gap: 14px;
+}
+
+.rangeGridSide {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.rangeHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rangeGrid {
+  max-inline-size: 30rem;
+}
+
+.rangePanel {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.rangeTools {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------------- the sizes */
+
+.sizesGrid {
+  display: grid;
+  gap: 10px;
+}
+
+.street {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--surface-inset);
+}
+
+.streetHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.capField {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+}
+
+.capInput {
+  inline-size: 3.25rem;
+}
+
+.menuRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.menuWho {
+  min-inline-size: 3.5rem;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: var(--font-weight-medium);
+}
+
+.sizeList {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sizeKind {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+}
+
+.sizeInput {
+  inline-size: 3.75rem;
+}
+
+.warn {
+  margin: 0;
+  color: var(--warning-fg);
+  font-size: var(--font-size-sm);
+}
+
+.problems {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  color: var(--danger-fg);
+  font-size: var(--font-size-sm);
+  list-style: none;
+}
+
+/* ---------------------------------------------------- from library, presets */
+
+.picker {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 16rem;
+}
+
+.pickerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.presets {
+  display: grid;
+  gap: 2px;
+  max-block-size: 16rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.preset {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.presetUse {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.presetUse:hover {
+  background: var(--surface-hover);
+}
+
+.presetDelete {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.presetDelete:hover {
+  color: var(--danger-fg);
+}
+
+.presetDelete svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.presetName {
+  flex: 1;
+  min-inline-size: 8rem;
+}
+
+/* -------------------------------------------- a custom solve's strip start */
+
+.head {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  padding: 0 10px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.head strong {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+@media (max-width: 900px) {
+  .rangeBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

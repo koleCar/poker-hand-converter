@@ -6,9 +6,17 @@
  * A save replaces the whole row, its chunk included: re-saving a solved row
  * sends its chunk again, and a rename goes through `rename`.
  */
-import { ipc, type NodeLock, type NodeLockFolder, type NodeLockInput, type NodeLockRow } from "../../lib/ipc";
+import { ipc, type NodeLock, type NodeLockFolder, type NodeLockInput, type NodeLockRow, type NodeLockScope, type RangePreset } from "../../lib/ipc";
 
-export type { NodeLock, NodeLockFolder, NodeLockInput, NodeLockRow };
+export type { NodeLock, NodeLockFolder, NodeLockInput, NodeLockRow, NodeLockScope, RangePreset };
+
+/** The set id custom spots are filed under (`CUSTOM_SET` of `customSpot.ts`). */
+export const CUSTOM_SET_ID = "custom";
+
+/** A row of the Custom solver's tree: a custom solve, or a lock made on one. */
+export function isCustomRow(row: Pick<NodeLockRow, "set_id">): boolean {
+  return row.set_id === CUSTOM_SET_ID;
+}
 
 /** A row or a folder of My nodelocks' tree (§7.1). */
 export interface NodelockItem {
@@ -56,7 +64,7 @@ export const nodelockData = {
   /** Every folder. */
   folders: () => ipc.nodelockFolders(),
   /** A new folder (no id) or a rename / move of one. */
-  saveFolder: async (folder: { id?: string; name: string; parent_id: string | null; sort?: number }) => {
+  saveFolder: async (folder: { id?: string; name: string; parent_id: string | null; sort?: number; scope?: NodeLockScope }) => {
     const saved = await ipc.nodelockFolderSave(folder);
     announce();
     return saved;
@@ -88,5 +96,35 @@ export const nodelockData = {
     } finally {
       announce();
     }
+  },
+};
+
+let presetsChanged = new Set<() => void>();
+
+/** Hears every saved range added, renamed or deleted here. */
+export function onPresetsChanged(listener: () => void): () => void {
+  presetsChanged.add(listener);
+  return () => {
+    presetsChanged.delete(listener);
+  };
+}
+
+function announcePresets() {
+  const listeners = presetsChanged;
+  presetsChanged = new Set(listeners);
+  for (const listener of listeners) listener();
+}
+
+/** The Custom solver's saved ranges (`range_presets`), on this computer only. */
+export const presetData = {
+  list: () => ipc.rangePresets(),
+  save: async (preset: { id?: string; name: string; weights: number[] }) => {
+    const saved = await ipc.rangePresetSave(preset);
+    announcePresets();
+    return saved;
+  },
+  remove: async (ids: string[]) => {
+    await ipc.rangePresetDelete(ids);
+    announcePresets();
   },
 };

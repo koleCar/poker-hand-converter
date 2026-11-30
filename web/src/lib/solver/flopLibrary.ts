@@ -35,6 +35,7 @@
 
 import { decodeSolution, encodeSolution, SOLVER_VERSION, SolutionFormatError, utf8Decode, utf8Encode } from "./format";
 import type { SolveResult } from "./solve";
+import type { CustomTree } from "./customSpot";
 
 export const FLOPLIB_VERSION = "floplib/1";
 
@@ -82,6 +83,12 @@ export interface FlopChunkHeader {
    * it was solved on. Absent when it was solved on the library chunk.
    */
   baseHash?: string;
+  /**
+   * A custom spot's solve (`customSpot.ts`, the app's Custom tab): its turn
+   * and river sizes, which its live turns are solved with in place of the
+   * library's live turn menu. Absent from library chunks.
+   */
+  custom?: CustomTree;
 }
 
 export interface FlopChunk {

@@ -52,7 +52,7 @@ import {
   arrivedAt,
   boardText,
   editInLock,
-  LOCKS_PARAM,
+  homeParam,
   openEditor,
   openLock,
   parseRow,
@@ -334,6 +334,6 @@ async function removeAt(lock: ActiveLock, marked: MarkedNode, t: NodelockDict): 
     summary: parsed.summary,
     plan,
   });
-  if (started === true || started === "queued") go("solver", LOCKS_PARAM);
+  if (started === true || started === "queued") go("solver", homeParam(at.set));
   else window.alert(started === "noEngine" ? t.noEngine : t.startError);
 }

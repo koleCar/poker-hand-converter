@@ -13,7 +13,7 @@ export { SolverLibrary, SOLVER_SETS, type SolverView } from "@rail/web-solver/So
 export type { StrategyHero } from "@rail/web-solver/StrategyView";
 export { solverEn } from "@rail/web-lib/i18n/ns/solver.en";
 export { solverHr } from "@rail/web-lib/i18n/ns/solver.hr";
-export { FlopLibraryLoader, flopLinesFor, type LibraryFetch } from "@rail/web-lib/analysis/flopLibrary";
+export { FlopLibraryLoader, FLOP_PROFILE, flopLinesFor, flopPlayersOf, lineSeats, type FlopLine, type LibraryFetch } from "@rail/web-lib/analysis/flopLibrary";
 export { CHART_SETS } from "@rail/web-lib/charts";
 export { pickedFlop } from "@rail/web-lib/solver";
 export { solverLinkOf } from "@rail/web-lib/analysis/solverWalk";
@@ -78,3 +78,22 @@ export {
   type NodelockSuggestion,
   type SuggestContext,
 } from "@rail/web-lib/solver/nodelockSuggest";
+// The Custom solver (`./custom/`, `docs/CUSTOM-SOLVER.md`): the user's own spot, solved as a nodelock with no locks.
+export {
+  CUSTOM_MAX_RAISES,
+  CUSTOM_MAX_SIZES,
+  CUSTOM_SET,
+  CUSTOM_SPOT_VERSION,
+  customBoard,
+  customFlopKey,
+  customLine,
+  customSpotProblems,
+  readCustomSpot,
+  type CustomSpot,
+  type CustomSpotProblem,
+  type CustomStreet,
+} from "@rail/web-lib/solver";
+export { lineSpot } from "@rail/web-lib/analysis/flopJob";
+export { chartSetKind } from "@rail/web-lib/charts";
+export { TableSelect, type TableOption } from "@rail/web-solver/PreflopBar";
+export type { SolverCustom } from "@rail/web-solver/host";

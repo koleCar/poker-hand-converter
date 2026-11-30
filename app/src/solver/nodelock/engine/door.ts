@@ -44,6 +44,8 @@ export {
   checkBase,
   checkBaseline,
   NODELOCK_WARM_ITERATION,
+  isCustomSolve,
+  nodelockBaseHeader,
   nodelockFlopRun,
   nodelockSpotOf,
   solveNodelock,

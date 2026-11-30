@@ -26,9 +26,11 @@ import {
   decodeChunk,
   driveAsync,
   encodeChunk,
+  isCustomSolve,
   loadChartSet,
   lockGameStreet,
   NODELOCK_WARM_ITERATION,
+  nodelockBaseHeader,
   nodelockFlopRun,
   nodelockHeader,
   NodelockError,
@@ -56,7 +58,7 @@ export interface WorkerEngineOptions {
   /** Loads a chart set by id (a flop lock's ranges); default the web library's `loadChartSet`. */
   loadCharts?: typeof loadChartSet;
   /** The flop spot of a flop lock; default `nodelockSpotOf` on the lock's chart set. Tests give a small one. */
-  flopSpotOf?: (lockSet: LockSet, baseline: FlopChunk) => Promise<{ spot: FlopSpot; chartsHash: string }>;
+  flopSpotOf?: (lockSet: LockSet, baseline: FlopChunk | null) => Promise<{ spot: FlopSpot; chartsHash: string }>;
   now?: () => number;
 }
 
@@ -120,7 +122,13 @@ export function createWorkerEngine(options: WorkerEngineOptions = {}): NodelockE
   const loadCharts = options.loadCharts ?? loadChartSet;
   const flopSpotOf =
     options.flopSpotOf ??
-    (async (lockSet: LockSet, baseline: FlopChunk) => {
+    (async (lockSet: LockSet, baseline: FlopChunk | null) => {
+      // A custom spot's game is its own: no chart set, and its line id is its hash.
+      if (lockSet.custom) {
+        const spot = nodelockSpotOf(lockSet, baseline);
+        if (spot.street !== "flop") throw new Error("not a flop lock");
+        return { spot: spot.spot, chartsHash: lockSet.spot.line };
+      }
       const charts = await loadCharts(lockSet.spot.set);
       const spot = nodelockSpotOf(lockSet, baseline, charts);
       if (spot.street !== "flop") throw new Error("not a flop lock");
@@ -138,8 +146,9 @@ export function createWorkerEngine(options: WorkerEngineOptions = {}): NodelockE
 
   async function solveFlop(req: NodelockRequest, onProgress: (p: NodelockProgress) => void, signal: AbortSignal, started: number): Promise<NodelockResult> {
     const { lockSet } = req;
-    const baseline = decodeChunk(req.baseline);
-    checkBase(lockSet, baseline);
+    const baseline = req.baseline ? decodeChunk(req.baseline) : null;
+    if (baseline) checkBase(lockSet, baseline);
+    else if (!isCustomSolve(lockSet)) throw new NodelockError("a lock is solved on a chunk");
     const { spot, chartsHash } = await flopSpotOf(lockSet, baseline);
     if (signal.aborted) throw abortError(signal);
     const how = nodelockFlopRun(lockSet, req.maxIterations);
@@ -157,7 +166,7 @@ export function createWorkerEngine(options: WorkerEngineOptions = {}): NodelockE
     } else {
       warm = null;
       const coordinator = new SplitCoordinator(spec, []);
-      checkBaseline(coordinator.built, baseline, lockSet);
+      if (baseline) checkBaseline(coordinator.built, baseline, lockSet);
       const groups = splitCards(coordinator.built, wanted);
       // Workers past this split's parts would keep an older split's part in memory: they stop.
       for (let i = groups.length; i < threads; i += 1) pool.kill(i, new Error("the nodelock split shrank"));
@@ -170,7 +179,7 @@ export function createWorkerEngine(options: WorkerEngineOptions = {}): NodelockE
     if (signal.aborted) throw abortError(signal);
 
     const { coordinator, parts, partBytes } = state;
-    applyNodelock(coordinator.built, coordinator.solver, lockSet, { baseline: chunkBaseline(baseline, coordinator.built) });
+    applyNodelock(coordinator.built, coordinator.solver, lockSet, baseline ? { baseline: chunkBaseline(baseline, coordinator.built) } : {});
     const memoryMb = (coordinator.solver.bytes + partBytes) / 1e6;
     const traverse = async (step: SplitStep): Promise<UnitValues[]> => {
       const answers = await Promise.all(Array.from({ length: parts }, (_, i) => pool.call(i, { type: "traverse", step })));
@@ -209,7 +218,7 @@ export function createWorkerEngine(options: WorkerEngineOptions = {}): NodelockE
     );
     if (signal.aborted) throw abortError(signal);
     const result = await driveAsync(coordinator.result(run, partBytes), traverse, signal);
-    const chunk = encodeChunk(nodelockHeader(baseline.header, lockSet), result);
+    const chunk = encodeChunk(nodelockHeader(nodelockBaseHeader(lockSet, baseline), lockSet), result);
     return {
       chunk,
       stats: {
@@ -225,13 +234,15 @@ export function createWorkerEngine(options: WorkerEngineOptions = {}): NodelockE
   }
 
   async function solveTurn(req: NodelockRequest, onProgress: (p: NodelockProgress) => void, signal: AbortSignal, started: number): Promise<NodelockResult> {
+    const baseline = req.baseline;
+    if (!baseline) throw new NodelockError("a turn lock is solved on a chunk");
     const stop = () => turnPool.kill(0, abortError(signal) as Error);
     signal.addEventListener("abort", stop, { once: true });
     try {
       const measurements: { iteration: number; pct: number }[] = [];
       const answer = await turnPool.call(
         0,
-        { type: "turn", lockSet: req.lockSet, baseline: req.baseline, maxIterations: req.maxIterations },
+        { type: "turn", lockSet: req.lockSet, baseline, maxIterations: req.maxIterations },
         (message) => {
           if (message.type !== "progress") return;
           if (message.exploitabilityPct !== null && measurements[measurements.length - 1]?.pct !== message.exploitabilityPct) {

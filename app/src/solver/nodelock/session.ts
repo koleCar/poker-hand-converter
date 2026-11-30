@@ -23,10 +23,10 @@ import { useSyncExternalStore } from "react";
 
 import { ipc } from "../../lib/ipc";
 import { go } from "../../lib/router";
-import { decodeChunk, liveTurnId, type NodelockAt, type NodelockOverride } from "../door";
+import { decodeChunk, liveTurnId, type FlopChunk, type NodelockAt, type NodelockOverride } from "../door";
 import { solverParam } from "../param";
 import { lockHashOf, type LockSet, type NodelockEngine, type NodelockProgress, type NodelockSummary } from "./contract";
-import { nodelockData, type NodeLockInput, type NodeLockRow } from "./data";
+import { isCustomRow, nodelockData, type NodeLockInput, type NodeLockRow } from "./data";
 import { loadSpeed, pickEngine } from "./engine";
 import { readLockSet } from "./engine/door";
 import { lockChain, resolvePlan, type LockPlan, type LockRef } from "./lineage";
@@ -42,6 +42,8 @@ export interface RunningSolve {
   progress: NodelockProgress | null;
   /** How far the solve is, 0–1 (elapsed over elapsed + ETA); never goes back. Null until the engine has an ETA. */
   share: number | null;
+  /** A custom spot's solve itself (the Custom solver's form), not a lock. */
+  customSolve?: boolean;
 }
 
 /** The solves started since the queue was last empty: the sidebar's "1 of 3 done". */
@@ -68,6 +70,8 @@ export interface SolveNotice {
   id: string;
   name: string;
   status: "solved" | "failed";
+  /** A custom spot's solve itself, not a lock (`docs/CUSTOM-SOLVER.md`): its words are the Custom solver's. */
+  custom?: boolean;
 }
 
 export interface ActiveLock {
@@ -78,6 +82,11 @@ export interface ActiveLock {
   override: NodelockOverride;
   /** Its parent, then the parent's, to the root (`planChildLock`'s `ancestors`); empty for a lock on the library. */
   ancestors: LockRef[];
+  /**
+   * In the Custom solver: the custom solve at the root of its chain, whose
+   * chunk is the spot's "library" (GTO of the user's spot), and its row.
+   */
+  custom: { row: NodeLockRow; chunk: FlopChunk } | null;
 }
 
 export interface EditorOpen {
@@ -183,16 +192,29 @@ export function setCompare(compare: boolean): void {
 
 /** My nodelocks, the list (`#/solver/locks`). */
 export const LOCKS_PARAM = "locks";
+/** The Custom solver, a new spot's form beside its tree (`#/solver/custom`). */
+export const CUSTOM_PARAM = "custom";
 
-/** My nodelocks on one solved lock, at `view` (a library view's param). */
-export function lockParam(id: string, view: string): string {
-  return `lock=${encodeURIComponent(id)}${view ? `&${view}` : ""}`;
+/** My nodelocks on one solved lock, at `view` (a library view's param); `custom`: the Custom solver's (`custom=<id>`). */
+export function lockParam(id: string, view: string, custom = false): string {
+  return `${custom ? "custom" : "lock"}=${encodeURIComponent(id)}${view ? `&${view}` : ""}`;
 }
 
-/** The lock a Solver param opens, or null (the library, or the list). */
+/** The lock a Solver param opens (My nodelocks' or the Custom solver's), or null (the library, or a list). */
 export function lockIdOf(param: string | null): string | null {
-  if (!param || !param.startsWith("lock=")) return null;
-  return new URLSearchParams(param).get("lock") || null;
+  if (!param || !(param.startsWith("lock=") || param.startsWith("custom="))) return null;
+  const query = new URLSearchParams(param);
+  return query.get("lock") || query.get("custom") || null;
+}
+
+/** The param is the Custom solver's: its form, or one of its solves open. */
+export function isCustomParam(param: string | null): boolean {
+  return param === CUSTOM_PARAM || Boolean(param?.startsWith("custom="));
+}
+
+/** Where a solve started on `set` is followed: the Custom solver for a custom spot, else My nodelocks. */
+export function homeParam(set: string): string {
+  return set === "custom" ? CUSTOM_PARAM : LOCKS_PARAM;
 }
 
 export function dismissNotice(): void {
@@ -200,7 +222,10 @@ export function dismissNotice(): void {
 }
 
 export interface SolveRequest {
-  at: NodelockAt;
+  /** The decision the lock was made at; null for a custom solve, made from its form (`board` then names it). */
+  at: NodelockAt | null;
+  /** The board in the spot's own suits, when `at` is null. */
+  board?: string[];
   /** `plan.set` when there is a plan. */
   lockSet: LockSet;
   name: string;
@@ -228,13 +253,19 @@ const chained = new Map<string, string>();
  * The chunk a lock is solved on, as bytes: its base row's stored result
  * (§7.4), or the library chunk as served.
  */
-async function baselineOf(request: SolveRequest): Promise<Uint8Array> {
+async function baselineOf(request: SolveRequest): Promise<Uint8Array | null> {
   const { at, lockSet, plan } = request;
   if (lockSet.base) {
     const base = plan?.baseRowId ? await nodelockData.get(plan.baseRowId) : null;
     if (!base?.result || base.status !== "solved" || base.lock_hash !== lockSet.base.lockHash) throw new Error("the lock's base is not solved");
     return base.result;
   }
+  // A custom solve is its spot's own game, solved on nothing (`isCustomSolve`).
+  if (lockSet.custom) {
+    if (lockSet.nodes.length || lockSet.ranges?.length) throw new Error("a lock on a custom spot is built on its solve");
+    return null;
+  }
+  if (!at) throw new Error("a lock on the library is made at a decision");
   return new Uint8Array(await ipc.flopLibraryFile(`${at.set}/${at.library.header.tree}/${at.line}/${at.flop}.bin`));
 }
 
@@ -314,7 +345,7 @@ async function run(engine: NodelockEngine, request: SolveRequest): Promise<boole
     folder_id: plan?.parentId ? null : (plan?.folderId ?? null),
   };
   let id: string;
-  let baseline: Uint8Array;
+  let baseline: Uint8Array | null;
   try {
     // The chunk the lock is made on: the library's as served, or its base lock's (the engine checks it).
     baseline = await baselineOf({ ...request, plan });
@@ -326,8 +357,18 @@ async function run(engine: NodelockEngine, request: SolveRequest): Promise<boole
   const saved = { ...row, id };
   controller = new AbortController();
   const signal = controller.signal;
+  const spot = lockSet.spot;
   set({
-    running: { id, name: row.name, key: lockKey(at), startedAt: now, board: boardText(at.board), progress: null, share: null },
+    running: {
+      id,
+      name: row.name,
+      key: at ? lockKey(at) : `${spot.set}/${spot.line}/${spot.flop}`,
+      startedAt: now,
+      board: boardText(at?.board ?? request.board ?? []),
+      progress: null,
+      share: null,
+      customSolve: Boolean(lockSet.custom) && !lockSet.base,
+    },
     editor: null,
   });
 
@@ -356,12 +397,12 @@ async function run(engine: NodelockEngine, request: SolveRequest): Promise<boole
           },
           chunk,
         );
-        set({ notice: { id, name: row.name, status: "solved" } });
+        set({ notice: { id, name: row.name, status: "solved", custom: Boolean(lockSet.custom) && !lockSet.base } });
       },
       async () => {
         const status = signal.aborted ? "cancelled" : "failed";
         await nodelockData.save({ ...saved, status }).catch(() => undefined);
-        if (status === "failed") set({ notice: { id, name: row.name, status: "failed" } });
+        if (status === "failed") set({ notice: { id, name: row.name, status: "failed", custom: Boolean(lockSet.custom) && !lockSet.base } });
       },
     )
     .catch(() => undefined)
@@ -448,14 +489,21 @@ export async function openLock(id: string, { navigate = true }: { navigate?: boo
   } catch {
     return false;
   }
-  const override: NodelockOverride =
-    (lockSet.nodes[0]?.street ?? "flop") === "flop" || !turnId
+  // The Custom solver: the custom solve at the chain's root is the spot's "library" (its GTO).
+  const custom = isCustomRow(row) ? await customRootOf(listed, chunk, lineage.ancestors) : null;
+  if (isCustomRow(row) && !custom) return false;
+  const isRoot = custom?.row.id === row.id;
+  // A lock built straight on the custom solve shows on it as the library's flop, not as a locked flop.
+  if (custom && lockSet.base?.lockHash === custom.row.lock_hash) baseFlop = null;
+  const override: NodelockOverride = isRoot
+    ? { key, id: row.id, flop: null, turn: null }
+    : (lockSet.nodes[0]?.street ?? "flop") === "flop" || !turnId
       ? { key, id: row.id, flop: chunk, turn: null }
       : { key, id: row.id, flop: baseFlop, turn: { id: turnId, chunk } };
-  // The route first: My nodelocks mounts the locked view it names.
-  if (navigate) go("solver", lockParam(row.id, viewParam(summary)));
+  // The route first: My nodelocks (or the Custom solver) mounts the locked view it names.
+  if (navigate) go("solver", lockParam(row.id, viewParam(summary), custom !== null));
   set({
-    active: { row: listed, lockSet, summary, override, ancestors: lineage.ancestors },
+    active: { row: listed, lockSet, summary, override, ancestors: lineage.ancestors, custom },
     notice: state.notice?.id === id ? null : state.notice,
     editor: null,
     compare: false,
@@ -463,6 +511,45 @@ export async function openLock(id: string, { navigate = true }: { navigate?: boo
     opened: state.opened + 1,
   });
   return true;
+}
+
+/** The custom solve at the root of a Custom solver row's chain, with its chunk; null when it does not read. */
+async function customRootOf(row: NodeLockRow, chunk: FlopChunk, ancestors: LockRef[]): Promise<ActiveLock["custom"]> {
+  if (row.parent_id === null) return { row, chunk };
+  const root = ancestors[ancestors.length - 1]?.row;
+  if (!root || root.parent_id !== null) return null;
+  const stored = await nodelockData.get(root.id).catch(() => null);
+  if (!stored?.result || stored.status !== "solved") return null;
+  try {
+    const { result: _result, ...listed } = stored;
+    void _result;
+    return { row: listed, chunk: decodeChunk(stored.result) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Starts a custom spot's solve (the Custom solver's form): a root row on the
+ * spot (`custom/c-<hash>/<flop>`) in `folderId`, solved on nothing. As
+ * `startSolve`.
+ */
+export function startCustomSolve(input: {
+  lockSet: LockSet;
+  name: string;
+  board: string[];
+  summary: NodelockSummary;
+  folderId: string | null;
+}): Promise<true | "queued" | "noEngine" | "failed"> {
+  return startSolve({
+    at: null,
+    board: input.board,
+    lockSet: input.lockSet,
+    name: input.name,
+    preset: null,
+    summary: input.summary,
+    plan: { parentId: null, baseRowId: null, folderId: input.folderId },
+  });
 }
 
 /**
@@ -490,7 +577,7 @@ export function editLock(row: NodeLockRow, name: string | null): boolean {
  * on its lock once the view shows it.
  */
 export function editInLock(lockId: string, view: NodelockSummary["view"], from: NonNullable<EditorOpen["from"]>, within: EditorWithin): void {
-  go("solver", lockParam(lockId, solverParam(view)));
+  go("solver", lockParam(lockId, solverParam(view), isCustomRow(within.open.row)));
   set({ editor: null, opened: state.opened + 1, pendingEdit: { view, from, within } });
 }
 

@@ -22,7 +22,7 @@
 
 use rail_store::{
     NodeLockDeletePreview, NodeLockDeleted, NodeLockFolder, NodeLockFolderInput, NodeLockItem,
-    NodeLockPlace, NodeLockRow, NodeLockSpot, NodeLockStatus, NodeLockStreet,
+    NodeLockPlace, NodeLockRow, NodeLockSpot, NodeLockStatus, NodeLockStreet, RangePreset,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -330,9 +330,12 @@ pub struct FolderInputDto {
     parent_id: Option<String>,
     #[serde(default)]
     sort: Option<f64>,
+    /// A new folder's tree: `locks` (My nodelocks) or `custom` (Custom solver).
+    #[serde(default)]
+    scope: Option<String>,
 }
 
-/// Every folder of My nodelocks.
+/// Every folder of My nodelocks and the Custom solver (`scope`).
 #[tauri::command]
 pub async fn nodelock_folders(store: State<'_, StoreState>) -> Result<Vec<NodeLockFolder>, String> {
     open(&store)?.reader().node_lock_folders().map_err(text)
@@ -358,9 +361,48 @@ pub async fn nodelock_folder_save(
                 name: folder.name,
                 parent_id: folder.parent_id,
                 sort: folder.sort,
+                scope: folder.scope,
             },
             rail_store::time::now_ms(),
         )
+        .map_err(text)
+}
+
+/// Every saved range (the Custom solver's ranges, docs/CUSTOM-SOLVER.md), by name.
+#[tauri::command]
+pub async fn range_presets(store: State<'_, StoreState>) -> Result<Vec<RangePreset>, String> {
+    open(&store)?.reader().range_presets().map_err(text)
+}
+
+/// Save a range (no id: a new one) under a name; the stored range back.
+#[tauri::command]
+pub async fn range_preset_save(
+    store: State<'_, StoreState>,
+    id: Option<String>,
+    name: String,
+    weights: Vec<f64>,
+) -> Result<RangePreset, String> {
+    let id = match id {
+        Some(id) if !id.is_empty() => id,
+        _ => new_id()?,
+    };
+    open(&store)?
+        .writer()
+        .map_err(text)?
+        .save_range_preset(id, name, weights, rail_store::time::now_ms())
+        .map_err(text)
+}
+
+/// Delete saved ranges; how many went.
+#[tauri::command]
+pub async fn range_preset_delete(
+    store: State<'_, StoreState>,
+    ids: Vec<String>,
+) -> Result<u64, String> {
+    open(&store)?
+        .writer()
+        .map_err(text)?
+        .delete_range_presets(ids)
         .map_err(text)
 }
 
@@ -581,11 +623,12 @@ mod tests {
             sort: -1.0,
             created_at: 1,
             updated_at: 2,
+            scope: "custom".to_owned(),
         })
         .expect("folder");
         assert_eq!(
             folder,
-            json!({"id": "f", "name": "F", "parent_id": null, "sort": -1.0, "created_at": 1, "updated_at": 2})
+            json!({"id": "f", "name": "F", "parent_id": null, "sort": -1.0, "created_at": 1, "updated_at": 2, "scope": "custom"})
         );
     }
 

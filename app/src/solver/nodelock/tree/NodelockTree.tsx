@@ -26,13 +26,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useT } from "../../../i18n";
 import { go } from "../../../lib/router";
 import { solverStyles, ToolButton } from "../../door";
-import { nodelockData, onNodelocksChanged, type NodeLockFolder, type NodeLockRow } from "../data";
+import { isCustomRow, nodelockData, onNodelocksChanged, type NodeLockFolder, type NodeLockRow, type NodeLockScope } from "../data";
 import { progressLine } from "../progress";
-import { boardText, cancelAll, cancelSolve, editLock, LOCKS_PARAM, nodelockSession, openLock, parseRow, useNodelockSession } from "../session";
+import { boardText, cancelAll, cancelSolve, CUSTOM_PARAM, editLock, LOCKS_PARAM, nodelockSession, openLock, parseRow, useNodelockSession } from "../session";
 import { HoverCard } from "./HoverCard";
 import {
   ancestors,
-  boardCards,
   buildTree,
   canMove,
   deleteArgs,
@@ -52,6 +51,7 @@ import {
   type TreeNode,
 } from "./model";
 import { readOpen, writeOpen } from "./persist";
+import { rowBoard } from "./rowBoard";
 import styles from "./tree.module.css";
 import { Dismissible } from "@rail/ui/notice/Dismissible";
 
@@ -71,18 +71,24 @@ const rowId = (key: string) => `nodelock-tree-${key.replace(":", "-")}`;
  * mounts it again with every lock opened, so the rows read last, the search
  * and the scroll stay as they were.
  */
-const kept: { loaded: Loaded; searching: boolean; query: string; scrollTop: number } = {
-  loaded: { status: "loading" },
-  searching: false,
-  query: "",
-  scrollTop: 0,
-};
+interface Kept {
+  loaded: Loaded;
+  searching: boolean;
+  query: string;
+  scrollTop: number;
+}
+const freshKept = (): Kept => ({ loaded: { status: "loading" }, searching: false, query: "", scrollTop: 0 });
+/** One per tree: My nodelocks', and the Custom solver's. */
+const keptBy: Record<NodeLockScope, Kept> = { locks: freshKept(), custom: freshKept() };
+
+/** A row is this tree's: the Custom solver's solves (and the locks on them), or every other lock. */
+const inScope = (row: NodeLockRow, scope: NodeLockScope) => isCustomRow(row) === (scope === "custom");
 
 /** What search matches: the name, the board (both ways of writing it), the line and the table. */
 function searchText(node: Node): string {
   if (node.kind === "folder") return node.item.name;
   const row = node.item;
-  const cards = boardCards(row);
+  const cards = rowBoard(row);
   return [row.name, cards.join(""), boardText(cards), row.line, row.set_id, row.preset ?? ""].join(" ");
 }
 
@@ -94,19 +100,30 @@ interface DragState {
   landing: Landing | null;
 }
 
-export function NodelockTree({ openId, onHide }: { openId: string | null; onHide: () => void }) {
+export interface NodelockTreeProps {
+  openId: string | null;
+  onHide: () => void;
+  /** Which tree: My nodelocks (default) or the Custom solver's solves. */
+  scope?: NodeLockScope;
+  /** The Custom solver: a solve's spot opened in the form again, as a new one (`name` its copy's). */
+  onEditSpot?: (row: NodeLockRow, name: string) => void;
+}
+
+export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: NodelockTreeProps) {
   const t = useT().nodelock;
   const tt = t.tree;
+  const kept = keptBy[scope];
+  const home = scope === "custom" ? CUSTOM_PARAM : LOCKS_PARAM;
   const session = useNodelockSession();
-  const [loaded, setLoaded] = useState<Loaded>(kept.loaded);
+  const [loaded, setLoaded] = useState<Loaded>(() => keptBy[scope].loaded);
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<Set<string>>(readOpen);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(openId ? [`l:${openId}`] : []));
   const [anchor, setAnchor] = useState<string | null>(openId ? `l:${openId}` : null);
   const [focus, setFocus] = useState<string | null>(openId ? `l:${openId}` : null);
   const [renaming, setRenaming] = useState<{ key: string; name: string } | null>(null);
-  const [searching, setSearching] = useState(kept.searching);
-  const [query, setQuery] = useState(kept.query);
+  const [searching, setSearching] = useState(() => keptBy[scope].searching);
+  const [query, setQuery] = useState(() => keptBy[scope].query);
   const [menu, setMenu] = useState<{ at: MenuPoint; keys: string[] } | null>(null);
   const [deleting, setDeleting] = useState<{ keys: string[]; question: string; solving: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,10 +142,15 @@ export function NodelockTree({ openId, onHide }: { openId: string | null; onHide
   // ---- data ---------------------------------------------------------------
   const read = useCallback(() => {
     Promise.all([nodelockData.list(), nodelockData.folders().catch(() => [] as NodeLockFolder[])]).then(
-      ([rows, folders]) => setLoaded({ status: "ready", rows, folders }),
+      ([rows, folders]) =>
+        setLoaded({
+          status: "ready",
+          rows: rows.filter((row) => inScope(row, scope)),
+          folders: folders.filter((folder) => (folder.scope ?? "locks") === scope),
+        }),
       () => setLoaded({ status: "error" }),
     );
-  }, []);
+  }, [scope]);
   useEffect(() => {
     read();
     return onNodelocksChanged(read);
@@ -151,7 +173,7 @@ export function NodelockTree({ openId, onHide }: { openId: string | null; onHide
     kept.loaded = loaded;
     kept.searching = searching;
     kept.query = query;
-  }, [loaded, searching, query]);
+  }, [kept, loaded, searching, query]);
   // Back where it was scrolled to, once the rows are there.
   const scrolled = useRef(false);
   useLayoutEffect(() => {
@@ -159,7 +181,7 @@ export function NodelockTree({ openId, onHide }: { openId: string | null; onHide
     if (scrolled.current || !list || loaded.status !== "ready") return;
     scrolled.current = true;
     list.scrollTop = kept.scrollTop;
-  }, [loaded]);
+  }, [kept, loaded]);
 
   // The open lock is the selected row, its branch open (once per lock opened: it can be closed again).
   const [shown, setShown] = useState<{ id: string | null; revealed: boolean }>({ id: openId, revealed: false });
@@ -242,7 +264,7 @@ export function NodelockTree({ openId, onHide }: { openId: string | null; onHide
     const siblings = parent === null ? tree.roots : (tree.byKey.get(`f:${parent}`)?.children ?? []);
     const sort = siblings.length ? Math.min(...siblings.map((node) => node.item.sort)) - 1 : 0;
     try {
-      const folder = await nodelockData.saveFolder({ name: tt.newFolderName, parent_id: parent, sort });
+      const folder = await nodelockData.saveFolder({ name: tt.newFolderName, parent_id: parent, sort, scope });
       if (parent !== null) toggleOpen(`f:${parent}`, true);
       const key = `f:${folder.id}`;
       setSearching(false);
@@ -327,7 +349,7 @@ export function NodelockTree({ openId, onHide }: { openId: string | null; onHide
       }
       await nodelockData.removeItems(locks, folders);
       setSelected(new Set());
-      if (openId && going.has(openId)) go("solver", LOCKS_PARAM);
+      if (openId && going.has(openId)) go("solver", home);
       setDeleting(null);
     } catch {
       setError(t.loadError);
@@ -380,11 +402,14 @@ export function NodelockTree({ openId, onHide }: { openId: string | null; onHide
           </div>
         ),
       },
-      {
-        label: t.duplicate,
-        disabled: !(single?.kind === "lock" && parseRow(single.item)),
-        onSelect: () => single?.kind === "lock" && editLock(single.item, t.copyName(single.item.name)),
-      },
+      // A custom solve's spot opens in the form again; a lock is edited on its decision.
+      single?.kind === "lock" && onEditSpot && single.item.parent_id === null
+        ? { label: t.customSolver.editSpot, onSelect: () => onEditSpot(single.item, t.copyName(single.item.name)) }
+        : {
+            label: t.duplicate,
+            disabled: !(single?.kind === "lock" && parseRow(single.item)) || scope === "custom",
+            onSelect: () => single?.kind === "lock" && editLock(single.item, t.copyName(single.item.name)),
+          },
       { label: t.delete, onSelect: () => void askDelete(keys) },
     ];
   };
@@ -729,7 +754,7 @@ export function NodelockTree({ openId, onHide }: { openId: string | null; onHide
             {solving && running?.share !== null && running?.share !== undefined ? (
               <span className={styles.share}>{Math.floor(running.share * 100)}%</span>
             ) : null}
-            <span className={styles.board}>{boardText(boardCards(row))}</span>
+            <span className={styles.board}>{boardText(rowBoard(row))}</span>
             {nodes > 0 ? (
               <span className={styles.locks} title={tt.lockedNodes(nodes)}>
                 {nodes}
@@ -767,6 +792,7 @@ export function NodelockTree({ openId, onHide }: { openId: string | null; onHide
   };
 
   const empty = loaded.status === "ready" && !loaded.rows.length && !loaded.folders.length;
+  const queued = session.queue.filter((request) => (request.lockSet.custom !== undefined) === (scope === "custom"));
 
   return (
     <div className={styles.tree}>
@@ -849,23 +875,23 @@ export function NodelockTree({ openId, onHide }: { openId: string | null; onHide
             </ToolButton>
           </div>
         ) : empty ? (
-          <p className={styles.quiet}>{tt.none}</p>
+          <p className={styles.quiet}>{scope === "custom" ? t.customSolver.none : tt.none}</p>
         ) : rows.length ? (
           rows.map(renderRow)
         ) : (
           <p className={styles.quiet}>{tt.noMatch}</p>
         )}
       </div>
-      {session.queue.length ? (
+      {queued.length ? (
         <ul className={styles.queue} aria-label={tt.queued}>
-          {session.queue.map((request, index) => (
+          {queued.map((request, index) => (
             <li key={index} className={styles.queueRow} title={tt.queued}>
               <span className={styles.mark}>
                 <span className={styles.dot} data-status="queued" />
               </span>
               <span className={styles.name}>{request.name}</span>
               <span className={styles.meta}>
-                <span className={styles.board}>{boardText(request.at.board)}</span>
+                <span className={styles.board}>{boardText(request.at?.board ?? request.board ?? [])}</span>
               </span>
             </li>
           ))}

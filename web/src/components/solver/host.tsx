@@ -60,6 +60,27 @@ export interface SolverHost {
   flops?: SolverFlopGate;
   /** Pro tools shown locked at the toolbar's right end, where the nodelock's go (the web's Nodelock on Free). */
   lockedTools?: ReactNode;
+  /**
+   * The desktop app's Custom solver (`lib/solver/customSpot.ts`): one spot the
+   * user set up and solved, shown in place of the library's. No table, no
+   * preflop and no flop picker: the strip starts at `head` and the spot's
+   * flop, and its chunk is the spot's "library" solve (GTO of that spot).
+   */
+  custom?: SolverCustom;
+}
+
+/** A custom spot's solve, shown as the library shows a flop. */
+export interface SolverCustom {
+  /** Its address, as a library chunk's: `custom`, its line id (`c-<hash>`), the canonical flop key. */
+  set: string;
+  line: string;
+  flop: string;
+  /** The flop in the suits it was entered in. */
+  board: readonly string[];
+  /** The custom solve's chunk. */
+  chunk: FlopChunk;
+  /** At the start of the action strip, where the preflop cards go: the spot in a few words. */
+  head?: ReactNode;
 }
 
 /** Opening a flop: open, refused (today's flops are used), or sign in first. */

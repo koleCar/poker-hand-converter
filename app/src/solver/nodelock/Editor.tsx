@@ -57,7 +57,7 @@ import { nodelockData } from "./data";
 import { chainRanges, pendingRef, planChildLock, planEditLock, planRangeLock, siblingName, type LockFooter, type LockPlan } from "./lineage";
 import { RangesStep, usePreflopLine } from "./RangesStep";
 import rangeStyles from "./RangesStep.module.css";
-import { boardText, closeEditor, LOCKS_PARAM, startSolve, useNodelockSession, type EditorOpen, type EditorWithin } from "./session";
+import { boardText, closeEditor, homeParam, startSolve, useNodelockSession, type EditorOpen, type EditorWithin } from "./session";
 import { lockSpec, lockTarget, suggestContext, type LockAction, type LockTarget } from "./spot";
 import { Dismissible } from "@rail/ui/notice/Dismissible";
 
@@ -415,7 +415,7 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
     if (started === "noEngine" || started === "failed") setMessage(started === "noEngine" ? t.noEngine : t.startError);
     // The library stays the clean solve: the lock's progress, then the lock, are in My nodelocks.
     // Inside an open lock the view stays where it is; the new lock's row shows under it in the tree.
-    else if (!open.within) go("solver", LOCKS_PARAM);
+    else if (!open.within) go("solver", homeParam(open.at.set));
   };
 
   /** The summary of a lock that changes only the ranges: made at the flop's first decision. */
@@ -446,7 +446,7 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
     const name = t.ranges.name(shiftText(shifts), boardText(at.board.slice(0, 3)));
     const started = await startSolve({ at, lockSet: plan.set, name, preset: null, summary: rangesSummary(at, shifts ?? []), plan }).finally(() => setSubmitting(false));
     if (started === "noEngine" || started === "failed") setMessage(started === "noEngine" ? t.noEngine : t.startError);
-    else if (!open.within) go("solver", LOCKS_PARAM);
+    else if (!open.within) go("solver", homeParam(open.at.set));
   };
 
   /* ------------------------------------------------------------- pieces - */

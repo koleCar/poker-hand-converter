@@ -25,7 +25,7 @@
  */
 import type { LockEarlier, LockSet, NodeLockSpec } from "./contract";
 import type { NodeLockRow } from "./data";
-import { lockGameStreet, readLockSet, splitLockPath, withLockRanges, type LockBase, type RangeLock } from "./engine/door";
+import { isCustomSolve, lockGameStreet, readLockSet, splitLockPath, withLockRanges, type LockBase, type RangeLock } from "./engine/door";
 
 /** A stored lock with its lock set read. */
 export interface LockRef {
@@ -153,7 +153,7 @@ function rootFolder(chain: readonly LockRef[]): string | null {
  * nearest first (`lockChain`). `at`: the new node's spot, as the editor
  * builds it. `spec`: the new node (one already in the set replaces it).
  */
-export function planChildLock(
+function planChildLockPlain(
   open: LockRef | null,
   ancestors: readonly LockRef[],
   at: LockSet["spot"],
@@ -223,7 +223,7 @@ function siblingOf(chain: readonly LockRef[], owner: number, at: LockSet["spot"]
  * node, as a sibling of that lock. Null when no lock in the chain is in
  * that game.
  */
-export function planEditLock(
+function planEditLockPlain(
   open: LockRef,
   ancestors: readonly LockRef[],
   at: LockSet["spot"],
@@ -241,7 +241,7 @@ export function planEditLock(
  * it, as a sibling of that lock. Null when no lock in the chain locks it, or
  * it is that lock's only node (the action is disabled).
  */
-export function planRemoveLock(open: LockRef, ancestors: readonly LockRef[], path: string): LockPlan | null {
+function planRemoveLockPlain(open: LockRef, ancestors: readonly LockRef[], path: string): LockPlan | null {
   const chain = [open, ...ancestors];
   const owner = chain.findIndex((lock) => lock.set.nodes.some((node) => node.path === path));
   if (owner < 0) return null;
@@ -270,7 +270,7 @@ export function chainRanges(open: LockRef | null, ancestors: readonly LockRef[])
  * library (`root`, or `earlier` from inside a lock: the root's folder). Null
  * when it would change nothing (the same ranges, nothing locked).
  */
-export function planRangeLock(
+function planRangeLockPlain(
   open: LockRef | null,
   ancestors: readonly LockRef[],
   at: LockSet["spot"],
@@ -360,4 +360,61 @@ export function lockChain(rows: readonly NodeLockRow[], id: string): LockRef[] |
     chain.push({ row, set });
   }
   return chain.length && chain[0].row.id === id ? chain : null;
+}
+
+/**
+ * The Custom solver (`docs/CUSTOM-SOLVER.md`): a custom solve at the root of
+ * the chain is its spot's library. A plan that would go "on the library"
+ * goes on it instead: the new row is its child (never a root of its own),
+ * the set carries the spot (`LockSet.custom`), and a set with no base is
+ * based on the custom solve's result.
+ */
+function inCustom<T extends LockPlan | null>(plan: T, chain: readonly LockRef[]): T {
+  const root = chain[chain.length - 1];
+  if (!plan || !root || !root.set.custom || !isCustomSolve(root.set)) return plan;
+  let set: LockSet = { ...plan.set, version: 3, custom: root.set.custom };
+  let baseRowId = plan.baseRowId;
+  if (!set.base) {
+    set = { ...set, base: { lockHash: root.row.lock_hash, street: "flop" } };
+    baseRowId = root.row.id;
+  }
+  return { ...plan, set, baseRowId, parentId: plan.parentId ?? root.row.id, folderId: null };
+}
+
+/** `planChildLockPlain`, in the Custom solver on its custom solve (`inCustom`). */
+export function planChildLock(
+  open: LockRef | null,
+  ancestors: readonly LockRef[],
+  at: LockSet["spot"],
+  spec: NodeLockSpec,
+  settings?: Partial<LockSettings>,
+): LockPlan {
+  return inCustom(planChildLockPlain(open, ancestors, at, spec, settings), open ? [open, ...ancestors] : []);
+}
+
+/** `planEditLockPlain`, in the Custom solver on its custom solve (`inCustom`). */
+export function planEditLock(
+  open: LockRef,
+  ancestors: readonly LockRef[],
+  at: LockSet["spot"],
+  spec: NodeLockSpec,
+  settings?: Partial<LockSettings>,
+): LockPlan | null {
+  return inCustom(planEditLockPlain(open, ancestors, at, spec, settings), [open, ...ancestors]);
+}
+
+/** `planRemoveLockPlain`, in the Custom solver on its custom solve (`inCustom`). */
+export function planRemoveLock(open: LockRef, ancestors: readonly LockRef[], path: string): LockPlan | null {
+  return inCustom(planRemoveLockPlain(open, ancestors, path), [open, ...ancestors]);
+}
+
+/** `planRangeLockPlain`, in the Custom solver on its custom solve (`inCustom`). */
+export function planRangeLock(
+  open: LockRef | null,
+  ancestors: readonly LockRef[],
+  at: LockSet["spot"],
+  ranges: RangeLock[] | null,
+  settings?: Partial<Omit<LockSettings, "ranges">>,
+): LockPlan | null {
+  return inCustom(planRangeLockPlain(open, ancestors, at, ranges, settings), open ? [open, ...ancestors] : []);
 }
