@@ -32,6 +32,8 @@ import { convertAny } from "../../web/src/lib/parsers/index";
 import { newChartSet } from "../../packages/ui/charts/model";
 import { topLeaksEn } from "../../web/src/lib/i18n/ns/analysisLeaks.en";
 import { topLeaksHr } from "../../web/src/lib/i18n/ns/analysisLeaks.hr";
+import { handAnalysisUiEn } from "../../packages/ui/strings/handAnalysis.en";
+import { handAnalysisUiHr } from "../../packages/ui/strings/handAnalysis.hr";
 import { screenHref } from "../../app/src/lib/router";
 import { setInvokeHandler } from "./support/tauriCore";
 import { fileOf as chartFile } from "./charts/support.js";
@@ -191,21 +193,22 @@ describe("one hand's grades", () => {
     const analysis = await gradedHand();
     const graded = analysis.decisions.find((d) => d.grade !== null && d.options.length > 0);
     expect(graded).toBeDefined();
-    for (const [locale, dict] of [
-      ["en", en],
-      ["hr", hr],
+    // The view is the shared one (`@rail/ui/analysis/HandAnalysisView`): its words are the package's, the links and states the app's.
+    for (const [locale, dict, shared] of [
+      ["en", en, handAnalysisUiEn],
+      ["hr", hr, handAnalysisUiHr],
     ] as const) {
       const html = render(locale, { status: "ready", analysis, stored: true }, graded?.actionIndex ?? null);
-      expect(html).toContain(dict.analysis.hand.title);
-      expect(html).toContain(dict.analysis.hand.decisions);
+      expect(html).toContain(shared.title);
+      expect(html).toContain(shared.decisions);
       expect(html).toContain(dict.analysis.hand.backToList);
       expect(html).toContain(dict.analysis.hand.back);
       expect(html.match(/data-action-index=/g)?.length).toBe(analysis.decisions.length);
-      if (graded?.grade) expect(html).toContain(dict.analysis.hand.grades[graded.grade]);
-      expect(html).toContain(dict.analysis.hand.options);
+      if (graded?.grade) expect(html).toContain(shared.grades[graded.grade]);
+      expect(html).toContain(shared.options);
       // Every option against the best, and the spot in words.
-      expect(html).toContain(dict.analysis.hand.delta);
-      expect(html).toContain(dict.analysis.hand.why);
+      expect(html).toContain(shared.delta);
+      expect(html).toContain(shared.why);
       // The decision the list named is the one shown in full; the stored row needs no note.
       expect(html).toMatch(new RegExp(`data-action-index="${graded?.actionIndex}"><button[^>]*aria-pressed="true"`));
       expect(html).not.toContain(dict.analysis.hand.notStored);
