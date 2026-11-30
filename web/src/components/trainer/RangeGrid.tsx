@@ -16,7 +16,7 @@
 "use client";
 
 import { useRef, useState, type CSSProperties, type MouseEvent } from "react";
-import { GridZoom, zoomAnchor, type ZoomAction, type ZoomAnchor } from "@rail/ui/charts/ComboZoom";
+import { GridZoom, weightedCount, zoomAnchor, type ZoomAction, type ZoomAnchor } from "@rail/ui/charts/ComboZoom";
 import type { RangeCombo, RangeView } from "../../lib/training/rangeView";
 import { useTrainerHost } from "./host";
 import styles from "./trainer.module.css";
@@ -225,9 +225,9 @@ function Zoom({
     <GridZoom
       anchor={hover}
       name={cell.name}
-      count={combos.length > 0 ? combos.length : Math.round(cell.combos * 10) / 10}
+      count={weightedCount(cell.combos)}
       freq={showMix ? cell.freq : null}
-      combos={combos.map((c) => ({ cards: c.cards, freq: c.freq, you: c.cards === view.heroCombo }))}
+      combos={combos.map((c) => ({ cards: c.cards, freq: c.freq, reach: c.weight, you: c.cards === view.heroCombo }))}
       actions={actions}
       order={order}
       words={{ combos: t.zoom.combos, you: t.zoom.you }}

@@ -572,7 +572,7 @@ export const trainerEn = {
   },
   /** The range grid's hover: a class, then its combos. */
   zoom: {
-    combos: (n: number) => `${num(n)} ${n === 1 ? "combo" : "combos"}`,
+    combos: (n: number) => `${num(n, n % 1 === 0 ? 0 : 1)} ${n === 1 ? "combo" : "combos"}`,
     you: "you",
     actions: { bet: "Bet", raise: "Raise", allin: "All-in", check: "Check", call: "Call", fold: "Fold" } as Record<string, string>,
   },

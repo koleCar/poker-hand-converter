@@ -119,6 +119,15 @@ export function zoomAnchor(cell: number, el: Element, wrap: Element): ZoomAnchor
   };
 }
 
+/**
+ * A class's combos as the hover counts them: the weight that reaches the
+ * decision, to a tenth (a combo folded half the time earlier counts 0.5), so
+ * a class thinned by an earlier street never reads as all of it.
+ */
+export function weightedCount(weight: number): number {
+  return Math.round(Math.max(0, weight) * 10) / 10;
+}
+
 /** Below this an action is nothing: left out of the rows of a class or combo that never takes it. */
 const NONE = 0.0005;
 

@@ -19,7 +19,7 @@
  * clicks into its steps. Solving hands the lock to `session.ts`.
  */
 import { Icon } from "@rail/ui/icon/Icon";
-import { ComboCards, GridZoom, aggressiveFirst, zoomAnchor, type ZoomAction, type ZoomAnchor, type ZoomCombo } from "@rail/ui/charts/ComboZoom";
+import { ComboCards, GridZoom, aggressiveFirst, weightedCount, zoomAnchor, type ZoomAction, type ZoomAnchor, type ZoomCombo } from "@rail/ui/charts/ComboZoom";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useLocale, useT } from "../../i18n";
@@ -250,6 +250,7 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
   const comboOf = (i: number): ZoomCombo => ({
     cards: target.cards[i],
     freq: state.strategy.map((row) => row[i]),
+    reach: target.spot.reach[i],
     label: t.cellLabel(target.cards[i], mixLabel(state.strategy.map((row) => row[i])), Boolean(state.locked[i])),
     mark: state.locked[i] ? (
       <span className={styles.zoomLock} aria-hidden="true">
@@ -648,6 +649,9 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
     [target],
   );
 
+  /** The hovered class's mix and how much of it reaches: the zoom's rows and its count. */
+  const zoomMix = zoom && cells[zoom.cell]?.hands.length ? mixOf(target, state, cells[zoom.cell].hands) : null;
+
   const grid = (
     <div
       className={`${solverStyles.grid} ${styles.grid}`}
@@ -759,8 +763,9 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
             <GridZoom
               anchor={zoom}
               name={cells[zoom.cell].name}
-              count={cells[zoom.cell].hands.length}
-              freq={mixOf(target, state, cells[zoom.cell].hands).mix}
+              count={weightedCount(zoomMix?.reach ?? 0)}
+              freq={zoomMix?.mix ?? null}
+              reach={cells[zoom.cell].all > 0 ? Math.min(1, (zoomMix?.reach ?? 0) / cells[zoom.cell].all) : 0}
               combos={cells[zoom.cell].hands.map(comboOf)}
               actions={zoomActions}
               order={zoomOrder}
