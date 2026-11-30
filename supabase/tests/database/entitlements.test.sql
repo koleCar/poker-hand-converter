@@ -328,6 +328,10 @@ select is((select array_agg(distinct p.proname::text order by p.proname::text) f
                 'begin_account_deletion', 'my_account_deletion',
                 -- hand deletion (20271119200000): every plan deletes its own hands
                 'delete_hands', 'delete_hands_by_key', 'delete_all_hands', 'hand_tombstones_since',
+                -- tags, notes and saved filters (20271130200000, 20271130210000): every plan marks its
+                -- own hands and keeps its filters, on the web and synced with the app
+                'put_hand_annotations', 'hand_annotations_since', 'mark_hands', 'set_hand_note', 'hand_annotation',
+                'library_annotation_where', 'put_saved_filters', 'saved_filters_since',
                 -- the Pro waitlist (20271119210000): anyone may join; the admin list refuses non-admins
                 'join_pro_waitlist', 'my_pro_waitlist', 'admin_pro_waitlist')),
   null, 'every client-callable function is gated or named free here');
