@@ -200,7 +200,7 @@ function Rows({
             <span className={styles.value}>{freqText(freq[a] ?? 0, locale)}</span>
             {ev ? (
               <span className={styles.ev}>
-                {none ? "" : signedText(ev[a] ?? 0, locale)}
+                {Number.isFinite(ev[a]) ? signedText(ev[a], locale) : ""}
               </span>
             ) : null}
           </span>
