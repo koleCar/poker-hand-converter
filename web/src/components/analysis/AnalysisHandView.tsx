@@ -36,8 +36,7 @@ import { ShareHandButton } from "../share/ShareHandButton";
 import { AnalysisSheet, worstDecision } from "./AnalysisSheet";
 import styles from "./analysis.module.css";
 import { ANALYSIS_SHEET_ICON as SHEET_ICON, gradeMarks } from "./SharedAnalysis";
-import { listQuery, parseListState } from "./listState";
-import { cameFromSession, parseSessionQuery, sessionQueryString } from "./session/sessionQuery";
+import { parseTopLeaksQuery, topLeaksQuery } from "./leaks/topLeaksQuery";
 import { Dismissible } from "@rail/ui/notice/Dismissible";
 
 type Loaded =
@@ -48,7 +47,7 @@ type Loaded =
 
 interface AnalysisHandViewProps {
   handId: string;
-  /** The page's `searchParams`: the list (or the session review, `from=session`) the reader came from, and `?t=`. */
+  /** The page's `searchParams`: the tab the reader came from (`from=`), and `?t=`. */
   query: Record<string, string | string[] | undefined>;
 }
 
@@ -57,14 +56,16 @@ export function AnalysisHandView({ handId, query }: AnalysisHandViewProps) {
   const auth = useAuth();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [sheetOpen, setSheetOpen] = useState(true);
-  const fromSession = cameFromSession(query);
-  // Opened from an Analytics drill-down (`from=stats&stat=<id>`): back to that stat.
+  // Opened from an Analytics drill-down (`from=stats&stat=<id>`): back to that stat;
+  // from Top leaks (`from=leaks`, its period and kind) or Multiway: back to that tab; else Analytics.
   const fromStat = query.from === "stats" && typeof query.stat === "string" && query.stat !== "" ? query.stat : null;
   const back = fromStat
     ? paths.analysisStat(fromStat)
-    : fromSession
-      ? paths.analysisSession(sessionQueryString(parseSessionQuery(query)))
-      : paths.analysis(listQuery(parseListState(query)));
+    : query.from === "leaks"
+      ? paths.analysisLeaks(topLeaksQuery(parseTopLeaksQuery(query)) || undefined)
+      : query.from === "multiway"
+        ? paths.analysisMultiway()
+        : paths.analysisStats();
   const linkedPosition = useMemo<ReplayPosition | null>(() => {
     const raw = query.t;
     return decodePosition(Array.isArray(raw) ? raw[0] : raw);
@@ -110,7 +111,7 @@ export function AnalysisHandView({ handId, query }: AnalysisHandViewProps) {
 
   const backLink = (
     <Link href={back} className={`btn btn--ghost btn--sm ${styles.back}`}>
-      ← {fromStat ? t.hand.backToStat : fromSession ? t.hand.backToSession : t.hand.back}
+      ← {fromStat ? t.hand.backToStat : t.hand.back}
     </Link>
   );
 

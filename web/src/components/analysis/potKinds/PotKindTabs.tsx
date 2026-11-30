@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { fetchBombSummary, fetchMultiwaySummary, fetchPotKindDecisions } from "../../../lib/db/potKinds";
 import { paths } from "../../../lib/routes";
 import { AnalysisNav } from "../AnalysisNav";
+import { useAnalysisRunGeneration } from "../AnalysisRun";
 import { TopLeaks } from "../leaks/TopLeaks";
 // `.stats` (the page column) for a direct load of these pages, as the other tabs import it.
 import "../../../styles/stats.css";
@@ -45,8 +46,10 @@ function Message({ children }: { children: string }) {
   return <p className="muted">{children}</p>;
 }
 
-export function BombPotsTab({ refreshToken }: { refreshToken: number }) {
+export function BombPotsTab({ refreshToken: shell }: { refreshToken: number }) {
   const t = useUiStrings().potKinds;
+  // An upload or the end of an analysis run reads again.
+  const refreshToken = shell + useAnalysisRunGeneration();
   const summary = useLoaded<BombSummary>(fetchBombSummary, refreshToken);
   const worth = useLoaded<PotKindDecision[]>(() => fetchPotKindDecisions("bomb"), refreshToken);
   return (
@@ -63,8 +66,10 @@ export function BombPotsTab({ refreshToken }: { refreshToken: number }) {
   );
 }
 
-export function MultiwayTab({ refreshToken }: { refreshToken: number }) {
+export function MultiwayTab({ refreshToken: shell }: { refreshToken: number }) {
   const t = useUiStrings().potKinds;
+  // An upload or the end of an analysis run reads again.
+  const refreshToken = shell + useAnalysisRunGeneration();
   const summary = useLoaded<MultiwaySummary>(fetchMultiwaySummary, refreshToken);
   const worth = useLoaded<PotKindDecision[]>(() => fetchPotKindDecisions("mw"), refreshToken);
   return (
@@ -79,7 +84,7 @@ export function MultiwayTab({ refreshToken }: { refreshToken: number }) {
           summary={summary.data}
           worth={worth.status === "ready" ? worth.data : null}
           decisionHref={decisionHref}
-          spots={<TopLeaks scopeKey="{}" generation={refreshToken} backQuery="" initialPeriod="all" potKind="mw" />}
+          spots={<TopLeaks scopeKey="{}" generation={refreshToken} backQuery="from=multiway" initialPeriod="all" potKind="mw" />}
         />
       )}
     </div>

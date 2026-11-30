@@ -1,5 +1,5 @@
 /**
- * The study plan (`/analysis/plan`, `docs/ANALYSIS-PLAN.md` §7, phase A8b):
+ * The study plan (`/trainer/plan`, `docs/ANALYSIS-PLAN.md` §7, phase A8b):
  * "here is what to work on this week, and how".
  *
  * - **This week.** The plan for the reader's ISO week (named by its local
@@ -53,9 +53,8 @@ import {
   weekStart,
   type FocusArea,
 } from "../../../lib/training/plan";
-import { AnalysisNav } from "../AnalysisNav";
-import { TrendTag } from "../leaks/WhatChanged";
-import { EMPTY_LEAKS_STATE, leaksQuery } from "../leaks/leaksState";
+import { ToolRow } from "../AnalysisNav";
+import { TrendTag } from "../leaks/TrendTag";
 import leakStyles from "../leaks/leaks.module.css";
 import { dueDrillQuery, targetQuery } from "../train/trainState";
 import { buildPlan } from "./buildPlan";
@@ -242,7 +241,7 @@ export function PlanTab({ refreshToken = 0 }: { refreshToken?: number }) {
 }
 
 function Header({ tools }: { tools?: ReactNode }) {
-  return <AnalysisNav current="plan">{tools}</AnalysisNav>;
+  return <ToolRow>{tools}</ToolRow>;
 }
 
 function SignedOut() {
@@ -434,7 +433,7 @@ function Fundamentals({
       </p>
       {reason === "none" || reason === null ? (
         <p>
-          <Link href={paths.analysis()} className="btn btn--sm">
+          <Link href={paths.analysisStats()} className="btn btn--sm">
             {t.fundamentals.goToAnalysis}
           </Link>
         </p>
@@ -464,7 +463,6 @@ function AreaItem({
   const words = usePlanWords();
   const name = words.area(area);
   const headingId = useId();
-  const leakHref = paths.analysisLeaks(leaksQuery({ ...EMPTY_LEAKS_STATE, leak: area.leaks[0]?.id ?? null }));
   return (
     <li className={`${styles.area}`} aria-labelledby={headingId}>
       <div className={styles.areaHead}>
@@ -490,9 +488,6 @@ function AreaItem({
         ))}
       </ul>
       {area.tentative ? <Dismissible className="notice notice--warn">{t.area.tentativeNote}</Dismissible> : null}
-      <p>
-        <Link href={leakHref}>{t.area.openLeak}</Link>
-      </p>
 
       <h5 className={styles.subhead}>{t.area.checklist}</h5>
       <TaskList tasks={tasks} areas={areas} drills={drills} onToggle={onToggle} />
@@ -550,7 +545,7 @@ function TaskRow({
       break;
     case "train": {
       const target = area?.trainer ?? parseTrainerRef(task.ref);
-      href = paths.analysisTrain(target ? targetQuery(target) : undefined);
+      href = paths.trainer(target ? targetQuery(target) : undefined);
       action = t.tasks.play;
       detail = t.tasks.counted(task.counted, task.target);
       break;
@@ -560,7 +555,7 @@ function TaskRow({
       const table = area && task.spotKeys ? handsTable(area.where, area.level) : null;
       // ... and pot (a snapshot stored before postflop pots: every pot, as it was counted).
       const pot = area && task.spotKeys ? areaPot(area) : null;
-      href = paths.analysisTrain(dueDrillQuery(task.spotKeys, table, pot));
+      href = paths.trainer(dueDrillQuery(task.spotKeys, table, pot));
       action = t.tasks.drillLink;
       let due: number | null = null;
       if (drills) {

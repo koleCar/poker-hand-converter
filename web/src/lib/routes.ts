@@ -29,47 +29,35 @@ export const paths = {
   /** The shared Players screen (R4.5c): the opponents of your hands. A top-level segment, so `players` is a reserved username (`20270714090000_players_screen.sql`). */
   players: () => "/players",
   /**
-   * The Analysis tab (`docs/ANALYSIS-PLAN.md` §6.0). `query` is the list's own
-   * search string (filters, sort, page) without the `?`, so the hand panel's
-   * back link returns to exactly the list the reader left.
+   * The Analysis tab: the desktop app's Analysis screen (CLAUDE.md "The web
+   * follows the app"). It has no page of its own: `next.config.ts` sends it
+   * to Analytics, its first tab (`analysisStats`). The prefix of every
+   * private `/analysis` page (`robots.ts`).
    */
-  analysis: (query?: string) => (query ? `/analysis?${query}` : "/analysis"),
+  analysis: () => "/analysis",
   /**
    * The concept library (`docs/ANALYSIS-PLAN.md` §6.0 *Learn*). Public and
    * indexable, unlike the rest of `/analysis`: it reads no account data.
    */
   analysisLearn: () => "/analysis/learn",
-  /**
-   * Reports (phase A3): your frequencies against the reference. Private like
-   * the rest of `/analysis`; `query` is its filters (dates, room, stake, seat).
-   */
-  analysisReports: (query?: string) => (query ? `/analysis/reports?${query}` : "/analysis/reports"),
   /** Analytics (docs/ANALYTICS.md), a section of Analysis: your stats against their targets. */
   analysisStats: () => "/analysis/stats",
   /** One stat's drill-down in Analytics (Step 8): spots, bet sizes, hand classes, hands. */
   analysisStat: (statId: string) => `/analysis/stats/${encodeURIComponent(statId)}`,
-  /** Leaks (phase A6): EV lost by spot, ranked. Private; `query` is its filters, sort and open leak. */
+  /** Top leaks: the three that cost the most, heads-up pots. Private; `query` is `period=all` (the last 30 days by default). */
   analysisLeaks: (query?: string) => (query ? `/analysis/leaks?${query}` : "/analysis/leaks"),
-  /**
-   * Session review (R5.1): one session's hands worth a look. Private; `query`
-   * is the session (`at`), the break that ends one and the Statistics
-   * filter's groups (`components/analysis/session/sessionQuery.ts`).
-   */
-  analysisSession: (query?: string) => (query ? `/analysis/session?${query}` : "/analysis/session"),
   /** analysis/45: the multiway pots on their own (three or more players at a decision). Private. */
   analysisMultiway: () => "/analysis/multiway",
   /** analysis/45: the bomb pots on their own. Private. */
   analysisBomb: () => "/analysis/bomb",
-  /** Progress (phase A6): score and EV lost over time. Private; `query` is its filters and view. */
-  analysisProgress: (query?: string) => (query ? `/analysis/progress?${query}` : "/analysis/progress"),
   /**
-   * The trainer (phase A7): preflop and river spots, and drills of your own
-   * mistakes. Private like the rest of `/analysis`; `query` is the mode, its
-   * settings and, for "Drill this", a leak's spot keys.
+   * The Trainer (`docs/TRAINER.md`): a top-level tab, as in the desktop app
+   * (it was `/analysis/train` until 2026-11-30). Private; `query` is the
+   * mode, its settings and, for "Practise this", a finding's spot keys.
    */
-  analysisTrain: (query?: string) => (query ? `/analysis/train?${query}` : "/analysis/train"),
-  /** The study plan (phase A8b): this week's focus from the leaks, and its checklist. Private. */
-  analysisPlan: () => "/analysis/plan",
+  trainer: (query?: string) => (query ? `/trainer?${query}` : "/trainer"),
+  /** The study plan (phase A8b): this week's focus and its checklist, reached from the Trainer. Private. */
+  trainerPlan: () => "/trainer/plan",
   /**
    * The preflop chart browser (phase A2b). Public and indexable like the
    * concept library: the charts are our own data and read no account. `line`

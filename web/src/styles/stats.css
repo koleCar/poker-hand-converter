@@ -375,8 +375,7 @@
 
    Up to 899 px: Reports | Players is one row that scrolls rather than wraps.
    Up to 640 px (a phone): the panels are flat sections under a hairline
-   instead of cards, the sessions a two-line list where the whole row opens
-   the review, and the opponents' table keeps the name column in place while
+   instead of cards, the sessions a two-line list, and the opponents' table keeps the name column in place while
    the numbers scroll inside the table's own box. */
 
 @media (max-width: 899px) {
@@ -526,9 +525,9 @@
     position: relative;
     display: grid;
     grid-template-areas:
-      "day result review"
-      "day rate review";
-    grid-template-columns: minmax(0, 1fr) auto 16px;
+      "day result"
+      "day rate";
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 2px var(--space-3);
     min-height: 60px;
@@ -580,41 +579,5 @@
     display: inline;
     color: var(--fg-dim);
     font-size: var(--font-size-sm);
-  }
-
-  /* The whole row opens the review; its link shows as a chevron. */
-  .stats-session__review {
-    grid-area: review;
-  }
-
-  .stats-session__review .btn {
-    min-inline-size: 0;
-    min-block-size: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--fg-dim);
-    font-size: 0;
-  }
-
-  .stats-session__review .btn::before {
-    content: "›";
-    font-size: 22px;
-    line-height: 1;
-  }
-
-  .stats-session__review .btn::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-
-  .stats-session__review .btn:focus-visible {
-    outline: none;
-  }
-
-  .stats-sessions tr:has(.btn:focus-visible) {
-    outline: 2px solid var(--border-focus);
-    outline-offset: -2px;
   }
 }

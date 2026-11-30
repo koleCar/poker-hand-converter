@@ -28,15 +28,17 @@ import { PlanBarLink } from "../plan/PlanBarLink";
  * that used to live in `routes/router.tsx` is gone, and with it the click
  * handler that re-implemented modifier-key and middle-click semantics.
  */
-export type ShellTab = "forum" | "convert" | "library" | "stats" | "analysis" | "solver" | "learn" | "download";
+export type ShellTab = "forum" | "convert" | "library" | "stats" | "analysis" | "solver" | "trainer" | "learn" | "download";
 
 /**
  * The Solver library (`/solver`) is a tab for everyone, like the forum and the
  * converter: it reads the flop library, nothing of anyone's account. It goes
  * last and took Learn's place in the bar; the course's pages (`/learn/**`)
  * still work from a link and keep the `learn` tab id, but the bar no longer
- * offers them. A signed-out visitor sees three tabs (forum, convert, solver)
- * and a signed-in player with hands six. The strip never scrolls: on a
+ * offers them. The Trainer follows it, as in the desktop app's sidebar
+ * (2026-11-30: it was a section of Analysis), behind the same gate as
+ * Analysis. A signed-out visitor sees three tabs (forum, convert, solver)
+ * and a signed-in player with hands seven. The strip never scrolls: on a
  * narrow window the tabs wrap onto a second line (`.shell__tabs`).
  *
  * "Get the app" (`/download`, the desktop app's page) is the strip's last
@@ -49,8 +51,10 @@ const TABS: Array<{ id: ShellTab; label: (en: Dict) => string; path: string; dow
   { id: "convert", label: (en) => en.nav.convert, path: paths.convert() },
   { id: "library", label: (en) => en.nav.library, path: paths.library() },
   { id: "stats", label: (en) => en.nav.stats, path: paths.stats() },
-  { id: "analysis", label: (en) => en.nav.analysis, path: paths.analysis() },
+  // Analytics is Analysis' first tab and its default (`/analysis` redirects there).
+  { id: "analysis", label: (en) => en.nav.analysis, path: paths.analysisStats() },
   { id: "solver", label: (en) => en.nav.solver, path: paths.solver() },
+  { id: "trainer", label: (en) => en.nav.trainer, path: paths.trainer() },
   { id: "download", label: (en) => en.download.getApp, path: paths.download(), download: true },
 ];
 

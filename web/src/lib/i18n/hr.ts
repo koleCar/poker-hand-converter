@@ -95,18 +95,9 @@ export const hr: Dict = {
       title: "Igrači | Rail",
       description: "Protivnici iz tvojih spremljenih ruku: njihova statistika, tvoj rezultat protiv svakog, tvoje bilješke.",
     },
-    analysis: {
-      title: "Analiza ruku | Rail",
-      description:
-        "Svaka odluka u tvojim spremljenim rukama: board, tvoja ruka, cijena i provjere koje vrijede bez obzira na strategiju.",
-    },
     analysisStats: {
       title: "Analitika — tvoje statistike prema ciljevima | Rail",
       description: "Svaka tvoja statistika uz svoj cilj iz reference, po ulicama, sa spotovima, veličinama beta i rukama iza nje.",
-    },
-    analysisReports: {
-      title: "Izvještaji — tvoje frekvencije prema referenci | Rail",
-      description: "Tvoje preflop frekvencije u svakoj situaciji koju chartovi pokrivaju, uz frekvencije reference i ruke u kojima si od nje odstupio.",
     },
     analysisMultiway: {
       title: "Multiway potovi | Rail",
@@ -117,27 +108,18 @@ export const hr: Dict = {
       description: "Tvoji bomb potovi zasebno: rezultati po anteu i prvom potezu, ti protiv poola i što linije igrača pokazuju. Rail nema riješene bomb potove.",
     },
     analysisLeaks: {
-      title: "Leakovi — situacije koje te najviše koštaju | Rail",
-      description: "Tvoje ocijenjene odluke grupirane u situacije i poredane po EV-u koji su te koštale u odnosu na referencu, s rukama iza svake.",
+      title: "Najveći leakovi — situacije koje te najviše koštaju | Rail",
+      description: "Tri situacije u heads-up potovima koje su te u odnosu na referencu koštale najviše EV-a, u zadnjih 30 dana ili ukupno, s primjerima ruku.",
     },
-    analysisTrain: {
-      title: "Vježbaj — preflop, river i tvoje greške | Rail",
+    trainer: {
+      title: "Trener — situacije i tvoje greške | Rail",
       description:
         "Vježbaj preflop i river situacije protiv iste reference po kojoj se ocjenjuju tvoje ruke i ponavljaj vlastite greške dok ne budu točne.",
     },
-    analysisPlan: {
+    trainerPlan: {
       title: "Plan učenja — na čemu raditi ovaj tjedan | Rail",
       description:
         "Fokus ovog tjedna iz tvojih leakova: pojmovi za čitanje, situacije za trener, tvoje vježbe i vlastite ruke za pregled, s napretkom iz tjedna u tjedan.",
-    },
-    analysisProgress: {
-      title: "Napredak — tvoj score kroz vrijeme | Rail",
-      description: "Score analize i izgubljeni EV na 100 ruku po tjednu, mjesecu ili sesiji, po streetu, poziciji i vrsti pota.",
-    },
-    analysisSession: {
-      title: "Pregled sesije — ruke vrijedne pogleda | Rail",
-      description:
-        "Nakon sesije: tvoje najlošije ocijenjene odluke, preflop odluke izvan tvojih chartova i najveći potovi, uz rezultat sesije.",
     },
     analysisHand: {
       title: "Analiza ruke | Rail",
@@ -193,6 +175,7 @@ export const hr: Dict = {
     analysis: "Analiza",
     learn: "Učenje",
     solver: "Solver library",
+    trainer: "Trener",
     short: {
       forum: "Forum",
       convert: "Učitaj",
@@ -200,6 +183,7 @@ export const hr: Dict = {
       stats: "Statistika",
       analysis: "Analiza",
       solver: "Solver",
+      trainer: "Trener",
       download: "Aplikacija",
     } as Record<string, string>,
     /** The More sheet's entry for /download on a phone: a showcase, not a download. */

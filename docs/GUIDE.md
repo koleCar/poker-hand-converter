@@ -43,7 +43,7 @@ The web app is at **https://poker-hand-converter.vercel.app**.
 4. [Replayer](#replayer) - the hand page, share links, embeds
 5. [Stats](#stats) - statistics, reports, all-in EV
 6. [Players](#players) - opponent profiles and notes
-7. [Analysis](#analysis) - session review, leaks, charts, training, plan, progress, reports
+7. [Analysis](#analysis) - Analytics, top leaks, multiway and bomb pots; the Trainer and its plan
 8. [Analytics](#analytics) - your statistics against their targets, the pool, the drill-down
 9. [Learn](#learn) - course, placement test, reference, review
 10. [Community](#community) - forum, published hands, profiles, notifications, moderation
@@ -91,7 +91,7 @@ applies"), and nothing on this page is locked.
 | Library | up to a hand limit (10 000 hands today) | unlimited |
 | Basic statistics (summary, every statistic, the graph) | yes | yes |
 | Full reports (situations, sessions, opponents, the Players screen) | - | yes |
-| Analysis (session review, leaks, your own charts, training) | - | yes |
+| Analysis (top leaks, multiway and bomb pots, Analytics' targets) and the Trainer | - | yes |
 | Learn | - | yes |
 | Desktop sync and the HUD | - | yes |
 
@@ -385,8 +385,7 @@ money split another way: over all players it adds up to the same total.
 ### Sessions
 
 A session ends at a break longer than 30 minutes. The Sessions panel lists
-each one with its length, tables, result and bankroll line; **Review** opens
-its [session review](#analysis).
+each one with its length, tables, result and bankroll line.
 
 ### Plan limits
 
@@ -434,14 +433,17 @@ opponents. Colour tags and labels belong to the desktop app and stay there.
 
 **Analysis** (`/analysis`) walks every decision you made in your saved hands
 and grades the ones a reference covers. It is private to you and runs in your
-browser tab (on the desktop, in the background).
+browser tab (on the desktop, in the background). Its tabs are the desktop
+app's: **Analytics** (the first, where `/analysis` opens), **Top leaks**,
+**Multiway ≈** and **Bomb pots ≈**.
 
 ### Running it
 
-1. Choose **Run analysis** (or **Analyse new hands**). You can start with the
-   most recent hands.
+1. On the web the tab row says how many hands are new or need an update;
+   choose **Analyse** (or **Update**). You can start with the most recent
+   hands. A few new hands are caught up on their own.
 2. Progress shows with time left; **Stop** keeps what is done, and running
-   again carries on. A new analysis version asks to **Bring it up to date**.
+   again carries on, from any Analysis tab.
 
 ### What is graded, and against what
 
@@ -458,27 +460,21 @@ browser tab (on the desktop, in the background).
   are known (you can set them), otherwise in chips. Deeper or postflop
   tournament decisions are not graded.
 - Not analysed: hands without a hero seat or hero cards, non-Hold'em, Hi/Lo,
-  non-No-Limit, bomb pots. The overview lists why.
+  non-No-Limit, bomb pots.
 
 A grade is the EV you gave up against the reference's best move, in big blinds
-and as a share of the pot. The overview shows coverage, the grade
-distribution, a **score** (mean over graded moves, 0-100) and **EV loss per
-100 hands**. Each hand opens in the replayer with the Analysis sheet
-(`/analysis/h/...`).
+and as a share of the pot. Each hand opens in the replayer with the Analysis
+sheet (`/analysis/h/...`).
 
 ### The parts of Analysis
 
 | Screen | What it gives you |
 | --- | --- |
-| **Session review** (`/analysis/session`) | After a session (a break over 30 minutes), the hands worth a look: the worst graded decisions with the EV they cost, preflop decisions off the charts, and the biggest pots, under the session's result. Previous / Next and a 90-day picker walk to other sessions. |
-| **Three biggest leaks** (on the overview) and **Leaks** (`/analysis/leaks`) | Graded decisions grouped into spots (street, scenario, seat, opponent) and ranked by EV lost, with how often, a confidence (high needs 50 decisions in the spot and 5 mistakes, medium 20 and 2), the reference's move, and example hands. Thin spots are merged into coarser ones so one bad hand does not become a leak. |
 | **Analytics** (`/analysis/stats`) | Your statistics against their targets, by street, with the spots, bet sizes and hands behind each: see [Analytics](#analytics). |
-| **Reports** (`/analysis/reports`) | Your preflop frequencies at every chart spot next to the reference's, blind defence against each opener, and postflop frequencies by role. |
-| **Progress** (`/analysis/progress`) | Score and EV lost per 100 hands by week, month or session, by street, seat and pot type. |
-| **Train** (`/analysis/train`) | Practise preflop spots, river spots and **your own mistakes** until they are right, graded exactly as the analysis grades. |
-| **Study plan** (`/analysis/plan`) | This week's focus from your leaks: concepts to read, trainer spots, drills and your own hands to review, rebuilt every Monday. Trainer items tick themselves as you play them. |
-| **Your preflop charts** (`/analysis/my-charts`) | Build or import your own ranges situation by situation (paint a 13 x 13 grid, paste ranges in common formats, start from Rail's chart), then **Compare** them with the hands you played: how often you followed them, where you left them, and what it cost. |
-| **Preflop charts** (`/analysis/charts`) and **Concepts** (`/analysis/learn`) | Rail's own charts and the concept library with calculators. Public, no account needed. |
+| **Top leaks** (`/analysis/leaks`) | The three spots in heads-up pots that cost you the most EV, in the last 30 days or all time: how often, a confidence (high needs 50 decisions in the spot and 5 mistakes, medium 20 and 2), the reference's move, the trend and example hands. Thin spots are merged into coarser ones so one bad hand does not become a leak. |
+| **Multiway ≈** and **Bomb pots ≈** (`/analysis/multiway`, `/analysis/bomb`) | Those pots on their own: results, decisions by players in, and the spots worth a second look. |
+| **Trainer** (`/trainer`, its own tab) | Practise spots and **your own mistakes** until they are right, graded exactly as the analysis grades. Its **study plan** (`/trainer/plan`): this week's focus, rebuilt every Monday; trainer items tick themselves as you play them. |
+| **Preflop charts** (`/analysis/charts`) and **Concepts** (`/analysis/learn`) | Rail's own charts and the concept library with calculators, reached from their links (not Analysis tabs). Public, no account needed. |
 
 Limits: the charts value some speculative hands low (the page says which), so
 grades against playing those lean harsh. Everything here is study after the
@@ -905,7 +901,7 @@ The desktop app's screens, in the sidebar (Cmd / Ctrl + 1 to 7 to switch):
 | **Hands** | The same hand list, filter chips, saved filters and replayer as the web's [library](#library), over the hands on this computer; a tag and a note per hand. |
 | **Reports** | The same report as the web's [Stats](#stats), with its own saved filters, in big blinds or money. |
 | **Players** | Opponents of rooms that print screen names, with their profile; plus a **colour tag**, **labels** and a **note** per player, which the HUD can show. |
-| **Analysis** | Session review, top leaks, [Analytics](#analytics), your own charts and a hand's grades, run in the background on this computer. Hidden while a poker table is open. |
+| **Analysis** | [Analytics](#analytics), top leaks, multiway and bomb pots, and a hand's grades, run in the background on this computer. Hidden while a poker table is open. |
 | **HUD** | The HUD's status and its editor (see [HUD](#hud)). |
 | **Settings** | Account (with Plan and Your data), Folders, Refused hands, Your statistics, Preferences (theme, density, language), About. |
 

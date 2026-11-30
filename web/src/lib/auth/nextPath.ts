@@ -32,6 +32,9 @@ const ALLOWED: ReadonlySet<string> = new Set([
   paths.library(),
   paths.stats(),
   paths.analysis(),
+  // Analysis opens on Analytics (`/analysis` redirects there), and the Trainer is a tab of its own.
+  paths.analysisStats(),
+  paths.trainer(),
   // The one place a new account is sent to pick a name, and the page that
   // offers "resend the confirmation email" — so the link in that email has to
   // be able to come back here.

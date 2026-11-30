@@ -87,7 +87,7 @@ interface AppFrameProps {
    * The Pro feature the screen is (R6.2). When the database would refuse it
    * - enforcement on and the account's plan without it - the screen shows
    * the lock instead of a page of refusals. Defaults from the tab: Analysis
-   * is `analysis`, Learn is `learn`; `null` opts out. Never shown while
+   * and the Trainer are `analysis`, Learn is `learn`; `null` opts out. Never shown while
    * enforcement is off.
    */
   feature?: Feature | null;
@@ -97,7 +97,7 @@ interface AppFrameProps {
 }
 
 /** The Pro feature each tab is, unless the screen says otherwise. */
-const TAB_FEATURE: Partial<Record<ShellTab, Feature>> = { analysis: "analysis", learn: "learn" };
+const TAB_FEATURE: Partial<Record<ShellTab, Feature>> = { analysis: "analysis", trainer: "analysis", learn: "learn" };
 
 /**
  * The last stored-hand count this tab read, and for whom.

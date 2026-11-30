@@ -79,10 +79,6 @@ export const learnHr: Dict["learn"] = {
     mistakes: "Česte greške",
     tryIt: "Isprobaj",
     related: "Povezani pojmovi",
-    yourHands: "U tvojim rukama",
-    yourHandsBody: "Ruke iz tvoje biblioteke u kojima je analiza ovo označila:",
-    handsWithFlag: (flag: string) => `Ruke s oznakom „${flag}”`,
-    yourHandsNote: "Otvara tvoju analizu, filtriranu. Moraš biti prijavljen/a; tvoje ruke ne vidi nitko drugi.",
   },
 
   learnLabel: "Nauči",

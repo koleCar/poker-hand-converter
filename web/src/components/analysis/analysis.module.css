@@ -63,35 +63,12 @@
   flex: 1 1 auto;
 }
 
-.runScope {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-sm);
-}
-
-.runNote {
-  flex-basis: 100%;
-  order: 9;
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--text-tertiary);
-}
-
 /* ------------------------------------------------------------- overview */
 
 .cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
-}
-
-/* A card's content once it has loaded, in the card's own rhythm (`.card` gap). */
-.panelBody {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-inline-size: 0;
 }
 
 /* Two columns once a card can hold its table; the street table spans both. */
@@ -101,43 +78,9 @@
   }
 }
 
-.wide {
-  grid-column: 1 / -1;
-}
-
 .cardTitle {
   margin: 0 0 var(--space-3);
   font-size: var(--font-size-lg);
-}
-
-.coverage {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.coverage > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-3);
-  align-items: baseline;
-}
-
-.coverage dt {
-  font-weight: var(--font-weight-medium);
-}
-
-.coverage dt small {
-  display: block;
-  font-weight: var(--font-weight-regular);
-  font-size: var(--font-size-sm);
-  color: var(--text-tertiary);
-}
-
-.coverage dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--font-weight-semibold);
 }
 
 .bar {
@@ -148,10 +91,6 @@
   background: var(--surface-inset);
   margin-block: var(--space-2) var(--space-3);
 }
-
-.barFull { background: var(--grade-perfect); }
-.barPartial { background: var(--grade-inaccurate); }
-.barNot { background: var(--border-strong); }
 
 .reasons {
   list-style: none;
@@ -219,18 +158,6 @@
   letter-spacing: 0.04em;
 }
 
-.stripStreet {
-  display: inline-flex;
-  gap: 1px;
-}
-
-.stripStreet + .stripStreet::before {
-  content: "·";
-  margin-inline-end: var(--space-1);
-  color: var(--text-tertiary);
-  font-weight: var(--font-weight-regular);
-}
-
 /* -------------------------------------------------------------- the list */
 
 .handLink {
@@ -242,27 +169,9 @@
   text-decoration: none;
 }
 
-.handLink:hover .handCards,
-.handLink:focus-visible .handCards {
-  text-decoration: underline;
-}
-
-.handCards {
-  font-family: var(--font-family-mono);
-  font-weight: var(--font-weight-semibold);
-}
-
 .muted {
   color: var(--text-tertiary);
   font-size: var(--font-size-sm);
-}
-
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  margin-block-start: var(--space-3);
 }
 
 .up { color: var(--profit-fg); }
@@ -495,109 +404,6 @@
   }
 }
 
-/* ------------------------------------------------- the tab's own sections */
-
-/* "Your analysis · Learn": inside the tab, not in the app bar (§6.0). */
-.subnav ul {
-  display: flex;
-  /* Six sections: at 375px they take two lines rather than scroll the page. */
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-block-end: 1px solid var(--border-subtle);
-}
-
-.subnavLink {
-  display: inline-block;
-  padding: var(--space-2) var(--space-3);
-  border-block-end: 2px solid transparent;
-  margin-block-end: -1px;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  text-decoration: none;
-}
-
-.subnavLink:hover {
-  color: var(--text-primary);
-}
-
-.subnavLink[aria-current="page"] {
-  border-block-end-color: var(--accent-border);
-  color: var(--text-primary);
-}
-
-/* Eight sections: on a phone all but three go under "More" (AnalysisNav). */
-.subnavMore {
-  position: relative;
-  display: none;
-}
-
-.subnavMore summary {
-  cursor: pointer;
-  list-style: none;
-}
-
-.subnavMore summary::-webkit-details-marker {
-  display: none;
-}
-
-.subnavMore summary:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
-}
-
-.subnavCaret {
-  margin-inline-start: var(--space-1);
-  font-size: var(--font-size-xs);
-}
-
-.subnav .subnavMenu {
-  position: absolute;
-  inset-block-start: 100%;
-  inset-inline-end: 0;
-  z-index: var(--z-menu);
-  display: grid;
-  gap: 0;
-  min-inline-size: 11rem;
-  padding: var(--space-1);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-2);
-  background: var(--surface-overlay);
-  box-shadow: var(--elevation-1);
-}
-
-.subnavMenu .subnavLink {
-  display: block;
-  border-block-end: 0;
-  border-inline-start: 2px solid transparent;
-  margin: 0;
-}
-
-.subnavMenu .subnavLink[aria-current="page"] {
-  border-inline-start-color: var(--accent-border);
-}
-
-@media (max-width: 559px) {
-  .subnav ul {
-    flex-wrap: nowrap;
-  }
-
-  .subnavWide {
-    display: none;
-  }
-
-  .subnavMore {
-    display: block;
-  }
-
-  .subnavLink {
-    padding-inline: var(--space-2);
-  }
-}
-
 /* ---------------------------------------------------- links into Learn */
 
 .learnLinks {
@@ -662,53 +468,10 @@
   gap: var(--space-1);
 }
 
-/* ---------------------------------------------------- distribution bar */
-
-.gradeBar {
-  display: flex;
-  inline-size: 100%;
-  min-inline-size: 5rem;
-  block-size: 0.6rem;
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-  background: var(--surface-inset);
-}
-
-.bar_perfect { background: var(--grade-perfect); }
-.bar_good { background: var(--grade-good); }
-.bar_inaccurate { background: var(--grade-inaccurate); }
-.bar_mistake { background: var(--grade-mistake); }
-.bar_blunder { background: var(--grade-blunder); }
-
-.barCell {
-  min-inline-size: 6rem;
-}
-
 .distribution {
   display: grid;
   gap: var(--space-2);
   margin-block: var(--space-3);
-}
-
-.gradeLegend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--font-size-sm);
-}
-
-.gradeLegend li {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-}
-
-.legendWord {
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
 }
 
 .tiles {
@@ -736,21 +499,6 @@
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
-}
-
-.tiles dd.tileHint {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-regular);
-  color: var(--text-tertiary);
-}
-
-.badLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin: 0;
-  font-size: var(--font-size-sm);
 }
 
 /* ------------------------------------------------------------- the sheet */
@@ -1055,7 +803,6 @@
 }
 
 @media (forced-colors: active) {
-  .gradeBar > span,
   .cellBar > span,
   .swatch,
   .freqBar > span {
@@ -1068,11 +815,6 @@
    tabs and "More", and the Analysis sheet's decision chips, are at least
    44 px tall. A mouse or a trackpad sees no change. */
 @media (pointer: coarse) {
-  .subnavLink {
-    display: inline-flex;
-    align-items: center;
-    min-block-size: 44px;
-  }
 
   .chip {
     min-block-size: 44px;

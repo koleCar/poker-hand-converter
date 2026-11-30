@@ -13,21 +13,17 @@
  * unit a player remembers — "the Tuesday I lost three buy-ins" — and the x-axis
  * should be something the reader can point at.
  *
- * Each session opens in its review (R5.1, `/analysis/session`): the link
- * carries the session's start, the break and the filter's groups, so the
- * review finds the same session.
+ * The session review (R5.1, `/analysis/session`) went on 2026-11-30 with the
+ * desktop app's Hand review tab, and the row's link to it with it.
  */
 
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { HandFilter } from "@rail/ui/hands/model";
 import { RailLoader } from "@rail/ui/loader/RailLoader";
 import { fetchReportSessions, type StatsSessions } from "../../lib/db";
 import { useDict } from "../../lib/i18n/client";
-import { paths } from "../../lib/routes";
-import { sessionFilterOf, sessionQueryString } from "../analysis/session/sessionQuery";
 import { countIn, dateFormat, money, numberFormat, useIntlLocale } from "./format";
 import { Dismissible } from "@rail/ui/notice/Dismissible";
 
@@ -65,7 +61,6 @@ export function SessionsPanel({ filter, refreshToken }: { filter: HandFilter; re
   const [error, setError] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const key = JSON.stringify(filter);
-  const reviewFilter = useMemo(() => sessionFilterOf(filter), [filter]);
   /**
    * The filter and break the data on screen answers. While it differs from
    * the ones asked for, the table dims (the old rows stay, with a loader by
@@ -174,7 +169,6 @@ export function SessionsPanel({ filter, refreshToken }: { filter: HandFilter; re
               <th scope="col" className="num">{en.tables}</th>
               <th scope="col" className="num">{t.common.result}</th>
               <th scope="col" className="num">{t.common.bb100}</th>
-              <th scope="col">{en.reviewHead}</th>
             </tr>
           </thead>
           {/* Keyed by the answered filter: new rows arrive in turn, a live re-read does not replay it. */}
@@ -206,19 +200,6 @@ export function SessionsPanel({ filter, refreshToken }: { filter: HandFilter; re
                   <td className={`num stats-session__rate ${session.hands < 100 ? "is-thin" : ""}`}>
                     {bb100 === null ? "—" : bb.format(bb100)}
                     {bb100 === null ? null : <span className="stats-session__unit"> {t.common.bb100}</span>}
-                  </td>
-                  <td className="stats-session__review">
-                    <Link
-                      className="btn btn--sm btn--ghost"
-                      href={paths.analysisSession(
-                        sessionQueryString({ at: session.startedAt, gapMinutes: gap, filter: reviewFilter }),
-                      )}
-                      aria-label={en.reviewLabel(
-                        `${day.format(new Date(session.startedAt))} ${time.format(new Date(session.startedAt))}`,
-                      )}
-                    >
-                      {en.review}
-                    </Link>
                   </td>
                 </tr>
               );

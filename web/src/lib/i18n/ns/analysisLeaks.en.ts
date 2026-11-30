@@ -1,9 +1,9 @@
 /**
- * Strings for leaks and progress (phase A6), English: the leak finder
- * (`/analysis/leaks`), the progress charts (`/analysis/progress`) and the
- * overview's "what improved / what to work on" card. Spread into
- * `analysis.en.ts` as `analysis.leaks`, `analysis.progress` and
- * `analysis.summary`; `analysisLeaks.hr.ts` is the same shape.
+ * Strings for leaks (phase A6), English: a leak's words, its trend
+ * (`summary`) and the three biggest leaks (`topLeaks`, Analysis' Top leaks
+ * tab and the desktop app's). Spread into `analysis.en.ts` as
+ * `analysis.leaks`, `analysis.summary` and `analysis.topLeaks`;
+ * `analysisLeaks.hr.ts` is the same shape.
  *
  * Every sentence is a template over numbers `lib/analysis/leaks.ts` computed
  * (§4 of the plan: testable, translatable, unable to invent a reason). A leak
@@ -320,56 +320,6 @@ export const leaksEn = {
   },
 };
 
-export const progressEn = {
-  heading: "Progress",
-  intro:
-    "Your score and the EV you lose per 100 hands over time, with how many moves were graded in each stretch — split by street, seat or pot type if you like. A stretch with few graded moves swings by chance; its points are hollow.",
-  loading: "Reading your progress…",
-  emptyHeading: "Nothing graded yet",
-  emptyBody: "Progress is drawn from graded decisions. Run the analysis on your hands first.",
-  goToAnalysis: "Go to your analysis",
-  noneInScope: "No graded decision with a date matches these filters.",
-  notEnough: "Two stretches with graded moves are needed to draw a line. Try a shorter bucket, or wider filters.",
-  sample: (graded: number, buckets: number, bucketWord: string) => `${moves(graded)} in ${num(buckets)} ${bucketWord}`,
-
-  controls: {
-    bucket: "Group by",
-    buckets: { week: "Week", month: "Month", session: "Session" } as Record<string, string>,
-    bucketsPlural: { week: "weeks", month: "months", session: "sessions" } as Record<string, string>,
-    group: "Split by",
-    groups: { all: "Nothing", street: "Street", position: "Seat", pot_type: "Pot type" } as Record<string, string>,
-    metric: "Show",
-    metrics: { score: "Score", ev: "EV lost / 100 hands", off: "Moves off the reference" } as Record<string, string>,
-  },
-  sessionNote: (minutes: number) => `A session is hands no more than ${num(minutes)} minutes apart, across tables — the statistics screen's rule.`,
-
-  charts: {
-    score: "Score",
-    scoreHint: "Mean over graded moves, 0–100, with its 95% interval",
-    ev: "EV lost per 100 hands",
-    evHint: "Against the reference's best move, in big blinds",
-    off: "Moves off the reference",
-    offHint: "Share of graded moves worse than Perfect",
-    volume: "Graded moves",
-    thin: (min: number) => `Hollow points: fewer than ${num(min)} graded moves.`,
-    aria: (name: string, count: number) => `${name}, ${num(count)} points.`,
-    keys: "Use the left and right arrow keys to move between points.",
-    moves: "Moves",
-    hands: "Hands",
-    interval: (low: number, high: number) => `95%: ${score(low)}–${score(high)}`,
-  },
-  score,
-  /** A y-axis label: whole numbers bare, the rest to one decimal. */
-  tick: (value: number) => num(value, Number.isInteger(value) ? 0 : 1),
-  bb,
-  pct,
-  moves,
-  dateRange,
-  unknown: "Unknown",
-  smallMultiplesNote: "One chart per group, the biggest first. Groups under 20 graded moves in all are left out.",
-  left: (count: number) => `${num(count)} smaller ${count === 1 ? "group" : "groups"} left out.`,
-};
-
 export const summaryEn = {
   heading: "What changed",
   period: "Compare",
@@ -455,7 +405,4 @@ export const topLeaksEn = {
   examplesFailed: (message: string) => `The hands did not load: ${message}`,
   openHand: (what: string, leak: string) => `Open the hand at the decision: ${what} (${leak})`,
   evLoss: (value: number) => `−${bb(value)}`,
-  openLeak: "In the leak report",
-  openLeakLabel: (name: string) => `Open in the leak report: ${name}`,
-  allLeaks: "All leaks",
 };

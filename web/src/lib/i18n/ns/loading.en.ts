@@ -22,6 +22,7 @@ export const loadingEn = {
     players: "Loading players…",
     analysis: "Loading analysis…",
     solver: "Loading the solver library…",
+    trainer: "Opening the trainer…",
     learn: "Loading the course…",
     settings: "Loading settings…",
     saved: "Loading saved posts…",

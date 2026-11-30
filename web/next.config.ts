@@ -61,6 +61,18 @@ const nextConfig: NextConfig = {
       // Spellings of /stats the old ALIASES table carried.
       { source: "/statistics", destination: "/stats", permanent: true },
       { source: "/graph", destination: "/stats", permanent: true },
+
+      // Analysis follows the desktop app (2026-11-30): Analytics is its first
+      // tab and the default, so `/analysis` opens it (not permanent: it is the
+      // section's address). Overview, Sessions, Trends and Reports went with
+      // the app's Hand review tab; their old addresses open Analytics.
+      { source: "/analysis", destination: "/analysis/stats", permanent: false },
+      { source: "/analysis/session", destination: "/analysis/stats", permanent: true },
+      { source: "/analysis/progress", destination: "/analysis/stats", permanent: true },
+      { source: "/analysis/reports", destination: "/analysis/stats", permanent: true },
+      // The Trainer is a top-level tab, as in the app; its study plan with it.
+      { source: "/analysis/train", destination: "/trainer", permanent: true },
+      { source: "/analysis/plan", destination: "/trainer/plan", permanent: true },
     ];
   },
 

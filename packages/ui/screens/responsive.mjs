@@ -1,7 +1,6 @@
 // The phone check of R4.5 (docs/RAIL-PLAN.md R4.5b, R4.5d): the web's Hands,
 // Reports (`/stats`, the opponents panel in it), Players (`/players`, R4.5c),
-// the session review (`/analysis/session`, R5.1), the overview's three
-// biggest leaks (`/analysis`, R5.2), a shared hand and its
+// Analysis' Top leaks (`/analysis/leaks`, R5.2), a shared hand and its
 // embed, a tournament hand's push/fold panel and its settings form (R5.5,
 // `RAIL_CHECK_ICM=<hand id>:<action index>` - a decision the push/fold game
 // graded), Settings' Your data and Delete account (R6.5), and the replayer, at 375 x 812 as a touch phone (coarse pointer), in
@@ -223,40 +222,22 @@ for (const locale of ["en", "hr"]) {
     await report(`/players, profile "${(await profileTabs.nth(i).innerText()).trim()}"`);
   }
 
-  // The session review (R5.1): the latest finished session, the one before
-  // it, and a hand opened from a list (its analysis, at the decision).
-  await page.goto(`${BASE}/analysis/session`);
-  await page.locator("main section[aria-label], main .stats-empty").first().waitFor({ timeout: 60000 });
-  await report("/analysis/session");
-  const previous = page.getByRole("button", { name: locale === "en" ? /Previous session/ : /Prethodna sesija/ });
-  if ((await previous.count()) > 0 && (await previous.isEnabled())) {
-    await previous.click();
-    await page.waitForFunction(() => !document.querySelector("main [aria-busy=true]"), null, { timeout: 60000 });
-    await report("/analysis/session, the session before");
-  }
-  const listed = page.locator("main ol a[href^='/analysis/h/']");
-  if ((await listed.count()) > 0) {
-    await listed.first().click();
-    await page.locator(".rp").first().waitFor({ timeout: 60000 });
-    await report("/analysis/h/<id> from the session review");
-  }
-
-  // The overview's three biggest leaks (R5.2): the card in each period, and a
-  // hand opened from its examples (its analysis, at the decision). Only the
-  // card's own controls are audited: the overview around it predates the check.
-  await page.goto(`${BASE}/analysis`);
-  const topCard = "main section[aria-labelledby=top-leaks]";
+  // Top leaks (R5.2; Analysis' tab since 2026-11-30, the session review and
+  // the overview went): the card in each period, and a hand opened from its
+  // examples (its analysis, at the decision).
+  await page.goto(`${BASE}/analysis/leaks`);
+  const topCard = "main [data-card=top-leaks]";
   await page.locator(topCard).waitFor({ timeout: 60000 });
   await page.waitForFunction((card) => !document.querySelector(`${card}[aria-busy=true]`), topCard, { timeout: 60000 });
-  await report("/analysis, the three biggest leaks (30 days)", topCard);
+  await report("/analysis/leaks (30 days)");
   await page.locator(`${topCard} button[aria-pressed=false]`).first().click();
   await page.waitForFunction((card) => !document.querySelector(`${card}[aria-busy=true]`), topCard, { timeout: 60000 });
-  await report("/analysis, the three biggest leaks (all time)", topCard);
+  await report("/analysis/leaks?period=all");
   const example = page.locator(`${topCard} a[href^='/analysis/h/']`);
   if ((await example.count()) > 0) {
     await example.first().click();
     await page.locator(".rp").first().waitFor({ timeout: 60000 });
-    await report("/analysis/h/<id> from the top three");
+    await report("/analysis/h/<id> from Top leaks");
   }
 
   // R6.5: Settings -> Your data (the export), and Delete account on its own page.

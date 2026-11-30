@@ -2,7 +2,7 @@
 
 import { AnalysisRouteLoading } from "../../../components/analysis/AnalysisRouteLoading";
 
-/** The tab's own skeleton under the Analysis tabs (`AnalysisRouteLoading`). */
+/** The study plan's own skeleton (`AnalysisRouteLoading`). */
 export default function Loading() {
-  return <AnalysisRouteLoading section="reports" />;
+  return <AnalysisRouteLoading section="plan" />;
 }

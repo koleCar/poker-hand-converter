@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AnalysisNav } from "../../../../components/analysis/AnalysisNav";
 import { ConceptWidget } from "../../../../components/learn/ConceptWidget";
 import { Formula } from "../../../../components/learn/Formula";
 import { SizingTable } from "../../../../components/learn/SizingTable";
@@ -15,14 +14,13 @@ import styles from "../../../../components/learn/learn.module.css";
 
 /**
  * One concept page: definition, why it matters, the maths, a worked example,
- * an interactive example, common mistakes, related concepts — and, for the
- * concepts a heuristic flag explains, a link to the reader's own flagged hands.
+ * an interactive example, common mistakes and related concepts.
  *
  * Text renders on the server, in the reader's language; the interactive
  * example is the one client component. Public and indexable like the index
- * (see `../page.tsx`). The "your hands" link is a plain link to `/analysis`
- * with a flag filter: the page itself never reads anyone's hands, so nothing
- * on it differs between readers.
+ * (see `../page.tsx`): the page never reads anyone's hands, so nothing on it
+ * differs between readers. Not a tab of Analysis since 2026-11-30 (the
+ * desktop app has none): reached from the "Learn" links and the index.
  */
 
 interface PageProps {
@@ -60,7 +58,6 @@ export default async function ConceptPage({ params }: PageProps) {
     <ServerFrame tab="analysis">
       <article className={styles.page}>
         <header className={styles.pageHead}>
-          <AnalysisNav current="learn" />
           <p className={styles.eyebrow}>
             <Link href={paths.analysisLearn()}>{t.page.breadcrumb}</Link>
             <span aria-hidden="true"> / </span>
@@ -126,23 +123,6 @@ export default async function ConceptPage({ params }: PageProps) {
             ))}
           </ul>
         </section>
-
-        {meta.flags.length > 0 ? (
-          <section className={styles.section} aria-labelledby={id("hands")}>
-            <h2 id={id("hands")}>{t.page.yourHands}</h2>
-            <p>{t.page.yourHandsBody}</p>
-            <ul className={styles.handLinks}>
-              {meta.flags.map((flag) => (
-                <li key={flag}>
-                  <Link href={paths.analysis(new URLSearchParams({ flag }).toString())}>
-                    {t.page.handsWithFlag(en.analysis.flags[flag] ?? flag)}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            <p className={styles.hint}>{t.page.yourHandsNote}</p>
-          </section>
-        ) : null}
 
         <section className={styles.section} aria-labelledby={id("related")}>
           <h2 id={id("related")}>{t.page.related}</h2>

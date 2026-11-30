@@ -310,7 +310,7 @@ describe("the pages Stripe returns to", () => {
     expect(waiting).toContain("Usually a few seconds.");
     const running = render("en", createElement(BillingSuccessView, { running: true, slow: false }));
     expect(running).toContain("You&#x27;re on Pro");
-    expect(running).toContain('href="/analysis"');
+    expect(running).toContain('href="/analysis/stats"');
     expect(running).toContain('href="/download"');
     expect(running).toContain("Receipt sent to your email.");
     expect(render("en", createElement(BillingSuccessView, { running: false, slow: true }))).toContain(

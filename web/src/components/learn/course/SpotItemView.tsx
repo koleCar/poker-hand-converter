@@ -3,7 +3,7 @@
  * spot from Rail's charts, or a river or turn spot solved on demand, dealt
  * from a seed and graded by the analysis itself (`lib/trainer.ts`, the A7
  * trainer's worker). The same felt, answer buttons and result as
- * `/analysis/train`; a lesson counts an answer the reference plays (Perfect
+ * `/trainer`; a lesson counts an answer the reference plays (Perfect
  * or Good) as right.
  *
  * Signed in, a preflop or river answer is also kept in the trainer history

@@ -73,7 +73,6 @@ export const planHr = {
     tentative: "Okvirno",
     tentativeNote: "Ovdje je malo ruku: možda je riječ o par loših ruku, a ne o leaku. Pregledaj ih prije nego što išta mijenjaš.",
     weeks: (weeks: number) => `${num(weeks)}. tjedan u fokusu`,
-    openLeak: "Pogledaj u Leakovima",
     checklist: "Ovaj tjedan",
   },
 

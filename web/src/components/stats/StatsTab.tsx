@@ -72,6 +72,7 @@ import { paths } from "../../lib/routes";
 import { ProLock, ProLockLine } from "../plan/ProLock";
 import type { ArrivalBatch } from "../../lib/live/arrivals";
 import { AnalysisNav } from "../analysis/AnalysisNav";
+import { useAnalysisRunGeneration } from "../analysis/AnalysisRun";
 import { OpponentsPanel } from "./OpponentsPanel";
 import { opponentsScope } from "./opponentsScope";
 import { SessionsPanel } from "./SessionsPanel";
@@ -216,10 +217,12 @@ export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }:
     [],
   );
 
-  // On sign-in, an upload (`refreshToken`) or a live batch: the numbers
+  // On sign-in, an upload (`refreshToken`), a live batch or the end of an
+  // analysis run (Analytics' targets read the grades): the numbers
   // (`reloadKey`) and the count are read again. Nothing is derived here.
   const arrivalSeq = arrival?.seq ?? 0;
-  const reloadKey = `${generation}|${refreshToken}|${arrivalSeq}`;
+  const ran = useAnalysisRunGeneration();
+  const reloadKey = `${generation}|${refreshToken}|${arrivalSeq}|${ran}`;
   useEffect(() => {
     if (!isDatabaseConfigured || !auth.isSignedIn) {
       return;
@@ -372,7 +375,7 @@ export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }:
           pool={webPool}
           poolOff={opponentsOn ? undefined : <Link href={paths.players()}>{ui.analytics.screen.pool.offLink}</Link>}
           checkerLock={analysisLocked ? lockLine : undefined}
-          practiseHref={paths.analysisTrain}
+          practiseHref={paths.trainer}
           drill={drill}
           drillNav={webDrillNav}
           renderHandLink={renderHandLink}

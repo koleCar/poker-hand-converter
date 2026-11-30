@@ -1,7 +1,8 @@
 /**
- * The trainer (`/analysis/train`, `docs/TRAINER.md`).
+ * The Trainer (`/trainer`, `docs/TRAINER.md`): a top-level tab since
+ * 2026-11-30, as in the desktop app (it was a section of Analysis).
  *
- * Two views under one sub-nav entry:
+ * Two views:
  *
  * - **The Trainer** (`components/trainer`, on the web through
  *   `WebTrainer`): a spot on a table, the moves as buttons, the grade, the
@@ -9,11 +10,11 @@
  *   Preflop / Flop / Turn / River one street each. The same component is the
  *   desktop app's Trainer screen.
  * - **Your mistakes** (`?mode=drills`): drills of your own Mistakes and
- *   Blunders, scheduled by spaced repetition (A7); "Drill this" on a leak
- *   links here with the leak's spot keys.
+ *   Blunders, scheduled by spaced repetition (A7); the study plan's drill
+ *   task links here with its spot keys.
  *
  * Signed in, every graded answer is kept (`trainer_results`); the drills
- * are your own hands and need an account. A Pro feature: the Analysis tab's
+ * are your own hands and need an account. A Pro feature: the Trainer tab's
  * plan gate (`AppFrame`, feature `analysis`) covers this page.
  */
 
@@ -26,7 +27,7 @@ import { useAuth } from "../../../lib/auth";
 import { useDict } from "../../../lib/i18n/client";
 import { paths } from "../../../lib/routes";
 import { addAnswer, emptySession, type SessionStats, type TrainerAnswer } from "../../../lib/training";
-import { AnalysisNav } from "../AnalysisNav";
+import { ToolRow } from "../AnalysisNav";
 import { PlanCard } from "../plan/PlanCard";
 import an from "../ui/an.module.css";
 import { useAnalysisKind } from "../analysisKind";
@@ -42,7 +43,7 @@ import { Dismissible } from "@rail/ui/notice/Dismissible";
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-/** Whether an address opens the drills of your own mistakes (a leak's "Drill this", the plan's drill task). */
+/** Whether an address opens the drills of your own mistakes (the plan's drill task). */
 export function isDrillsQuery(query: Record<string, string | string[] | undefined>): boolean {
   return first(query.mode) === "drills" || Boolean(first(query.spots));
 }
@@ -54,10 +55,7 @@ export function TrainTab({ initialQuery }: { initialQuery: Record<string, string
       {drills ? (
         <DrillsView key="drills" initialQuery={initialQuery} />
       ) : (
-        <>
-          <AnalysisNav current="train" />
-          <WebTrainer key="trainer" query={initialQuery} />
-        </>
+        <WebTrainer key="trainer" query={initialQuery} />
       )}
     </div>
   );
@@ -78,7 +76,7 @@ function DrillsView({ initialQuery }: { initialQuery: Record<string, string | st
     setState((current) => {
       const next = { ...current, ...patch, mode: "drills" as const };
       if (typeof window !== "undefined") {
-        window.history.replaceState(window.history.state, "", paths.analysisTrain(trainQuery(next)));
+        window.history.replaceState(window.history.state, "", paths.trainer(trainQuery(next)));
       }
       return next;
     });
@@ -91,9 +89,9 @@ function DrillsView({ initialQuery }: { initialQuery: Record<string, string | st
 
   return (
     <>
-      <AnalysisNav current="train">
+      <ToolRow>
         <div className={an.tools} role="group" aria-label={dict.trainer.modesLabel}>
-          <Link href={paths.analysisTrain()} className={an.chip}>
+          <Link href={paths.trainer()} className={an.chip}>
             {dict.trainer.modes.focus}
           </Link>
           <span className={`${an.chip} ${an.chipOn}`} aria-current="page">
@@ -103,7 +101,7 @@ function DrillsView({ initialQuery }: { initialQuery: Record<string, string | st
         <button type="button" className={an.chip} aria-haspopup="dialog" aria-keyshortcuts="?" onClick={() => setKeysOpen(true)}>
           {t.keys.button}
         </button>
-      </AnalysisNav>
+      </ToolRow>
 
       <div className={own.layout}>
         <div className={`${own.main} rail-fade`}>

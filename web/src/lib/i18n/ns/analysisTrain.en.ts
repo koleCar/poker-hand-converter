@@ -1,5 +1,5 @@
 /**
- * Strings for the trainer (phase A7), English: `/analysis/train` — the
+ * Strings for the trainer (phase A7), English: `/trainer` — the
  * preflop trainer, the flop and river spot trainers and drills of your own mistakes —
  * plus the drill counts on the overview and on Leaks. Spread into
  * `analysis.en.ts` as `analysis.train`; `analysisTrain.hr.ts` is the same

@@ -30,9 +30,9 @@ import { BrandMark } from "./BrandMark";
  * after which the page can no longer set the status: an unknown thread would
  * answer 200 instead of 404, and a wrong slug a client-side hop instead of a
  * 308. Those routes get the app bar's progress line (`NavProgress`) only. The
- * feed, the course map and the Analysis list keep a loader by living in a
- * route group (`(home)`, `learn/(map)`, `analysis/(overview)`), whose
- * boundary wraps that one page and not its siblings.
+ * feed and the course map keep a loader by living in a route group
+ * (`(home)`, `learn/(map)`), whose boundary wraps that one page and not its
+ * siblings.
  *
  * The frame here never holds for the plan (`feature={null}`) and subscribes to
  * nothing live; the screen's own frame does both when it arrives.
@@ -61,6 +61,7 @@ const ROUTES: Array<{ prefix: string; route: RouteChrome }> = [
   { prefix: "/players", route: { chrome: "shell", tab: "stats", word: "players" } },
   { prefix: "/analysis", route: { chrome: "shell", tab: "analysis", word: "analysis" } },
   { prefix: "/solver", route: { chrome: "shell", tab: "solver", word: "solver", wide: true } },
+  { prefix: "/trainer", route: { chrome: "shell", tab: "trainer", word: "trainer" } },
   { prefix: "/learn", route: { chrome: "shell", tab: "learn", word: "learn" } },
   { prefix: "/settings", route: { chrome: "shell", tab: null, word: "settings" } },
   { prefix: "/saved", route: { chrome: "shell", tab: null, word: "saved" } },

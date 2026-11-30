@@ -47,11 +47,12 @@ describe("stats namespace", () => {
 });
 
 describe("analysis namespace", () => {
-  it("counts hands and decisions with the right Croatian forms", () => {
-    expect([1, 2, 5, 21].map(hr.analysis.overview.hands)).toEqual(["1 ruka", "2 ruke", "5 ruku", "21 ruka"]);
-    expect([1, 3, 11].map(hr.analysis.overview.decisions)).toEqual(["1 odluka", "3 odluke", "11 odluka"]);
-    expect(hr.analysis.run.missing(3, 5)).toBe("3 od 5 ruku još nije analizirano.");
-    expect(en.analysis.run.running(10, 0)).toBe("Analysing… 10 hands");
+  it("words the analysis run on the tab row in both languages, with the right Croatian forms", () => {
+    expect(en.analysis.ui.run.running(10, 900)).toBe("Analysing 10 / 900");
+    expect(hr.analysis.ui.run.behind(3)).toBe("3 novih");
+    expect(hr.analysis.ui.run.versionChanged(1, "analysis/50")).toContain("1 ruka");
+    expect(hr.analysis.ui.run.versionChanged(5, "analysis/50")).toContain("5 ruku");
+    expect(en.analysis.ui.run.versionChanged(1, "analysis/50")).toContain("1 hand was analysed");
   });
   it("names a placeholder range in words, not as its key", () => {
     expect(en.analysis.sheet.equityValue(0.41, "open:BTN")).toBe("41% vs a BTN open");

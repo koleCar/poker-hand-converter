@@ -1,12 +1,11 @@
 /**
  * The session review (R5.1, `packages/ui/review/`): which hands of a session
- * are worth a look, one screen for both surfaces (the web's today).
+ * are worth a look, the shared screen (the web's session review page went
+ * on 2026-11-30 with the app's Hand review tab).
  *
  * - The ranking, the de-duplication and the badges (`select.ts`): each list
  *   ranked, a hand shown once in the first list it is in, the others its
  *   badges, every list filled to its cap from the hands not shown above.
- * - The web's address (`sessionQuery.ts`): a whitelist, round trips, a
- *   hand's way back.
  * - The web's source (`lib/db/sessionReview.ts`) against a faked `rpc`: what
  *   it asks `session_review` and `report_sessions` for, and what it hands
  *   the screen.
@@ -39,13 +38,6 @@ import { reviewUiHr } from "@rail/ui/strings/review.hr";
 import { replayerEn } from "@rail/ui/strings/replayer.en";
 import { replayerHr } from "@rail/ui/strings/replayer.hr";
 
-import {
-  cameFromSession,
-  fromSessionQuery,
-  parseSessionQuery,
-  sessionFilterOf,
-  sessionQueryString,
-} from "../../web/src/components/analysis/session/sessionQuery.js";
 import {
   PICKER_DAYS,
   reviewFromPayload,
@@ -217,60 +209,6 @@ describe("ranking the lists", () => {
     expect(bbPer100(1000, 0)).toBeNull();
     expect(minutesBetween("2026-09-01T10:00:00Z", "2026-09-01T11:10:00Z")).toBe(70);
     expect(minutesBetween("2026-09-01T10:00:00Z", "2026-09-01T10:00:00Z")).toBe(1);
-  });
-});
-
-/* ------------------------------------------------------------- address - */
-
-describe("the address", () => {
-  it("reads a whitelist: the instant, the gap, the filter's groups", () => {
-    const query = parseSessionQuery({
-      at: "2026-09-01T10:00:00.000Z",
-      gap: "60",
-      site: "pokerstars,ggpoker",
-      fmt: "cash",
-      stake: "USD:200",
-      pos: "UTG+1,<script>",
-      from: "2026-01-01T00:00:00Z",
-      extra: "x",
-    });
-    expect(query).toEqual({
-      at: "2026-09-01T10:00:00.000Z",
-      gapMinutes: 60,
-      filter: { sites: ["pokerstars", "ggpoker"], formats: ["cash"], stakes: ["USD:200"], positions: ["UTG+1"] },
-    });
-  });
-
-  it("drops what is not an instant or a gap", () => {
-    expect(parseSessionQuery(new URLSearchParams("at=yesterday&gap=3"))).toEqual({ at: null, gapMinutes: 30, filter: {} });
-    expect(parseSessionQuery(new URLSearchParams("at=2026-13-45T99:00:00Z&gap=721")).at).toBeNull();
-    expect(parseSessionQuery(new URLSearchParams("gap=720")).gapMinutes).toBe(720);
-    expect(parseSessionQuery(new URLSearchParams("at=2026-09-01T12:00:00%2B02:00")).at).toBe("2026-09-01T10:00:00.000Z");
-  });
-
-  it("writes defaults out and round-trips", () => {
-    const query: SessionQuery = {
-      at: "2026-09-01T10:00:00.000Z",
-      gapMinutes: 45,
-      filter: { formats: ["cash"], sizes: ["6max"] },
-    };
-    expect(sessionQueryString({ at: null, gapMinutes: 30, filter: {} })).toBe("");
-    expect(parseSessionQuery(new URLSearchParams(sessionQueryString(query)))).toEqual(query);
-  });
-
-  it("a Statistics filter keeps its groups, never its dates or searches", () => {
-    expect(
-      sessionFilterOf({ formats: ["cash"], stakes: ["USD:200"], from: "2026-01-01T00:00:00Z", heroCards: ["Ah"], sites: [] }),
-    ).toEqual({ formats: ["cash"], stakes: ["USD:200"] });
-  });
-
-  it("a hand opened from the review knows its way back", () => {
-    const back = fromSessionQuery({ at: "2026-09-01T10:00:00.000Z", gapMinutes: 30, filter: { formats: ["cash"] } });
-    expect(back).toBe("from=session&at=2026-09-01T10%3A00%3A00.000Z&fmt=cash");
-    const params = new URLSearchParams(`t=a4&${back}`);
-    expect(cameFromSession(params)).toBe(true);
-    expect(parseSessionQuery(params).at).toBe("2026-09-01T10:00:00.000Z");
-    expect(cameFromSession(new URLSearchParams("t=a4"))).toBe(false);
   });
 });
 
