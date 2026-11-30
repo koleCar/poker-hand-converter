@@ -199,7 +199,7 @@ function Rows({
             {action.size ? <small>{action.size}</small> : null}
             <span className={styles.value}>{freqText(freq[a] ?? 0, locale)}</span>
             {ev ? (
-              <span className={`${styles.ev} ${toneOf(ev[a] ?? 0)}`}>
+              <span className={styles.ev}>
                 {none ? "" : signedText(ev[a] ?? 0, locale)}
               </span>
             ) : null}
