@@ -32,8 +32,18 @@
  *
  * **Breakdowns** per spot, size bucket and hand class: the same figures over
  * the groups of that key, plus `shareOfTaken` ("share of your folds": the
- * row's taken / the stat's) and `worth` ("a call is worth": ΣevHigh / taken,
- * the bb each taken decision gave up). Spots costliest first (in the stat's
+ * row's taken / the stat's), `worth` ("a call is worth": ΣevHigh / taken,
+ * the bb each taken decision gave up) and `enough`, whether the row's sample
+ * says anything on its own (the screens list the others apart):
+ *
+ * - at least ⌈`sample.min` / 5⌉ decisions (preflop 40, postflop 20, the
+ *   probe and the weak shares 10); with no target, the decisions analysed,
+ *   or seen when none was (`opps`);
+ * - and, with a target t (the reference's share, clamped to 0..1), a
+ *   half-width no wider than min(15, max(4, 0.6 × min(t, 1 − t) × 100))
+ *   points: about 43 decisions at a 50% target, 97 at 10%, 115 at 5% - a
+ *   rare action needs more, since a few actions either way are already a
+ *   large part of it. Spots costliest first (in the stat's
  * direction), then by sample, then by key; sizes and classes in catalogue
  * order. A share's classes are its composition: each class's part of your
  * actions against the reference's (`weak` says which count).
@@ -47,7 +57,8 @@
  * the same opportunities (`overlaps`).
  * Each finding carries the numbers its why-sentence reads (`CheckerWhy`):
  * the lead stat's costliest spot and its hand class with the most extra
- * (loose / too much) or missing (too little) actions against the reference.
+ * (loose / too much) or missing (too little) actions against the reference,
+ * both among the rows with `enough` decisions only.
  * The words are `packages/ui/analytics/findings.ts`'.
  *
  * **Arithmetic** is one IEEE double operation at a time, in the order
@@ -133,6 +144,8 @@ export interface CheckerRow extends CheckerFigures {
   shareOfTaken: number | null;
   /** ΣevHigh / taken: bb each taken decision gave up ("a call is worth"); null with none taken. */
   worth: number | null;
+  /** Whether the row's sample says anything on its own (module docs); the screens list the others apart. */
+  enough: boolean;
   /** A share's class rows: whether the class counts as weak. */
   weak?: boolean;
 }
@@ -264,6 +277,8 @@ interface Judged {
   costHigh: number;
   costLow: number;
   cost: number;
+  /** The band's half-width; null with no target. */
+  half: number | null;
   raw: Raw;
 }
 
@@ -335,6 +350,7 @@ function judge(raw: Raw, rules: Judge): Judged {
     costHigh,
     costLow,
     cost,
+    half,
     raw,
   };
 }
@@ -350,6 +366,30 @@ function excess(raw: Raw, direction: CheckerDirection): number | null {
 }
 
 /* ------------------------------------------------------ breakdowns -- */
+
+/** The fewest decisions a breakdown row of a stat with `sampleMin` is shown on its own with: a fifth, rounded up. */
+export function rowSampleMin(sampleMin: number): number {
+  return Math.ceil(sampleMin / 5);
+}
+
+/**
+ * The widest half-width (points) a breakdown row with target `t` (a
+ * fraction, clamped to 0..1) is shown on its own with:
+ * min(15, max(4, 0.6 × min(t, 1 − t) × 100)).
+ */
+export function rowHalfMax(t: number): number {
+  const c = Math.min(1, Math.max(0, t));
+  const side = Math.min(c, 1 - c) * 100;
+  return Math.min(15, Math.max(4, 0.6 * side));
+}
+
+/** Whether a row's sample says anything on its own (module docs). */
+function enoughOf(judged: Judged, sampleMin: number): boolean {
+  const raw = judged.raw;
+  const least = rowSampleMin(sampleMin);
+  if (judged.half === null) return (raw.den > 0 ? raw.den : raw.opps) >= least;
+  return raw.den >= least && judged.half <= rowHalfMax(raw.refNum / raw.refDen);
+}
 
 interface RowJudged {
   row: CheckerRow;
@@ -384,13 +424,14 @@ function byteOrder(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function rowOf(key: string, judged: Judged, statTaken: number, weak?: boolean): RowJudged {
+function rowOf(key: string, judged: Judged, statTaken: number, sampleMin: number, weak?: boolean): RowJudged {
   const raw = judged.raw;
   const row: CheckerRow = {
     ...judged.figures,
     key,
     shareOfTaken: statTaken > 0 ? r6(raw.num / statTaken) : null,
     worth: raw.num > 0 ? r6(raw.evHigh / raw.num) : null,
+    enough: enoughOf(judged, sampleMin),
   };
   if (weak !== undefined) row.weak = weak;
   return { row, judged };
@@ -507,7 +548,7 @@ export function checkStats(
       for (const group of groups) add(all, group);
       judged = judge(rateRaw(all), rules);
       const rows = (accs: Map<string, Acc>, keys: string[]) =>
-        keys.map((key) => rowOf(key, judge(rateRaw(accs.get(key) as Acc), rules), all.taken));
+        keys.map((key) => rowOf(key, judge(rateRaw(accs.get(key) as Acc), rules), all.taken, rules.sampleMin));
       const spotAccs = byKey(groups, (g) => g.spot);
       spots = sortSpots(rows(spotAccs, [...spotAccs.keys()]), judged.figures.direction);
       const sizeAccs = byKey(groups, (g) => g.size);
@@ -528,7 +569,7 @@ export function checkStats(
         const alls = byKey(groups, key);
         const weaks = byKey(groups.filter(isWeak), key);
         return keys(alls).map((k) =>
-          rowOf(k, judge(shareRaw(alls.get(k) as Acc, weaks.get(k) ?? emptyAcc()), rules), all.taken),
+          rowOf(k, judge(shareRaw(alls.get(k) as Acc, weaks.get(k) ?? emptyAcc()), rules), all.taken, rules.sampleMin),
         );
       };
       spots = sortSpots(
@@ -544,7 +585,7 @@ export function checkStats(
       );
       const classAccs = byKey(groups, (g) => g.handClass);
       classes = inOrder(classAccs.keys(), classOrder).map((key) =>
-        rowOf(key, judge(shareRaw(all, classAccs.get(key) as Acc), rules), all.taken, weak.has(key)),
+        rowOf(key, judge(shareRaw(all, classAccs.get(key) as Acc), rules), all.taken, rules.sampleMin, weak.has(key)),
       );
     }
     return {
@@ -646,10 +687,11 @@ function findingsOf(catalogue: Catalogue, work: StatWork[]): CheckerFinding[] {
   return out.map((entry) => entry.finding);
 }
 
-/** The row with the most cost in `direction`, then the most excess; null when none has either. */
+/** The row with `enough` decisions with the most cost in `direction`, then the most excess; null when none has either. */
 function pick(rows: RowJudged[], direction: CheckerDirection, costFirst: boolean): RowJudged | null {
   let best: { row: RowJudged; cost: number; excess: number } | null = null;
   for (const row of rows) {
+    if (!row.row.enough) continue;
     const extra = excess(row.judged.raw, direction);
     if (extra === null) continue;
     const cost = direction === "high" ? row.judged.costHigh : row.judged.costLow;

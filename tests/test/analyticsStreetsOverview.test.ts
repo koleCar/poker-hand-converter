@@ -20,7 +20,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { findingHeadline, findingWhy, gapText } from "@rail/ui/analytics/findings";
+import { StatSpots } from "@rail/ui/analytics/AllStats";
+import { breakdownName, findingHeadline, findingWhy, gapText } from "@rail/ui/analytics/findings";
 import { Overview } from "@rail/ui/analytics/Overview";
 import { Streets } from "@rail/ui/analytics/Streets";
 import {
@@ -255,7 +256,7 @@ function spotRow(key: string, n: number, taken: number, target: number): Checker
   return {
     key, n, taken, opps: n, oppsTaken: taken, player, target, half: 5, bandLow: target - 5, bandHigh: target + 5,
     gap: player - target, direction: player > target ? "high" : "low", tone: "off", costHigh: 0, costLow: 0, cost: 0.1,
-    coverage: 1, shareOfTaken: null, worth: null,
+    coverage: 1, shareOfTaken: null, worth: null, enough: n >= 20,
   };
 }
 
@@ -488,6 +489,25 @@ describe("the screen's tab row on Streets", () => {
       expect(streets).toMatch(new RegExp(`aria-selected="true"[^>]*>${words.screen.tabs.streets}<`));
       const overview = text(render(locale, createElement(AnalyticsScreen, { ...props, view: "overview" })));
       expect(overview).not.toContain(words.screen.streets.raiseBet);
+    });
+  }
+});
+
+describe("a stat's spots rendered", () => {
+  for (const locale of ["en", "hr"] as const) {
+    const words = locale === "en" ? analyticsUiEn : analyticsUiHr;
+
+    it(`a spot with too few decisions waits behind its own toggle, without Practise, ${locale}`, () => {
+      const res = result("small-spot");
+      const stat = ANALYTICS.get("river_bet");
+      if (!stat) throw new Error("river_bet");
+      const html = text(
+        render(locale, createElement(StatSpots, { catalogue: ANALYTICS, result: res, stat, practiseHref: (query: string) => `/train?${query}` })),
+      );
+      expect(html).toContain(breakdownName(ANALYTICS, "spot", "single-raised|pfr|SB|BB", words));
+      expect(html).not.toContain(breakdownName(ANALYTICS, "spot", "3bet|pfr|SB|BTN", words));
+      expect(html).toContain(words.screen.stats.fewSpots("1", 1));
+      expect(html.split(words.screen.overview.plan.practise)).toHaveLength(2);
     });
   }
 });

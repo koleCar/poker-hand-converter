@@ -1056,6 +1056,19 @@
    }
   },
   {
+   "name": "small-spot",
+   "sums": {
+    "hands": 20000,
+    "pending": 0,
+    "groups": [
+     {"stat": "river_bet", "spot": "3bet|pfr|SB|BTN", "size": "", "handClass": "nothing", "opps": 13, "oppsTaken": 0, "n": 12, "taken": 0, "refShare": 5.762242, "evHigh": 0, "evLow": 90, "hands": 12},
+     {"stat": "river_bet", "spot": "single-raised|pfr|SB|BB", "size": "", "handClass": "nothing", "opps": 209, "oppsTaken": 53, "n": 190, "taken": 48, "refShare": 74.146891, "evHigh": 0.43, "evLow": 22.638, "hands": 190},
+     {"stat": "river_bet", "spot": "single-raised|pfr|SB|BB", "size": "", "handClass": "top_pair_plus", "opps": 165, "oppsTaken": 99, "n": 150, "taken": 90, "refShare": 92.636522, "evHigh": 1.552, "evLow": 3.289, "hands": 150}
+    ]
+   },
+   "coded": {}
+  },
+  {
    "name": "unanalysed",
    "sums": {
     "hands": 9,

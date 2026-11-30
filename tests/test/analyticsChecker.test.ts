@@ -46,6 +46,8 @@ import {
   type CheckerResult,
   type CheckerSumsIn,
   type CodedIn,
+  rowHalfMax,
+  rowSampleMin,
 } from "../../web/src/lib/stats/checker.js";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -329,6 +331,22 @@ function few(): Case {
   return { name: "few", sums: { hands: 400, pending: 3, groups: sorted(groups) }, coded: { wtsd: { made: 3, opp: 9 } } };
 }
 
+/**
+ * A river bet leak over one big spot, beside a 3-bet pot of 12 bets that
+ * costs more on its own: too few decisions to be named (`enough` false).
+ */
+function smallSpot(): Case {
+  const rnd = random(151);
+  const groups = [
+    ...byClass(rnd, "river_bet", "single-raised|pfr|SB|BB", "", [
+      ["top_pair_plus", 150, 0.6, 0.65],
+      ["nothing", 190, 0.25, 0.4],
+    ]),
+    ...byClass(rnd, "river_bet", "3bet|pfr|SB|BTN", "", [["nothing", 12, 0, 0.5]]).map((g) => ({ ...g, evLow: 90 })),
+  ];
+  return { name: "small-spot", sums: { hands: 20000, pending: 0, groups: sorted(groups) }, coded: {} };
+}
+
 function unanalysed(): Case {
   const groups: CheckerGroupIn[] = [
     { stat: "cbet_flop", spot: "single-raised|pfr|CO|BB", size: "", handClass: "nothing", opps: 4, oppsTaken: 3, n: 0, taken: 0, refShare: 0, evHigh: 0, evLow: 0, hands: 4 },
@@ -359,6 +377,7 @@ function buildCases(): Case[] {
     river(),
     shareOnly(),
     few(),
+    smallSpot(),
     unanalysed(),
     { name: "empty", sums: { hands: 0, pending: 0, groups: [] }, coded: {} },
   ];
@@ -532,6 +551,30 @@ describe("the checker", () => {
     expect(expected.result.pending).toBe(3);
   });
 
+  it("marks a spot with too few decisions and leaves it out of the why-sentence", () => {
+    const { expected } = byName("small-spot");
+    const bet = stat(expected.result, "river_bet");
+    const small = bet.spots.find((row) => row.key === "3bet|pfr|SB|BTN");
+    const big = bet.spots.find((row) => row.key === "single-raised|pfr|SB|BB");
+    expect(small?.enough).toBe(false);
+    expect(big?.enough).toBe(true);
+    // The small spot costs more, so it is listed first, but the why names the big one.
+    expect(bet.spots[0].key).toBe("3bet|pfr|SB|BTN");
+    expect(expected.result.findings[0].why.spot).toBe("single-raised|pfr|SB|BB");
+  });
+
+  it("asks a rare action for more decisions per row than a common one", () => {
+    expect([50, 100, 200].map(rowSampleMin)).toEqual([10, 20, 40]);
+    expect(rowHalfMax(0.5)).toBe(15);
+    expect(rowHalfMax(0.2)).toBeCloseTo(12);
+    expect(rowHalfMax(0.9)).toBeCloseTo(6);
+    expect(rowHalfMax(0.02)).toBe(4);
+    expect(rowHalfMax(1)).toBe(4);
+    // n for a ±limit band: 1.96² · t(1−t) / limit².
+    const least = (t: number) => Math.ceil((1.96 ** 2 * t * (1 - t)) / (rowHalfMax(t) / 100) ** 2);
+    expect([0.5, 0.1, 0.05].map(least)).toEqual([43, 97, 115]);
+  });
+
   it("has no target without analysed decisions, and shows the coverage", () => {
     const { expected } = byName("unanalysed");
     const cbet = stat(expected.result, "cbet_flop");
@@ -610,6 +653,25 @@ describe("the checker's properties", () => {
         for (const { id } of finding.stats) {
           expect(stat(result, id).n).toBeGreaterThanOrEqual(ANALYTICS.get(id)?.sample.min ?? 0);
         }
+      }
+    }
+  });
+
+  it("marks a row enough only with a fifth of sample.min and a narrow enough band", () => {
+    const rnd = random(17);
+    for (let i = 0; i < 300; i += 1) {
+      const result = checkStats(ANALYTICS, randomCase(rnd, false).sums);
+      for (const s of result.stats) {
+        const min = rowSampleMin(ANALYTICS.get(s.id)?.sample.min ?? 0);
+        for (const row of [...s.spots, ...s.sizes, ...s.classes]) {
+          if (row.enough) expect(row.n > 0 ? row.n : row.opps, `${s.id} ${row.key}`).toBeGreaterThanOrEqual(min);
+          if (row.n < min) expect(row.enough, `${s.id} ${row.key} n=${row.n}`).toBe(row.n === 0 && row.half === null && row.opps >= min);
+        }
+      }
+      for (const finding of result.findings) {
+        const lead = stat(result, finding.lead);
+        if (finding.why.spot !== null) expect(lead.spots.find((row) => row.key === finding.why.spot)?.enough).toBe(true);
+        if (finding.why.handClass !== null) expect(lead.classes.find((row) => row.key === finding.why.handClass)?.enough).toBe(true);
       }
     }
   });

@@ -277,8 +277,10 @@ function StatRow({
  * split of each spot is the drill-down's ("All spots, sizes and hands").
  * Where the surface has the hands (`SpotHandsContext`), a click on a spot
  * opens its costliest decisions under it, one spot at a time, each hand
- * opening in the surface's replayer. A share or a coded stat says what it
- * counts instead.
+ * opening in the surface's replayer. A spot with too few decisions to say
+ * anything on its own (the checker's `enough`) waits behind "N more spots
+ * with too few hands", grey and without "Practise ▸". A share or a coded
+ * stat says what it counts instead.
  */
 export function StatSpots({
   catalogue,
@@ -303,6 +305,7 @@ export function StatSpots({
   const s = words.screen.stats;
   const lines = useMemo(() => spotLines(catalogue, result, stat.id), [catalogue, result, stat.id]);
   const [all, setAll] = useState(false);
+  const [fewOpen, setFewOpen] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const box = className ?? styles.detail;
   if (stat.kind !== "rate") {
@@ -314,6 +317,21 @@ export function StatSpots({
   }
   const checked = result?.stats.find((entry) => entry.id === stat.id);
   const source = checked?.source ? (words.checker.source[checked.source] ?? s.target) : s.target;
+  const enough = lines.filter((line) => line.row.enough);
+  const few = lines.filter((line) => !line.row.enough);
+  const row = (line: (typeof lines)[number], thin: boolean) => (
+    <SpotRow
+      key={line.row.key}
+      catalogue={catalogue}
+      stat={stat}
+      row={line.row}
+      thin={thin}
+      side={line.row.direction ?? drillSide(checked ?? null)}
+      open={open === line.row.key}
+      onToggle={() => setOpen(open === line.row.key ? null : line.row.key)}
+      practiseHref={thin ? undefined : practiseHref}
+    />
+  );
   return (
     <div className={box}>
       {lines.length === 0 ? (
@@ -329,25 +347,21 @@ export function StatSpots({
             <span className={styles.end}>{words.screen.figures.per100(words.screen.figures.bb)}</span>
             <span />
           </div>
-          {(limit === undefined || all ? lines : lines.slice(0, limit)).map((line) => (
-            <SpotRow
-              key={line.row.key}
-              catalogue={catalogue}
-              stat={stat}
-              row={line.row}
-              side={line.row.direction ?? drillSide(checked ?? null)}
-              open={open === line.row.key}
-              onToggle={() => setOpen(open === line.row.key ? null : line.row.key)}
-              practiseHref={practiseHref}
-            />
-          ))}
+          {enough.length === 0 ? <p className={`${styles.how} ${styles.noneEnough}`}>{s.noneEnough}</p> : null}
+          {(limit === undefined || all ? enough : enough.slice(0, limit)).map((line) => row(line, false))}
+          {fewOpen ? few.map((line) => row(line, true)) : null}
         </>
       )}
       <div className={styles.links}>
         {lines.length > 0 ? <DrillWayIn stat={stat} /> : null}
-        {limit !== undefined && lines.length > limit ? (
+        {limit !== undefined && enough.length > limit ? (
           <button type="button" className={styles.link} aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? s.fewerSpots : s.allSpots(countIn(ui.intlLocale, lines.length))}
+            {all ? s.fewerSpots : s.allSpots(countIn(ui.intlLocale, enough.length))}
+          </button>
+        ) : null}
+        {few.length > 0 ? (
+          <button type="button" className={`${styles.link} ${styles.fewLink}`} aria-expanded={fewOpen} onClick={() => setFewOpen(!fewOpen)}>
+            {fewOpen ? s.hideFewSpots : s.fewSpots(countIn(ui.intlLocale, few.length), few.length)}
           </button>
         ) : null}
       </div>
@@ -359,6 +373,7 @@ function SpotRow({
   catalogue,
   stat,
   row,
+  thin,
   side,
   open,
   onToggle,
@@ -367,6 +382,8 @@ function SpotRow({
   catalogue: Catalogue;
   stat: CatalogueStat;
   row: CheckerRow;
+  /** Too few decisions to say anything on its own: grey, listed apart. */
+  thin: boolean;
   /** Which decisions are the leak's: too many of the stat's action (`high`) or too few. */
   side: "high" | "low";
   open: boolean;
@@ -380,9 +397,9 @@ function SpotRow({
   const hands = useContext(SpotHandsContext);
   const name = spotName(row.key, words.spot);
   const uncovered = isUncovered(row);
-  const tone = TONE[row.tone] ?? styles.none;
+  const tone = thin ? styles.few : (TONE[row.tone] ?? styles.none);
   const track = trackOf(row.bandLow, row.bandHigh, row.player);
-  const cost = isOff(row.tone) || row.tone === "few" ? costIn(row.cost, locale) : null;
+  const cost = !thin && (isOff(row.tone) || row.tone === "few") ? costIn(row.cost, locale) : null;
   const figures = { player: row.player, target: row.target, cost: row.cost, tone: row.tone };
   const query = drillQuery(stat.id, row.key, null, [], figures);
   // The row opens to its hands where the surface has them (only a rate's decisions have a reference).
@@ -393,7 +410,10 @@ function SpotRow({
     if ((event.target as Element).closest("button") === null) onToggle();
   };
   const spotRow = (
-    <div className={`${styles.spot}${opens ? ` ${styles.opens}` : ""}${open ? ` ${styles.isOpen}` : ""}`} onClick={onRow}>
+    <div
+      className={`${styles.spot}${thin ? ` ${styles.thin}` : ""}${opens ? ` ${styles.opens}` : ""}${open ? ` ${styles.isOpen}` : ""}`}
+      onClick={onRow}
+    >
       {opens ? (
         <button type="button" className={`${styles.spotName} ${styles.spotToggle}`} title={name} aria-expanded={open} onClick={onToggle}>
           {name}

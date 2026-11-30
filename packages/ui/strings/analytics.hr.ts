@@ -309,6 +309,9 @@ export const analyticsUiHr: AnalyticsStrings = {
       noSpots: "Još nema situacija za prikaz.",
       allSpots: (count: string) => `Sve situacije (${count})`,
       fewerSpots: "Manje situacija",
+      fewSpots: (count, n) => `Još ${count} ${plural(n, "situacija", "situacije", "situacija")} s premalo ruku`,
+      hideFewSpots: "Sakrij situacije s premalo ruku",
+      noneEnough: "Nijedna situacija još nema dovoljno ruku sama za sebe.",
       spots: {
         spot: "Situacija",
         you: "Ti",

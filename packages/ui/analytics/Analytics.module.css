@@ -478,6 +478,26 @@
   font-size: var(--font-size-sm);
 }
 
+/* Spots with too few decisions to say anything on their own: listed apart, grey. */
+.noneEnough {
+  padding-block: 6px;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.spot.thin .spotName,
+.spot.thin .n,
+.spot.thin .target {
+  color: var(--text-tertiary);
+}
+
+.spot.thin .band {
+  opacity: 0.5;
+}
+
+.link.fewLink {
+  color: var(--text-tertiary);
+}
+
 /* ------------------------------------------------------------ Streets
    Four columns of blocks; a block's bars are the player over the target. */
 
