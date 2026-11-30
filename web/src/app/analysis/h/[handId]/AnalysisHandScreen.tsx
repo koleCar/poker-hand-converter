@@ -3,7 +3,7 @@
 import { AppFrame } from "../../../../components/shell/AppFrame";
 import { AnalysisHandView } from "../../../../components/analysis/AnalysisHandView";
 
-/** Client half of `/analysis/h/<id>`: the shell, with the Analysis tab selected. */
+/** Client half of `/analysis/h/<id>`: the shell, with the Analysis tab selected, edge to edge (the decision beside the Solver). */
 export function AnalysisHandScreen({
   handId,
   query,
@@ -11,5 +11,5 @@ export function AnalysisHandScreen({
   handId: string;
   query: Record<string, string | string[] | undefined>;
 }) {
-  return <AppFrame tab="analysis">{() => <AnalysisHandView handId={handId} query={query} />}</AppFrame>;
+  return <AppFrame tab="analysis" wide>{() => <AnalysisHandView handId={handId} query={query} />}</AppFrame>;
 }

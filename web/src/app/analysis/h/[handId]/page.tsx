@@ -4,7 +4,8 @@ import { AnalysisHandScreen } from "./AnalysisHandScreen";
 import { getDict } from "../../../../lib/i18n/server";
 
 /**
- * One hand's analysis: the replayer with the Analysis sheet (§6.1).
+ * One hand's analysis: the shared view (`@rail/ui/analysis/HandAnalysisView`),
+ * the decisions with their grades beside the Solver library at the one picked.
  *
  * The id is the `hands.id` uuid. Anything else is a 404 before a request is
  * made; a well-formed id that is not the reader's is answered by RLS on the

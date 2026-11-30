@@ -35,7 +35,18 @@ function money(hand: PhfHand | undefined, icm: IcmFacts, share: number, locale: 
   return unit.symbol ? `${unit.symbol}${text}` : `${text} ${unit.code}`;
 }
 
-export function IcmPanel({ decision, hand, readOnly = false }: { decision: DecisionAnalysis; hand?: PhfHand; readOnly?: boolean }) {
+export function IcmPanel({
+  decision,
+  hand,
+  readOnly = false,
+  bare = false,
+}: {
+  decision: DecisionAnalysis;
+  hand?: PhfHand;
+  readOnly?: boolean;
+  /** Under a label of the host's (the shared hand-analysis view): no heading of its own. */
+  bare?: boolean;
+}) {
   const dict = useDict();
   const t = dict.analysis.icm;
   const s = dict.analysis.sheet;
@@ -51,7 +62,7 @@ export function IcmPanel({ decision, hand, readOnly = false }: { decision: Decis
 
   return (
     <section id="icm-panel" className={styles.section} aria-label={t.heading}>
-      <h3 className={styles.sectionTitle}>{t.heading}</h3>
+      {bare ? null : <h3 className={styles.sectionTitle}>{t.heading}</h3>}
       <p className={styles.hint}>
         <strong>{chips ? t.modelChips : t.modelIcm}</strong>
         {chips && icm.chipsReason ? ` - ${t.chipsReasons[icm.chipsReason] ?? icm.chipsReason}` : null}

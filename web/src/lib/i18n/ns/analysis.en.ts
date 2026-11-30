@@ -1180,6 +1180,11 @@ export const analysisEn = {
   hand: {
     back: "Back to analysis",
     backToStat: "Back to the stat",
+    /** Opened from Hands (`?from=hands`). */
+    backToHands: "Back to Hands",
+    /** The shared view's link to the hand itself: the replayer over the page, at the decision shown. */
+    replay: "Replay the hand",
+    failed: (message: string) => `The hand could not be analysed: ${message}`,
     loading: "Loading the hand…",
     notFound: "This hand is not in your library.",
     /** `/analysis/hand?key=`: the desktop app's hand, not on the web yet. */

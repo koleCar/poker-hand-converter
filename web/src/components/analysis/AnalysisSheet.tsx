@@ -1,6 +1,9 @@
 /**
- * The Analysis sheet: what the replayer shows beside the felt on
- * `/analysis/h/<id>` (`docs/ANALYSIS-PLAN.md` §6.1).
+ * The Analysis sheet: what the replayer shows beside the felt on a shared
+ * analysis - a published hand, a forum thread, a share link
+ * (`SharedAnalysis.tsx`, `docs/ANALYSIS-PLAN.md` §6.1). The owner's own
+ * `/analysis/h/<id>` is the shared view since 2026-11-30
+ * (`@rail/ui/analysis/HandAnalysisView`).
  *
  *   header         the hand's grade word, EV loss in bb and % of the pot, and
  *                  score — "Not graded" and dashes when nothing was graded,
@@ -51,7 +54,7 @@ const STREETS = ["preflop", "flop", "turn", "river"] as const;
 const ARROW = "→";
 
 /** The decision the sheet opens on: the loudest, else the first. */
-export function worstDecision(analysis: HandAnalysis): DecisionAnalysis | null {
+function worstDecision(analysis: HandAnalysis): DecisionAnalysis | null {
   let worst: DecisionAnalysis | null = null;
   for (const decision of analysis.decisions) {
     if (!worst || loudness(toneOf(decision)) > loudness(toneOf(worst))) {
@@ -65,8 +68,6 @@ interface AnalysisSheetProps {
   analysis: HandAnalysis;
   frame: ReplayFrame;
   seek: (position: ReplayPosition) => void;
-  /** The analysis was computed here, not read back from the database. */
-  fresh: boolean;
   /** The hand itself, for the turn and river studies' re-solve. Without it there is no solver study. */
   hand?: PhfHand;
   /**
@@ -98,7 +99,7 @@ function useSheetStrings(readOnly = false): Strings {
   }, [t, readOnly]);
 }
 
-export function AnalysisSheet({ analysis, frame, seek, fresh, hand, readOnly = false }: AnalysisSheetProps) {
+export function AnalysisSheet({ analysis, frame, seek, hand, readOnly = false }: AnalysisSheetProps) {
   const t = useSheetStrings(readOnly);
   const decisions = analysis.decisions;
   const [picked, setPicked] = useState<number | null>(() => worstDecision(analysis)?.order ?? null);
@@ -132,7 +133,6 @@ export function AnalysisSheet({ analysis, frame, seek, fresh, hand, readOnly = f
         </span>
       </div>
       {analysis.grade === null && decisions.length > 0 ? <p className={styles.hint}>{t.sheet.notGradedHint}</p> : null}
-      {fresh && !readOnly ? <p className={styles.hint}>{t.hand.fresh}</p> : null}
       {readOnly ? <p className={styles.hint}>{t.share.sheet.note}</p> : null}
       {readOnly && analysis.version !== ANALYSIS_VERSION ? (
         <p className={styles.hint}>{t.share.sheet.stale(analysis.version)}</p>

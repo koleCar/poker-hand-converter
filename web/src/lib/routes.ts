@@ -119,7 +119,7 @@ export const paths = {
   learnReference: (id: string) => `/learn/reference/${encodeURIComponent(id)}`,
   /** One concept page. `id` is a `ConceptId` from `lib/learn/concepts.ts`. */
   analysisConcept: (id: string) => `/analysis/learn/${encodeURIComponent(id)}`,
-  /** One hand's analysis: the replayer with the Analysis sheet open. */
+  /** One hand's analysis: the decisions with their grades beside the Solver (`?t=a<n>` opens at a decision, `?from=` names where Back goes). */
   analysisHand: (handId: string, query?: string) =>
     `/analysis/h/${encodeURIComponent(handId)}${query ? `?${query}` : ""}`,
   /** A hand of the library by its dedupe key (the desktop app's "Open on the web"): resolves to `analysisHand`. */

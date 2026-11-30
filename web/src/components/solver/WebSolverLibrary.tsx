@@ -38,13 +38,17 @@ function libraryLoader(): FlopLibraryLoader | null {
   return loader;
 }
 
-export function WebSolverLibrary(props: Omit<ComponentProps<typeof SolverLibrary>, "onView">) {
+/**
+ * The web as the Solver library's host: here, and beside a hand's analysis
+ * (`analysis/AnalysisHandView.tsx`), which walks the same library at the
+ * decision picked.
+ */
+export function useWebSolverHost(): SolverHost {
   const t = useDict().solver;
-  const router = useRouter();
   // Flops a day and the locked Nodelock: only for Free (or signed out) while paid plans are enforced.
   const flops = useWebFlopGate();
   const lockedTools = useLockedSolverTools();
-  const host = useMemo<SolverHost>(
+  return useMemo<SolverHost>(
     () => ({
       t,
       loader: libraryLoader(),
@@ -55,6 +59,11 @@ export function WebSolverLibrary(props: Omit<ComponentProps<typeof SolverLibrary
     }),
     [t, flops, lockedTools],
   );
+}
+
+export function WebSolverLibrary(props: Omit<ComponentProps<typeof SolverLibrary>, "onView">) {
+  const router = useRouter();
+  const host = useWebSolverHost();
   const heroCards = props.hero?.cards ?? null;
   const heroPosition = props.hero?.position ?? null;
   const onView = useCallback(

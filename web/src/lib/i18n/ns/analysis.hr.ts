@@ -1137,6 +1137,9 @@ export const analysisHr: Dict["analysis"] = {
   hand: {
     back: "Natrag na analizu",
     backToStat: "Natrag na statistiku",
+    backToHands: "Natrag na Ruke",
+    replay: "Pogledaj ruku",
+    failed: (message: string) => `Ruka se nije mogla analizirati: ${message}`,
     loading: "Učitavam ruku…",
     notFound: "Ova ruka nije u tvojoj biblioteci.",
     notSynced: "Ova ruka još nije u tvojoj web biblioteci. Desktop aplikacija je šalje pri sljedećoj sinkronizaciji: otvori je ponovno za minutu.",

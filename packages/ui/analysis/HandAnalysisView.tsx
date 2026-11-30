@@ -26,7 +26,7 @@
  * are the analysis sheet's (`HandAnalysisStrings.words`), so every surface
  * says the same.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from "react";
 
 import { CardRow } from "../cards/PlayingCard";
 import { useUiStrings } from "../i18n";
@@ -54,11 +54,15 @@ export type HandAnalysisLoaded =
 /** One hand's analysis as a surface loads it: null when the hand is not the reader's. */
 export type HandAnalysisData = Omit<Extract<HandAnalysisLoaded, { status: "ready" }>, "status">;
 
-/** A link (`href`) or a button (`onClick`), in the surface's words. */
+/**
+ * A link (`href`) or a button (`onClick`, told the decision shown in full), in
+ * the surface's words. With both, a plain click goes through `onClick` (a
+ * surface's own router) and a modified one (new tab) follows the link.
+ */
 export interface HandAnalysisLink {
   label: string;
   href?: string;
-  onClick?: () => void;
+  onClick?: (actionIndex: number | null) => void;
 }
 
 export interface SolverLibraryProps<V> {
@@ -161,14 +165,26 @@ export function useHandAnalysis(key: string, load: (() => Promise<HandAnalysisDa
   return loaded.key === key ? loaded.value : { status: "loading" };
 }
 
-function LinkOrButton({ link, arrow = false }: { link: HandAnalysisLink; arrow?: boolean }) {
+function LinkOrButton({ link, at, arrow = false }: { link: HandAnalysisLink; at: number | null; arrow?: boolean }) {
   const text = arrow ? `← ${link.label}` : link.label;
+  const onClick = link.onClick ? () => link.onClick?.(at) : undefined;
   return link.href !== undefined ? (
-    <a className={styles.link} href={link.href} onClick={link.onClick}>
+    <a
+      className={styles.link}
+      href={link.href}
+      onClick={
+        onClick &&
+        ((event: MouseEvent<HTMLAnchorElement>) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onClick();
+        })
+      }
+    >
       {text}
     </a>
   ) : (
-    <button type="button" className={styles.link} onClick={link.onClick}>
+    <button type="button" className={styles.link} onClick={onClick}>
       {text}
     </button>
   );
@@ -201,8 +217,8 @@ export function HandAnalysisView<V>({
 
   const links = (
     <div className={styles.links}>
-      {back && <LinkOrButton link={back} arrow />}
-      {replayer && <LinkOrButton link={replayer} />}
+      {back && <LinkOrButton link={back} at={selected?.actionIndex ?? null} arrow />}
+      {replayer && <LinkOrButton link={replayer} at={selected?.actionIndex ?? null} />}
       {headExtra}
     </div>
   );

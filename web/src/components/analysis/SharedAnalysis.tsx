@@ -28,7 +28,7 @@ import { AnalysisSheet, markWord } from "./AnalysisSheet";
 import { toneOf } from "./tone";
 
 /** The sheet's button glyph. Decoration; the button is named in words. */
-export const ANALYSIS_SHEET_ICON = "◎";
+const ANALYSIS_SHEET_ICON = "◎";
 
 type Strings = ReturnType<typeof useDict>["analysis"];
 
@@ -86,7 +86,7 @@ export function useSharedAnalysis(
         open,
         onOpenChange: setOpen,
         render: ({ frame, seek }) => (
-          <AnalysisSheet analysis={analysis} frame={frame} seek={seek} fresh={false} hand={hand} readOnly />
+          <AnalysisSheet analysis={analysis} frame={frame} seek={seek} hand={hand} readOnly />
         ),
       },
     };
