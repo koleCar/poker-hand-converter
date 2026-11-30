@@ -12,7 +12,7 @@ the web.
 | App: Hand review tab dropped | 856a474c | Analytics is the first tab and the default |
 | Web Analysis | 918ec2c7 | Analytics · Top leaks · Multiway ≈ · Bomb pots ≈; Trainer is a top-level tab; Charts and Learn stay as pages |
 | Web Reports | e7f2a157 | `/stats` → `/reports`; Players is a top-level tab; Sessions/Opponents panels gone |
-| Web Hands + Solver label | (in progress) | `/library` → `/hands`; Analysis link and Solver button in the hand panel; "Solver" label |
+| Web Hands + Solver label | 79f0b3cc | `/library` → `/hands`; Analysis link and Solver button in the hand panel; "Solver" label |
 
 ## Phase 2: what needs the database (owner's decisions, 2026-11-30)
 
