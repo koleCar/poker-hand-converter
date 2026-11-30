@@ -35,7 +35,7 @@ const RUN_IT_TWICE = join(REPOSITORY, "fixtures/samples/pokerstars/03-cash-plo-r
 const WIDTHS = [1440, 1100, 900, 768, 600, 480, 390, 320];
 const PAGES = [
   ["convert-empty", "/convert"],
-  ["stats-signed-out", "/stats"],
+  ["reports-signed-out", "/reports"],
   ["library-signed-out", "/library"],
   ["home", "/"],
   ["upload", "/upload"],

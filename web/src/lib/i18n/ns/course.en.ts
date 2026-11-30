@@ -676,11 +676,11 @@ export const courseEn = {
   pool: {
     title: "Your own pool",
     intro: "Your opponents' tendencies from your own hands, summed over the opponents panel, with how many chances each stat had and the 95% interval that sample allows.",
-    signIn: "Sign in, and keep opponent statistics in Statistics → Opponents, to see your own pool here.",
+    signIn: "Sign in, and turn on opponent statistics in Players, to see your own pool here.",
     noDatabase: "This copy of Rail has no database, so it has no opponent statistics to show.",
     loading: "Reading your opponent statistics…",
     failed: (message: string) => `Could not read your opponent statistics: ${message}`,
-    none: "No opponent statistics yet. Turn them on in Statistics → Opponents (rooms that hide names across sessions are left out), then come back.",
+    none: "No opponent statistics yet. Turn them on in Players (rooms that hide names across sessions are left out), then come back.",
     opaque: (rows: string) => `${rows} opponent rows from rooms whose names do not survive a session are left out.`,
     summary: (players: string, hands: string) => `${players} opponents, ${hands} hands with them.`,
     capped: (players: string) => `Only your ${players} most-seen opponents are summed.`,

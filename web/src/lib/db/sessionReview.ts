@@ -2,7 +2,7 @@
  * The web's `SessionReviewSource` (R5.1, `packages/ui/review/`): one
  * session's review from `session_review`, the picker's sessions from
  * `report_sessions` - the session rule the Statistics page's Sessions panel
- * uses, over the same filter.
+ * used (until 2026-11-30), over the same filter.
  *
  * Versions: the statistics, the all-in EV and the analysis rows are read at
  * this build's `STATS_VERSION`, `EV_VERSION` and `ANALYSIS_VERSION` (the

@@ -103,10 +103,11 @@ export const en = {
       description:
         "Browse, filter and replay every poker hand you have saved, and share one with a single link.",
     },
-    stats: {
-      title: "Statistics | Rail",
+    /** The desktop app's word (`app/src/i18n/en.ts` nav.reports); "Statistics" until 2026-11-30. */
+    reports: {
+      title: "Reports | Rail",
       description:
-        "VPIP, PFR, 3-bet, continuation bets and a showdown / non-showdown win-rate graph, over every hand you have saved.",
+        "Winnings and all-in EV over time, every statistic, and your results by position and situation, over every hand you have saved.",
     },
     players: {
       title: "Players | Rail",
@@ -188,7 +189,8 @@ export const en = {
     forum: "Forum",
     convert: "Upload hand",
     library: "Hand history",
-    stats: "Statistics",
+    /** The desktop app's words (`app/src/i18n/en.ts` nav.reports, nav.players). */
+    reports: "Reports",
     players: "Players",
     analysis: "Analysis",
     learn: "Learn",
@@ -200,7 +202,8 @@ export const en = {
       forum: "Forum",
       convert: "Upload",
       library: "Hands",
-      stats: "Stats",
+      reports: "Reports",
+      players: "Players",
       analysis: "Analysis",
       solver: "Solver",
       trainer: "Trainer",

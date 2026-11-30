@@ -11,7 +11,7 @@ export const loadingHr: Dict["loading"] = {
     submit: "Otvaram uređivač…",
     convert: "Otvaram konverter…",
     library: "Učitavam tvoje ruke…",
-    stats: "Učitavam statistiku…",
+    reports: "Učitavam izvještaje…",
     players: "Učitavam igrače…",
     analysis: "Učitavam analizu…",
     solver: "Učitavam solver library…",

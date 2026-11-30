@@ -86,10 +86,10 @@ export const hr: Dict = {
       title: "Povijest ruku | Rail",
       description: "Pregledaj, filtriraj i odigraj svaku spremljenu ruku, i podijeli je jednim linkom.",
     },
-    stats: {
-      title: "Statistika | Rail",
+    reports: {
+      title: "Izvještaji | Rail",
       description:
-        "VPIP, PFR, 3-bet, continuation betovi i graf dobitka sa showdownom i bez njega, za svaku spremljenu ruku.",
+        "Zarada i all-in EV kroz vrijeme, svaka statistika i rezultati po poziciji i situaciji, za svaku spremljenu ruku.",
     },
     players: {
       title: "Igrači | Rail",
@@ -170,7 +170,7 @@ export const hr: Dict = {
     forum: "Forum",
     convert: "Učitaj ruku",
     library: "Povijest ruku",
-    stats: "Statistika",
+    reports: "Izvještaji",
     players: "Igrači",
     analysis: "Analiza",
     learn: "Učenje",
@@ -180,7 +180,8 @@ export const hr: Dict = {
       forum: "Forum",
       convert: "Učitaj",
       library: "Ruke",
-      stats: "Statistika",
+      reports: "Izvještaji",
+      players: "Igrači",
       analysis: "Analiza",
       solver: "Solver",
       trainer: "Trener",

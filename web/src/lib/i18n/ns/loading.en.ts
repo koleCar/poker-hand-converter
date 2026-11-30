@@ -18,7 +18,7 @@ export const loadingEn = {
     submit: "Opening the editor…",
     convert: "Opening the converter…",
     library: "Loading your hands…",
-    stats: "Loading statistics…",
+    reports: "Loading reports…",
     players: "Loading players…",
     analysis: "Loading analysis…",
     solver: "Loading the solver library…",

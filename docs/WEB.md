@@ -329,8 +329,8 @@ enforces all of it; the page only says it first.
 | `/convert` | Public | **Converter.** Drop files, a folder, a zip, or paste text — at desktop scale (R4.2: a folder of tens of thousands of files, a zip of hundreds of MB). Reading, unzipping, detection and conversion run in a Web Worker and start immediately — the intent of dropping a hand history on a hand-history converter is not ambiguous, and there is a cancel button. Converted hands are saved to the library while they convert (toggleable; chunked, retried, resumable), refused hands go to the corpus, the original files only on an explicit opt-in, and the output is downloadable per file or combined (up to 20 000 hands per drop). **This route makes zero server requests** unless you save; see below. |
 | `/convert/manual` | Public | **Manual hand entry**: build a hand action by action; kept in this browser until finished, it leaves the tab only on an explicit save (which needs an account). |
 | `/library` | Account | **Library and replayer** - the shared Hands screen (R4.5b, the desktop app's): your hands newest first (or by pot, result, oldest), a virtualised list that pages as you scroll, filters as chips with how many hands each would match (date, room, stakes, position, pot type, result, stack depth, all-in, game, variant, limit, table size), the searches (hero cards or a hand class, board cards, a player at the table, a part of the table's name, a minimum pot), showdown, showdown and winning positions, and what the room's names are; the hand you pick opens beside the list (above it on a phone). A hand the converter hands over opens above the screen, with a save button. Animated table (the replayer's design 7: cloth edge to edge, the board one row of five): pot per street, bets in front of each seat, all-in state, dealer button, run-it-twice boards, final pot distribution, pot odds printed on the felt while the hero decides. Play/pause and step in the transport (a strip on a phone, a corner pill on a phone on its side and on a desktop, with first/last there), seek by pressing or dragging the band behind the buttons, keys `1`-`5` for a street, 0.5×–4× speed in the header, card faces and reveal all known cards in the settings. Keyboard: `←`/`→` step, `space` play/pause, `Home`/`End`. With no library and no hand handed over, the address redirects to `/convert`. |
-| `/stats` | Account; the situation breakdowns, sessions and opponents Pro `reports_full` | **Statistics.** The shared Reports screen (R4.5c, the desktop app's): the filter chips (date, room, stakes, position, game, variant, limit, table), the summary, the win-rate graph (total, showdown, non-showdown, all-in EV; big blinds or money), every statistic by group and the breakdowns (position, pot type, stack, starting hands' 13 x 13 grid, players, street, stakes, table size, room, game), with the web's own HUD tiles, sessions and opponents over the same filter. Read from the report summaries (`20270707090000`). Renders and explains itself when signed out rather than bouncing you somewhere else. |
-| `/players` | Account; Pro `reports_full` | **Players** - the shared Players screen (R4.5c, the desktop app's), under the Statistics tab (a "Statistics / Players" switch on both pages, not a seventh tab in the bar): the opponents of your hands from rooms that show screen names, most hands together first, searched by the start of a name, by room, game and "with a note"; beside the list (above it on a phone) one opponent's profile - hands together, first and last seen, your result against them per kind, their statistics, their rows by position, stake, table size and game, your private note (`player_notes`; tags written in the opponents panel are kept), and "hands with this player", which opens `/library` filtered to their room and name (handed over in `sessionStorage`, never in the address). Opponents exist only while opponent statistics are on in this browser: off, the page says what they cost and turns them on. Colour tags and labels are the desktop app's and are not shown. Read from `players_list` / `player_profile` (`20270714090000`). |
+| `/reports` | Account; the situation breakdowns Pro `reports_full` | **Reports** (the desktop app's name and screen; "Statistics" at `/stats` until 2026-11-30). The shared Reports screen (R4.5c): the filter chips (date, room, stakes, position, game, variant, limit, table), the summary, the win-rate graph (total, showdown, non-showdown, all-in EV; big blinds or money), every statistic by group and the breakdowns (position, pot type, stack, starting hands' 13 x 13 grid, players, street, stakes, table size, room, game), the tab in the address (`?tab=`, the app's `#/reports/<tab>`). Web-only around it: the Cash / Tournaments toggle (no sidebar), the "still being processed" line, live arrivals, the Pro lock. The sessions and opponents panels went with the move (the app has neither). Read from the report summaries (`20270707090000`). Renders and explains itself when signed out rather than bouncing you somewhere else. |
+| `/players` | Account; Pro `reports_full` | **Players** - the shared Players screen (R4.5c, the desktop app's), a tab of its own after Reports, as in the desktop app's sidebar (under More on a phone): the opponents of your hands from rooms that show screen names, most hands together first, searched by the start of a name, by room, game and "with a note"; beside the list (above it on a phone) one opponent's profile - hands together, first and last seen, your result against them per kind, their statistics, their rows by position, stake, table size and game, your private note (`player_notes`; tags written in the old opponents panel are kept), and "hands with this player", which opens `/library` filtered to their room and name (handed over in `sessionStorage`, never in the address). Opponents exist only while opponent statistics are on for the account: off, the page says what they cost and turns them on; on, a button at its foot turns them off and deletes the rows. Colour tags and labels are the desktop app's and are not shown. Read from `players_list` / `player_profile` (`20270714090000`). |
 | `/h/:slug` | Public (capability URL) | **A shared hand.** A capability URL to one hand, server-rendered, with real per-request Open Graph tags from `generateMetadata`. `noindex, follow` — a capability URL in a search index is a contradiction. **Names hidden by default** (R4.5): Hero, Villain1, Villain2… and no table, room hand number or time, unless the link's owner ticks "Show the players' names" (in the share dialog or on the page); `/embed/h/:slug` follows the same setting. See "Share links and names" below. |
 | `/embed/h/:slug` | Public (capability URL) | The same share as a bare replayer for an `<iframe>`; never indexed; names follow the link's setting. |
 | **Analysis** | | |
@@ -366,7 +366,8 @@ enforces all of it; the page only says it first.
 
 Permanent (308) redirects, in `next.config.ts`, for every address these screens
 used to have: `/upload` and `/converter` → `/convert`; `/replay`, `/replayer`
-and `/hands` → `/library`; `/statistics` and `/graph` → `/stats`. `/` is
+and `/hands` → `/library`; `/stats`, `/statistics` and `/graph` → `/reports`
+(a stat's old drill-down `/stats/<id>` → `/analysis/stats/<id>`). `/` is
 deliberately not redirected — it is the forum now.
 
 ### The converter makes no server requests
@@ -446,7 +447,7 @@ Realtime; signed out, or on `/convert` while not saving, no socket is opened.
   after a reconnect. `/library` reads its first page again and puts the
   hands newer than its top row on top, so the rows in view do not move, and
   counts its chips again (R4.5b; until then: in place at the top, otherwise
-  "N new hands - show"); `/stats`
+  "N new hands - show"); `/reports`
   re-reads and derives statistics for the new hands; the analysis screens
   (`AppFrame live="notify"`) are left alone and offer "N new hands arrived -
   refresh".
@@ -469,16 +470,16 @@ Realtime; signed out, or on `/convert` while not saving, no socket is opened.
 
 ### Phones (R4.5d)
 
-The library, `/stats` (with its opponents panel), a shared hand, its embed
+The library, `/reports`, a shared hand, its embed
 and the replayer work at 375 px on a touch phone, in both languages: no
 sideways page scroll (a wide table scrolls inside its own box), every
 control at least 44 px, fields at 16 px so the page does not zoom. The touch
 sizes are `@media (pointer: coarse)` rules (`packages/ui/styles/controls.css`
 for `.btn`, `.chip-btn`, `.btn--icon` and fields; a few components' own), so
 a mouse or a trackpad sees the old sizes. The one exception is the
-starting-hand grid on `/stats` (169 cells, 22 px each on a phone; every
+starting-hand grid on `/reports` (169 cells, 22 px each on a phone; every
 class is a row of the table under it). Since R4.5c the check also opens
-every breakdown tab of `/stats` and each of its filter panels, and `/players`
+every breakdown tab of `/reports` and each of its filter panels, and `/players`
 (the opt-in, the list, a player open, each of the profile's tabs).
 `packages/ui/screens/responsive.mjs`
 checks it against a local stack (it signs in with a test account and

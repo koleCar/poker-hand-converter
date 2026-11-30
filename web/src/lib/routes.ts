@@ -25,8 +25,13 @@ export const paths = {
   /** Manual hand entry: build a hand action by action. Makes no server requests either. */
   convertManual: () => "/convert/manual",
   library: () => "/library",
-  stats: () => "/stats",
-  /** The shared Players screen (R4.5c): the opponents of your hands. A top-level segment, so `players` is a reserved username (`20270714090000_players_screen.sql`). */
+  /**
+   * Reports: the desktop app's Reports screen ("Statistics" at `/stats` until
+   * 2026-11-30; `next.config.ts` redirects the old address). `tab` is the
+   * breakdown tab (`?tab=`, the app's `#/reports/<tab>`); none is Position.
+   */
+  reports: (tab?: string) => (tab ? `/reports?tab=${encodeURIComponent(tab)}` : "/reports"),
+  /** The shared Players screen (R4.5c): the opponents of your hands, a tab of its own as in the app. A top-level segment, so `players` is a reserved username (`20270714090000_players_screen.sql`). */
   players: () => "/players",
   /**
    * The Analysis tab: the desktop app's Analysis screen (CLAUDE.md "The web

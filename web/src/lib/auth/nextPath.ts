@@ -30,7 +30,8 @@ const ALLOWED: ReadonlySet<string> = new Set([
   paths.home(),
   paths.convert(),
   paths.library(),
-  paths.stats(),
+  paths.reports(),
+  paths.players(),
   paths.analysis(),
   // Analysis opens on Analytics (`/analysis` redirects there), and the Trainer is a tab of its own.
   paths.analysisStats(),

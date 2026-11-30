@@ -32,13 +32,6 @@
   flex-wrap: wrap;
 }
 
-/* Statistics' two screens, Reports and Players (R4.5c, `StatsNav`). */
-.stats-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .stats__head h2 {
   font-size: var(--font-size-3xl);
 }
@@ -276,142 +269,17 @@
   font-size: var(--font-size-sm);
 }
 
-/* ------------------------------------------------------------ opponents */
-
-.stats-opponents__room {
-  display: block;
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--fg-dim);
-}
-
-/* ------------------------------------------------------------- sessions */
-
-.stats-bankroll {
-  margin: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.stats-bankroll svg {
-  width: 100%;
-  height: auto;
-  max-height: 160px;
-}
-
-.stats-bankroll__zero {
-  stroke: var(--line-soft);
-  stroke-dasharray: 3 3;
-}
-
-.stats-bankroll__line {
-  fill: none;
-  stroke: var(--accent-fg);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.stats-up {
-  color: var(--profit-fg);
-}
-
-.stats-down {
-  color: var(--loss-fg);
-}
-
-.stats-opponents__note {
-  display: block;
-  max-width: 22ch;
-  margin-top: 2px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-link);
-  font: inherit;
-  font-size: 11px;
-  font-weight: var(--font-weight-regular);
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-/* A finger (R4.5d): the note link under an opponent's name a full 44 px
-   target, its text where it was. */
-@media (pointer: coarse) {
-  .stats-opponents__note {
-    min-block-size: 44px;
-  }
-}
-
-.stats-note {
-  display: grid;
-  gap: 8px;
-  white-space: normal;
-}
-
-.stats-note textarea,
-.stats-note input {
-  width: 100%;
-}
-
-.stats-note__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* A session row's phone-only pieces (see the phone block below): hidden on
-   a wide screen, where the table has a column for each. */
-.stats-session__meta,
-.stats-session__unit {
-  display: none;
-}
-
 /* ---------------------------------------------------------------- narrow
    Below the desktop layout only; at 900 px and up nothing here applies.
 
-   Up to 899 px: Reports | Players is one row that scrolls rather than wraps.
    Up to 640 px (a phone): the panels are flat sections under a hairline
-   instead of cards, the sessions a two-line list, and the opponents' table keeps the name column in place while
-   the numbers scroll inside the table's own box. */
-
-@media (max-width: 899px) {
-  .stats-nav {
-    flex-wrap: nowrap;
-    gap: var(--space-2);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .stats-nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .stats-nav .chip-btn {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    text-decoration: none;
-  }
-}
+   instead of cards, and a table keeps the name column in place while the
+   numbers scroll inside the table's own box. */
 
 @media (max-width: 640px) {
   .stats {
     position: relative;
     gap: var(--space-5);
-  }
-
-  /* Reports | Players shares the report's header row (on a phone that row
-     is only the Cash | Tournaments toggle, on the right). */
-  .stats-nav {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: 0;
-    z-index: 1;
-    max-width: 55%;
   }
 
   .stats .card.stats-group {
@@ -461,123 +329,5 @@
 
   .stats-table-wrap {
     margin: 0;
-  }
-
-  .stats-opponents__room,
-  .stats-opponents__note {
-    font-size: var(--font-size-sm);
-  }
-
-  /* A 44 px target with its one line centred (and still cut with an ellipsis). */
-  .stats-opponents__note {
-    max-width: 100%;
-    min-block-size: 0;
-    margin-top: 0;
-    line-height: 44px;
-  }
-
-  /* The opponents' search and sample floor: a full-width row under the heading. */
-  .stats-matrix__controls {
-    flex: 1 1 100%;
-    flex-wrap: nowrap;
-    min-width: 0;
-  }
-
-  .stats-matrix__controls .field {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  .stats-matrix__controls .field:first-child {
-    flex-grow: 2;
-  }
-
-  .stats-matrix__controls input,
-  .stats-matrix__controls select {
-    width: 100%;
-    min-width: 0;
-  }
-
-  /* The note editor opens in a row as wide as the table: keep it on screen. */
-  .stats-note {
-    position: sticky;
-    left: 0;
-    max-width: calc(100vw - 2 * var(--space-4));
-  }
-
-  /* ------------------------------------------------ sessions: a list */
-
-  .stats-sessions,
-  .stats-sessions tbody {
-    display: block;
-    white-space: normal;
-  }
-
-  .stats-sessions thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .stats-sessions tr {
-    position: relative;
-    display: grid;
-    grid-template-areas:
-      "day result"
-      "day rate";
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 2px var(--space-3);
-    min-height: 60px;
-    padding: var(--space-2) 0;
-    border-bottom: 1px solid var(--line-soft);
-  }
-
-  .stats-sessions th,
-  .stats-sessions td {
-    padding: 0;
-    border: 0;
-  }
-
-  .stats-sessions tbody th {
-    grid-area: day;
-    position: static;
-    max-width: none;
-    background: none;
-    box-shadow: none;
-    font-size: var(--font-size-lg);
-  }
-
-  .stats-session__wide,
-  .stats-session__time {
-    display: none;
-  }
-
-  .stats-session__meta {
-    display: block;
-    margin-top: 2px;
-    color: var(--fg-dim);
-    font-size: var(--font-size-md);
-    font-weight: var(--font-weight-regular);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .stats-session__result {
-    grid-area: result;
-    font-size: var(--font-size-lg);
-    font-weight: var(--font-weight-semibold);
-  }
-
-  .stats-session__rate {
-    grid-area: rate;
-    color: var(--fg-muted);
-  }
-
-  .stats-session__unit {
-    display: inline;
-    color: var(--fg-dim);
-    font-size: var(--font-size-sm);
   }
 }

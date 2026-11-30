@@ -16,18 +16,19 @@
  *
  * - **The opt-in.** Opponents exist on the web only while opponent
  *   statistics are on (villain rows, about six times the storage of the
- *   hero's own; a setting of the account, `derive_options`, as the
- *   Statistics screen's opponents panel keeps it). Off, the page says what
- *   turning them on costs and does, and turns them on: the setting (which
- *   queues every stored hand on the server), then the server working them
- *   out (`deriveNow`) with the count shown.
+ *   hero's own; a setting of the account, `derive_options`). Off, the page
+ *   says what turning them on costs and does, and turns them on: the setting
+ *   (which queues every stored hand on the server), then the server working
+ *   them out (`deriveNow`) with the count shown. On, one line under the
+ *   screen turns them off again and deletes the rows (`pruneVillainStats`;
+ *   it was in the Statistics screen's opponents panel until 2026-11-30).
  * - **The states**: no database, signed out, a database without the
  *   readers (PGRST202: "not set up"), an error - each says which.
  * - **Live arrival** (R1.10): hands the desktop app syncs while the page is
  *   open are worked out on the server (docs/POOL.md P1); the list reads
  *   again.
- * - **Where it sits**: under the Statistics tab (`stats/StatsNav.tsx`), not
- *   in the bar.
+ * - **Where it sits**: a tab of its own after Reports, as in the desktop
+ *   app's sidebar (it was a switch under "Statistics" until 2026-11-30).
  * - **The open player** is page state, and "hands with this player" parks
  *   the opponent for the library (`library/playerHandoff.ts`) rather than
  *   putting a screen name in the address.
@@ -45,6 +46,7 @@ import {
   DATABASE_NOT_CONFIGURED_MESSAGE,
   isDatabaseConfigured,
   isMissingSchemaError,
+  pruneVillainStats,
 } from "../../lib/db";
 import { deriveNow, setOpponentStats, useOpponentStats } from "../../lib/db/derive";
 import { webPlayersSource } from "../../lib/db/playersSource";
@@ -54,7 +56,6 @@ import { useDict } from "../../lib/i18n/client";
 import type { ArrivalBatch } from "../../lib/live/arrivals";
 import { paths } from "../../lib/routes";
 import { parkPlayerFilter } from "../library/playerHandoff";
-import { StatsNav } from "../stats/StatsNav";
 import "../../styles/stats.css";
 import { Dismissible } from "@rail/ui/notice/Dismissible";
 
@@ -67,7 +68,7 @@ interface PlayersTabProps {
 
 type Phase =
   | { kind: "idle" }
-  | { kind: "working"; done: number }
+  | { kind: "working"; label: string; done: number }
   | { kind: "error"; message: string };
 
 /** Identifiers in the "not set up" notice: names, not prose, so not translated. */
@@ -108,17 +109,32 @@ export function PlayersTab({ refreshToken = 0, arrival = null }: PlayersTabProps
   const reloadKey = `${generation}|${refreshToken}|${arrival?.seq ?? 0}`;
 
   const turnOn = useCallback(async () => {
-    setPhase({ kind: "working", done: 0 });
+    const label = t.opponents.reading;
+    setPhase({ kind: "working", label, done: 0 });
     try {
       await setOpponentStats(true);
       setOverride(true);
-      await deriveNow((progress) => setPhase({ kind: "working", done: progress.processed }));
+      await deriveNow((progress) => setPhase({ kind: "working", label, done: progress.processed }));
       setPhase({ kind: "idle" });
       setGeneration((value) => value + 1);
     } catch (error) {
       setPhase({ kind: "error", message: error instanceof Error ? error.message : String(error) });
     }
-  }, []);
+  }, [t]);
+
+  // Off again: the setting, then the rows go (the hands and the hero's own numbers stay).
+  const turnOff = useCallback(async () => {
+    setOverride(false);
+    setSelected(null);
+    setPhase({ kind: "working", label: t.opponents.removing, done: 0 });
+    try {
+      await setOpponentStats(false);
+      await pruneVillainStats();
+      setPhase({ kind: "idle" });
+    } catch (error) {
+      setPhase({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+    }
+  }, [t]);
 
   const header = (
     <header className="stats__head">
@@ -186,9 +202,9 @@ export function PlayersTab({ refreshToken = 0, arrival = null }: PlayersTabProps
     phase.kind === "working" ? (
       <Dismissible className="notice notice--info stats-coverage rail-fade" role="status" aria-live="polite" messageKey="working">
         <span aria-hidden="true">
-          <RailLoader size="inline" label={t.opponents.reading} delay={0} />
+          <RailLoader size="inline" label={phase.label} delay={0} />
         </span>
-        {t.opponents.reading} {phase.done > 0 ? t.common.hands(phase.done) : ""}
+        {phase.label} {phase.done > 0 ? t.common.hands(phase.done) : ""}
       </Dismissible>
     ) : phase.kind === "error" ? (
       <Dismissible className="notice notice--error" role="alert">
@@ -199,7 +215,6 @@ export function PlayersTab({ refreshToken = 0, arrival = null }: PlayersTabProps
   if (!enabled) {
     return (
       <div className="stats">
-        <StatsNav current="players" />
         {header}
         <section className="card stats-empty">
           <h3>{en.offHeading}</h3>
@@ -222,7 +237,6 @@ export function PlayersTab({ refreshToken = 0, arrival = null }: PlayersTabProps
 
   return (
     <div className="stats">
-      <StatsNav current="players" />
       <PlayersScreen
         key={auth.user?.id ?? ""}
         source={source}
@@ -235,6 +249,7 @@ export function PlayersTab({ refreshToken = 0, arrival = null }: PlayersTabProps
         }}
         title={en.heading}
         titleTag="h2"
+        hideTitle
         notice={status}
         emptyText={phase.kind === "working" ? t.opponents.reading : en.empty}
         notesFootnote={en.notesFootnote}
@@ -256,6 +271,16 @@ export function PlayersTab({ refreshToken = 0, arrival = null }: PlayersTabProps
           )
         }
       />
+      <p className="muted stats-breakdown__note">
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          disabled={phase.kind === "working"}
+          onClick={() => void turnOff()}
+        >
+          {t.opponents.turnOff}
+        </button>
+      </p>
     </div>
   );
 }

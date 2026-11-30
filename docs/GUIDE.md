@@ -329,8 +329,10 @@ hand: your other hands, statistics and reports stay private.
 
 > Tutorial video: _coming soon_ (id: `stats`)
 
-**Statistics** (`/stats`) is the report over the hands in your library. It is
-the same screen as the desktop app's Reports.
+**Reports** (`/reports`; it was Statistics at `/stats`, which still leads
+here) is the report over the hands in your library. It is the same screen as
+the desktop app's Reports, with the same tabs; the breakdown tab you pick is
+kept in the address (`?tab=`).
 
 ### What you see
 
@@ -345,11 +347,10 @@ the same screen as the desktop app's Reports.
    sample.
 5. **Breakdowns**: position, pot type, stack depth, the 13 x 13 starting-hand
    grid, players, street, stakes, table size, room, game.
-6. **Sessions** and **Opponents** panels over the same filter.
 
-A line above says how much of your library the numbers cover ("N of M hands
-are not in these numbers yet") with **Rebuild statistics** if they fall
-behind. Hands are added to the statistics as they are saved.
+Hands are worked out on the server as they are saved; while some are still
+waiting, a line above says how many ("N hands still being processed") and
+the numbers fill in as it counts down.
 
 ### Reading a number
 
@@ -382,16 +383,10 @@ each player's equity instead of by the cards that came. Compare it with your
 real result to see how much of a good or bad run was the deck. It is the same
 money split another way: over all players it adds up to the same total.
 
-### Sessions
-
-A session ends at a break longer than 30 minutes. The Sessions panel lists
-each one with its length, tables, result and bankroll line.
-
 ### Plan limits
 
 On Free (once enforced) the summary, every statistic and the graph stay open;
-the situation breakdowns, sessions, opponents and the Players screen show the
-Pro lock.
+the situation breakdowns and the Players screen show the Pro lock.
 
 ---
 
@@ -399,15 +394,16 @@ Pro lock.
 
 > Tutorial video: _coming soon_ (id: `players`)
 
-**Players** (the Statistics / Players switch, `/players`) lists the opponents
-in your hands and your result against each.
+**Players** (`/players`, its own tab after Reports, as in the desktop app)
+lists the opponents in your hands and your result against each.
 
 ### Turning it on
 
 Opponent statistics store a row per opponent per hand (about six times the
 space of your own statistics), so on the web they are **off until you turn
-them on** (**Turn on opponent statistics**). Turning them off later deletes
-those rows; your hands and your own numbers are untouched.
+them on** (**Turn on opponent statistics**). Turning them off later (the
+button at the foot of the page) deletes those rows; your hands and your own
+numbers are untouched.
 
 ### Using it
 
@@ -417,8 +413,7 @@ those rows; your hands and your own numbers are untouched.
 2. Open one for their profile: hands together, first and last seen, your
    result against them, their statistics with reliability, their rows by
    position, stake, table size and game.
-3. Add a **private note** (and tags in the Opponents panel). Notes are visible
-   only to you.
+3. Add a **private note**. Notes are visible only to you.
 4. **Hands with this player** opens your library filtered to that player.
 
 Limits: opponents of GGPoker (names change between sessions) are counted but

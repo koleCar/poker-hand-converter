@@ -23,7 +23,7 @@ import { recentPublishedHands } from "../lib/server/published";
  *  * `/h/:slug` — a capability URL. Enumerating them into a public XML file is
  *    the exact inverse of the property that makes sharing safe. See
  *    `app/h/[slug]/page.tsx`.
- *  * `/library`, `/stats`, `/analysis` (apart from `/analysis/learn` and
+ *  * `/library`, `/reports`, `/players`, `/analysis` (apart from `/analysis/learn` and
  *    `/analysis/charts`) — one
  *    account's own rows behind RLS. A crawler sees a sign-in prompt, which is
  *    a soft 404 with extra steps.

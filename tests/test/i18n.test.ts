@@ -41,8 +41,6 @@ describe("stats namespace", () => {
       "Još se obrađuje 1 ruka.", "Još se obrađuju 3 ruke.", "Još se obrađuje 5 ruku.",
     ]);
     expect(en.stats.coverage.processing(82054)).toBe("82,054 hands still being processed.");
-    expect(hr.stats.opponents.overHands(1)).toBe("kroz 1 ruku");
-    expect(hr.stats.sessions.gap(60)).toBe("1 sata");
   });
 });
 

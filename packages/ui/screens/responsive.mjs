@@ -1,5 +1,5 @@
 // The phone check of R4.5 (docs/RAIL-PLAN.md R4.5b, R4.5d): the web's Hands,
-// Reports (`/stats`, the opponents panel in it), Players (`/players`, R4.5c),
+// Reports (`/reports`), Players (`/players`, R4.5c),
 // Analysis' Top leaks (`/analysis/leaks`, R5.2), a shared hand and its
 // embed, a tournament hand's push/fold panel and its settings form (R5.5,
 // `RAIL_CHECK_ICM=<hand id>:<action index>` - a decision the push/fold game
@@ -176,9 +176,9 @@ for (const locale of ["en", "hr"]) {
 
   // Reports (the shared screen since R4.5c): the screen, each breakdown tab
   // (the starting hands' grid among them) and every filter panel.
-  await page.goto(`${BASE}/stats`);
+  await page.goto(`${BASE}/reports`);
   await page.locator("main button[role=tab][aria-controls]").first().waitFor({ timeout: 60000 });
-  await report("/stats");
+  await report("/reports");
   const statsChips = page.getByRole("toolbar").locator("button[aria-haspopup=dialog]");
   for (let i = 0; i < (await statsChips.count()); i++) {
     await statsChips.nth(i).click();
@@ -186,16 +186,16 @@ for (const locale of ["en", "hr"]) {
     const box = await page.locator("div[role=dialog]").last().boundingBox();
     if (!box || box.x < 0 || box.x + box.width > 375.5) {
       failures++;
-      console.log(`NOT OK - ${locale} /stats filter panel ${i} is outside the screen`);
+      console.log(`NOT OK - ${locale} /reports filter panel ${i} is outside the screen`);
     }
     await page.keyboard.press("Escape");
   }
-  console.log(`ok - ${locale} /stats: ${await statsChips.count()} filter panels inside the screen`);
+  console.log(`ok - ${locale} /reports: ${await statsChips.count()} filter panels inside the screen`);
   // The breakdown's tabs (they control a panel; the shell's own navigation does not).
   const tabs = page.locator("main button[role=tab][aria-controls]");
   for (let i = 0; i < (await tabs.count()); i++) {
     await tabs.nth(i).click();
-    await report(`/stats, breakdown "${(await tabs.nth(i).innerText()).trim()}"`);
+    await report(`/reports, breakdown "${(await tabs.nth(i).innerText()).trim()}"`);
   }
 
   // Players (the shared screen since R4.5c): the opt-in when opponent

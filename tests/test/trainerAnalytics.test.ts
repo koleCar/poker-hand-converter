@@ -440,7 +440,7 @@ function host(locale: "en" | "hr"): TrainerHost {
   return {
     t: locale === "en" ? trainerEn : trainerHr,
     locale: locale === "en" ? "en-GB" : "hr-HR",
-    analyticsHref: (stat: string) => `/stats/${stat}`,
+    analyticsHref: (stat: string) => `/analysis/stats/${stat}`,
   } as unknown as TrainerHost;
 }
 
@@ -478,7 +478,7 @@ describe("the From Analytics bar and the goal panel (Step 9)", () => {
     expect(html).toContain("BB vs SB");
     expect(html).toContain("Facing 20–40% of the pot");
     expect(html).toContain("costs you −1.30 bb/100");
-    expect(html).toContain('href="/stats/flop_fold_vs_bet"');
+    expect(html).toContain('href="/analysis/stats/flop_fold_vs_bet"');
   });
 
   it("show your rate here, the target and this drill's rate, counting as answers come (EN, HR)", () => {

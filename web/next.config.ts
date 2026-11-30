@@ -58,9 +58,13 @@ const nextConfig: NextConfig = {
       { source: "/replayer", destination: "/library", permanent: true },
       { source: "/hands", destination: "/library", permanent: true },
 
-      // Spellings of /stats the old ALIASES table carried.
-      { source: "/statistics", destination: "/stats", permanent: true },
-      { source: "/graph", destination: "/stats", permanent: true },
+      // Statistics became Reports, the desktop app's name (2026-11-30), with
+      // the spellings the old ALIASES table carried. A stat's old drill-down
+      // (`/stats/<id>`, while Analytics stood in for Reports) is Analytics'.
+      { source: "/stats", destination: "/reports", permanent: true },
+      { source: "/stats/:stat", destination: "/analysis/stats/:stat", permanent: true },
+      { source: "/statistics", destination: "/reports", permanent: true },
+      { source: "/graph", destination: "/reports", permanent: true },
 
       // Analysis follows the desktop app (2026-11-30): Analytics is its first
       // tab and the default, so `/analysis` opens it (not permanent: it is the

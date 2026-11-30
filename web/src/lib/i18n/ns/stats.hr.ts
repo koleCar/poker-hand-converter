@@ -28,22 +28,8 @@ export const statsHr: Dict["stats"] = {
     unknownStakes: "Nepoznat limit",
   },
 
-  columns: {
-    vpip: { head: "VPIP", title: "Dobrovoljno uložen novac u pot" },
-    pfr: { head: "PFR", title: "Raise preflop" },
-    rfi: { head: "RFI", title: "Prvi raise u neotvoreni pot" },
-    threeBet: { head: "3-bet", title: "3-bet protiv jednog raisea" },
-    foldToThreeBet: { head: "F3B", title: "Fold na 3-bet nakon otvaranja" },
-    steal: { head: "Steal", title: "Pokušaj steala s CO, BTN ili SB" },
-    cbet: { head: "Cbet", title: "Continuation bet na flopu" },
-    foldToCbet: { head: "FvCb", title: "Fold na continuation bet na flopu" },
-    af: { head: "AF", title: "Postflop (betovi + raiseovi) / callovi" },
-    wtsd: { head: "WTSD", title: "Došao/la do showdowna nakon viđenog flopa" },
-    wsd: { head: "W$SD", title: "Dobiven novac na showdownu" },
-  },
-
   tab: {
-    heading: "Statistika",
+    heading: "Izvještaji",
     sample: (count: number, version: string) => `${hands(count)} · ${version}`,
     signInHeading: "Prijavi se da vidiš svoju statistiku",
     signInBody:
@@ -186,61 +172,11 @@ export const statsHr: Dict["stats"] = {
     },
   },
 
-  sessions: {
-    heading: "Sesije",
-    loading: "Učitavam sesije…",
-    breakLongerThan: "Pauza dulja od",
-    gap: (minutes: number) =>
-      minutes < 60
-        ? `${minutes} ${plural(minutes, "minute", "minute", "minuta")}`
-        : `${minutes / 60} ${plural(minutes / 60, "sata", "sata", "sati")}`,
-    bankrollCaption: (sessions: number) =>
-      `Bankroll kroz ${num(sessions)} ${plural(sessions, "sesiju", "sesije", "sesija")}:`,
-    bankrollAria: (amount: string, sessions: number) =>
-      `Bankroll, ${amount} kroz ${sessions} ${plural(sessions, "sesiju", "sesije", "sesija")}`,
-    session: "Sesija",
-    length: "Trajanje",
-    tables: "Stolovi",
-    duration: (minutes: number) =>
-      minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`,
-    showLatest: "Prikaži samo najnovije",
-    showAll: (sessions: number) => `Prikaži sve sesije (${num(sessions)})`,
-  },
-
   opponents: {
-    heading: "Protivnici",
-    loading: "Učitavam protivnike…",
-    offBody:
-      "HUD za svakog regulara protiv kojeg si igrao/la i koliko dobivaš ili gubiš protiv svakog od njih. Sprema po jedan redak za svakog protivnika u svakoj ruci — otprilike šest puta više prostora nego tvoja vlastita statistika — pa je isključen dok ga ne uključiš. Ako ga kasnije isključiš, ti se redci brišu; tvoje ruke i tvoje brojke u svakom slučaju ostaju netaknute.",
     turnOn: "Uključi statistiku protivnika",
-    storageRefused: "Ovaj preglednik nije htio spremiti postavku (privatni način?).",
     reading: "Čitam protivnike iz tvojih ruku…",
     removing: "Uklanjam statistiku protivnika…",
-    findPlayer: "Pronađi igrača",
-    screenName: "Nadimak",
-    atLeast: "Najmanje",
-    anySample: "bilo koji uzorak",
-    player: "Igrač",
-    youVsThem: { head: "Ti protiv njih", title: "Tvoj rezultat u rukama u kojima su i oni dobili karte" },
-    addNote: "Dodaj privatnu bilješku",
-    noteButton: "+ bilješka",
-    overHands: (count: number) => `kroz ${handsAcc(count)}`,
-    nobodyByThatName: "U ovom uzorku nema nikoga s tim imenom.",
-    noOpponents: "U ovom uzorku još nema protivnika.",
-    opaque: (count: number) =>
-      `Protivničke ruke iz soba koje skrivaju imena između sesija (GGPoker) nisu prikazane, njih ${num(count)} — isti nadimak u dvije sesije mogu biti dvije različite osobe.`,
-    positional: "Sobe koje sjedala označavaju pozicijom (Ignition) nikad ne bilježe protivnike.",
-    scopeNote:
-      "Ova tablica prati čipove Soba i Ulozi kad je odabran po jedan te jedan format igre (prvi od nekoliko), nikad cash i turnire zajedno; datumi, pozicije i ostali čipovi je ne sužavaju.",
     turnOff: "Isključi i obriši statistiku protivnika",
-    note: {
-      label: "Bilješka (vidiš je samo ti)",
-      tags: "Oznake, odvojene zarezom",
-      tagsPlaceholder: "nit, station, reg",
-      save: "Spremi",
-      delete: "Obriši bilješku",
-      cancel: "Odustani",
-    },
   },
 
   players: {
@@ -249,7 +185,7 @@ export const statsHr: Dict["stats"] = {
     signInBody: "Protivnici se čitaju iz ruku u tvojoj biblioteci, pa trebaju račun kojem pripadaju.",
     offHeading: "Statistika protivnika je isključena",
     offBody:
-      "Igrači navode protivnike iz tvojih ruku u sobama koje prikazuju korisnička imena, njihovu statistiku i tvoj rezultat protiv svakog. Dolaze iz statistike protivnika: redak po protivniku po ruci, otprilike šest puta više prostora od tvoje vlastite statistike, pa je isključena dok je ne uključiš. Možeš je opet isključiti pod Statistika, Protivnici; tvoje ruke i tvoji brojevi ostaju netaknuti.",
+      "Igrači navode protivnike iz tvojih ruku u sobama koje prikazuju korisnička imena, njihovu statistiku i tvoj rezultat protiv svakog. Dolaze iz statistike protivnika: redak po protivniku po ruci, otprilike šest puta više prostora od tvoje vlastite statistike, pa je isključena dok je ne uključiš. Možeš je opet isključiti na dnu ove stranice; tvoje ruke i tvoji brojevi ostaju netaknuti.",
     empty:
       "Još nema protivnika. Pojavljuju se ovdje kako tvoje ruke iz soba koje prikazuju korisnička imena dobivaju statistiku protivnika.",
     notInstalledBefore: "Tvoje ruke su sigurne: ovaj zaslon čita sažetke protivnika koji stižu s vlastitom migracijom. Primijeni ",

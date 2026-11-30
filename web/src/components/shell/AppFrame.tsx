@@ -62,8 +62,8 @@ interface AppFrameProps {
    * has to agree with the bar: an old bookmark or a stale link lands on the
    * converter instead of a screen that is one sign-in gate all the way down.
    *
-   * Deliberately false for `/stats`, which renders and explains itself instead
-   * — "sign in", "nothing saved yet", "statistics are not set up on this
+   * Deliberately false for `/reports`, which renders and explains itself instead
+   * — "sign in", "nothing saved yet", "reports are not set up on this
    * database". Bouncing someone to the converter there would answer a question
    * they asked by pretending they did not.
    */
@@ -74,7 +74,7 @@ interface AppFrameProps {
    * (R4.3: uploads in the account's other tabs, the desktop app syncing).
    *
    * - `true`: the screen re-reads on its own from `arrival` (`/library`,
-   *   `/stats`).
+   *   `/reports`).
    * - `"notify"`: the screen is not touched; the strip offers "N new hands
    *   arrived - refresh", which bumps `refreshToken` (the analysis screens,
    *   whose re-read is a visible reload).
@@ -86,9 +86,9 @@ interface AppFrameProps {
   /**
    * The Pro feature the screen is (R6.2). When the database would refuse it
    * - enforcement on and the account's plan without it - the screen shows
-   * the lock instead of a page of refusals. Defaults from the tab: Analysis
-   * and the Trainer are `analysis`, Learn is `learn`; `null` opts out. Never shown while
-   * enforcement is off.
+   * the lock instead of a page of refusals. Defaults from the tab: Players is
+   * `reports_full`, Analysis and the Trainer are `analysis`, Learn is
+   * `learn`; `null` opts out. Never shown while enforcement is off.
    */
   feature?: Feature | null;
   /** Edge to edge (`AppShell.wide`). */
@@ -97,14 +97,19 @@ interface AppFrameProps {
 }
 
 /** The Pro feature each tab is, unless the screen says otherwise. */
-const TAB_FEATURE: Partial<Record<ShellTab, Feature>> = { analysis: "analysis", trainer: "analysis", learn: "learn" };
+const TAB_FEATURE: Partial<Record<ShellTab, Feature>> = {
+  players: "reports_full",
+  analysis: "analysis",
+  trainer: "analysis",
+  learn: "learn",
+};
 
 /**
  * The last stored-hand count this tab read, and for whom.
  *
  * Every route mounts its own `AppFrame` (and a `loading.tsx` boundary mounts
  * one more in between), so without this each navigation started from "count
- * unknown": the library, statistics and analysis tabs dropped out of the bar
+ * unknown": the library, Reports and Analysis tabs dropped out of the bar
  * and came back a beat later, on every tab press. Starting from the last
  * answer keeps the bar still; the count is still re-read on mount.
  *

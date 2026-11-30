@@ -27,7 +27,6 @@ import {
   type SeatCounters,
 } from "../stats";
 import type { PhfHand } from "../phf/types";
-import type { HandFilter } from "@rail/ui/hands/model";
 import { currentUserId, requireUserId, rpc } from "./client";
 import {
   handDerivation,
@@ -217,8 +216,6 @@ const num = (value: unknown): number =>
     : typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))
       ? Number(value)
       : 0;
-const maybeNum = (value: unknown): number | null =>
-  value === null || value === undefined ? null : num(value);
 const str = (value: unknown): string | null =>
   typeof value === "string" && value.length > 0 ? value : null;
 
@@ -338,75 +335,6 @@ export async function pruneVillainStats(): Promise<number> {
   return total;
 }
 
-/* ------------------------------------------------------------- sessions - */
-
-export interface StatsSession {
-  startedAt: string;
-  endedAt: string;
-  hands: number;
-  tables: number;
-  /** Null when the scope mixes chips and cash. */
-  netBbMilli: number | null;
-  /** Minor units; null across currencies or chips-with-cash. */
-  net: number | null;
-}
-
-export interface StatsSessions {
-  gapMinutes: number;
-  /** Newest first. */
-  sessions: StatsSession[];
-  mixedUnitKind: boolean;
-  mixedCurrency: boolean;
-  currency: string | null;
-  currencyMinorUnits: number | null;
-}
-
-/**
- * The same sessions over the shared screens' filter (`report_sessions`,
- * R4.5c): every chip of the Reports screen, the dates and the options, read
- * from the hero's report rows in time order.
- */
-export async function fetchReportSessions(filter: HandFilter, gapMinutes = 30): Promise<StatsSessions> {
-  const empty: StatsSessions = {
-    gapMinutes,
-    sessions: [],
-    mixedUnitKind: false,
-    mixedCurrency: false,
-    currency: null,
-    currencyMinorUnits: null,
-  };
-  if (!(await currentUserId())) {
-    return empty;
-  }
-  const payload = await rpc<Row | null>("report_sessions", {
-    p_filter: { ...filter, statsVersion: STATS_VERSION },
-    p_gap_minutes: gapMinutes,
-  });
-  return sessionsOf(payload, empty);
-}
-
-function sessionsOf(payload: Row | null, empty: StatsSessions): StatsSessions {
-  if (!payload) {
-    return empty;
-  }
-  const gapMinutes = empty.gapMinutes;
-  return {
-    gapMinutes: num(payload.gapMinutes) || gapMinutes,
-    sessions: (Array.isArray(payload.sessions) ? (payload.sessions as Row[]) : []).map((row) => ({
-      startedAt: str(row.startedAt) ?? "",
-      endedAt: str(row.endedAt) ?? "",
-      hands: num(row.hands),
-      tables: num(row.tables),
-      netBbMilli: maybeNum(row.netBbMilli),
-      net: maybeNum(row.net),
-    })),
-    mixedUnitKind: payload.mixedUnitKind === true,
-    mixedCurrency: payload.mixedCurrency === true,
-    currency: str(payload.currency),
-    currencyMinorUnits: maybeNum(payload.currencyMinorUnits),
-  };
-}
-
 /* ---------------------------------------------------------------- notes - */
 
 export interface PlayerNote {
@@ -415,10 +343,6 @@ export interface PlayerNote {
   note: string;
   tags: string[];
   updatedAt?: string;
-}
-
-export function myPlayerNotes(site?: string) {
-  return rpc<PlayerNote[]>("my_player_notes", site ? { p_site: site } : {});
 }
 
 /** Writes, or with an empty note and no tags clears, the caller's note on a player. */

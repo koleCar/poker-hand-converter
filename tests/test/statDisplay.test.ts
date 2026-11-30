@@ -309,9 +309,6 @@ function hardCodedStats(line: string): string[] {
 const KNOWN: Record<string, number> = {
   // (R4.5c: the web's breakdown table, 6, went with the shared Reports
   // screen, whose columns are definitions.)
-  // Opponents table: thin-sample marks from opportunity counters (`< 20`; the
-  // scan sees the line that names the pair).
-  "web/src/components/stats/OpponentsPanel.tsx": 1,
   // The learn module's pool statistics: [made, opp] pairs over population data.
   "web/src/lib/learn/pool.ts": 8,
   // A villain's VPIP inputs handed to the analysis's player-type heuristic.
