@@ -55,6 +55,20 @@ const POST_WORD: Record<string, string> = { "small-blind": "SB", "big-blind": "B
 
 const STREET_OF = (cards: number) => (cards >= 5 ? "river" : cards === 4 ? "turn" : "flop");
 
+/**
+ * The trainer's felt always runs edge to edge: a short, wide box (two tables
+ * side by side) is a wide table, not the replayer's square token, which left
+ * the seats crowded in the middle and the numbers hard to read. Only a box
+ * too narrow for a ring of plates is drawn compact.
+ */
+const NARROW_PX = 320;
+function trainerShape(width: number, height: number): TableShape {
+  if (width > 0 && width < NARROW_PX) return "compact";
+  // Wide from its own ratio up; below it the classic felt stretches sideways, so it still fills the box.
+  if (width >= height) return width / height >= 16 / 9 ? "wide" : "classic";
+  return shapeFor(width, height);
+}
+
 /** Pills cleared: a new street, or the chips swept in. */
 const cleared = (seats: SeatFrameState[], extra: Partial<SeatFrameState> = {}) =>
   seats.map((seat) => ({ ...seat, lastAction: null, lastActionTone: "neutral" as const, isActing: false, ...extra }));
@@ -300,7 +314,7 @@ export function TrainerTable({
     if (!node || typeof ResizeObserver === "undefined") return;
     const measure = () => {
       const box = node.getBoundingClientRect();
-      setShape(shapeFor(box.width, box.height));
+      setShape(trainerShape(box.width, box.height));
     };
     measure();
     const observer = new ResizeObserver(measure);

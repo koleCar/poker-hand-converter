@@ -1051,6 +1051,7 @@
 }
 
 .spot[data-compact] {
+  container-type: inline-size;
   padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2);
@@ -1135,8 +1136,23 @@
   border-radius: var(--radius-3);
 }
 
+/* Two to four tables: each box takes its height from its own width (the
+   spot is the container), so the felt keeps one wide shape at every window
+   size instead of a short strip (a low window) or a square token. Still one
+   height per table for every spot and state, since the width does not change
+   on an answer. The floor is what the replayer's cards need: it sizes them
+   from the felt's height less about 10.5rem of plates, so a lower box draws
+   the hand at a few pixels. */
 .table[data-compact] {
-  --trainer-table-block: clamp(11rem, 30svh, 17rem);
+  --trainer-table-block: clamp(15.5rem, 100cqi / 2.2, 22rem);
+}
+
+/* Edge to edge: the felt takes the stage's whole width at every size instead
+   of stopping at the shape's widest ratio. Sizes are in `u` (the felt's
+   shorter side), so a wider felt only spreads the seats apart. `cqi` here
+   measures the stage, the container this box is sized by. */
+.table [class~="rp__fit"] {
+  inline-size: 100cqi;
 }
 
 /* Positions name the seats; the trainer's screen names are left empty. */
