@@ -232,3 +232,72 @@ export function solverLinkOf(decisions: readonly DecisionAnalysis[], decision: D
     exact: !mapped || firstCard < 0,
   };
 }
+
+const RANKS = "23456789TJQKA";
+const SUITS = "cdhs";
+
+/** A hand's board carried onto the library's representative of its flop: the flop to show, and every other card's stand-in. */
+export interface CarriedFlop {
+  /** The representative, in the hand's own suits (its suit pattern is the hand's flop's). */
+  flop: string;
+  /** A card of the hand (turn, river, the hero's) as it sits on the representative. */
+  card(card: string): string;
+}
+
+/**
+ * The hand's flop matched onto its representative (same texture class, so
+ * the same pairing and suit pattern): the representative is re-suited into
+ * the hand's suits, and the ranks are mapped one to one - the flop's to the
+ * representative's (higher to higher where the pairing allows), the rest in
+ * order onto the ranks left. Every other card keeps its suit and takes its
+ * rank's stand-in: a turn that pairs the flop pairs the representative the
+ * same way, a flush card stays one, and no two cards collide.
+ *
+ * Null when the two flops do not share a pattern (never in one class).
+ */
+export function carryOntoFlop(own: readonly string[], representative: string): CarriedFlop | null {
+  const rep = representative.match(/[2-9TJQKA][cdhs]/g) ?? [];
+  if (own.length !== 3 || rep.length !== 3 || ![...own, ...rep].every((c) => CARD_RE.test(c))) return null;
+  const rank = (c: string) => RANKS.indexOf(c[0]);
+  const same = (cards: readonly string[], i: number, j: number, at: 0 | 1) => cards[i][at] === cards[j][at];
+  const orders: Array<[number, number, number]> = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ];
+  const pairs: Array<[number, number]> = [
+    [0, 1],
+    [0, 2],
+    [1, 2],
+  ];
+  let best: [number, number, number] | null = null;
+  let bestOrder = -1;
+  for (const order of orders) {
+    // Own card i stands as the representative's card order[i]: the pairing and the suits must match.
+    if (!pairs.every(([i, j]) => same(own, i, j, 0) === same(rep, order[i], order[j], 0))) continue;
+    if (!pairs.every(([i, j]) => same(own, i, j, 1) === same(rep, order[i], order[j], 1))) continue;
+    const kept = pairs.filter(([i, j]) => Math.sign(rank(own[i]) - rank(own[j])) === Math.sign(rank(rep[order[i]]) - rank(rep[order[j]]))).length;
+    if (kept > bestOrder) {
+      best = order;
+      bestOrder = kept;
+    }
+  }
+  if (!best) return null;
+  const order = best;
+  // Suits: the representative's suit of each flop card back to the hand's own.
+  const suitBack = new Map<string, string>();
+  own.forEach((c, i) => suitBack.set(rep[order[i]][1], c[1]));
+  const freeOwn = [...SUITS].filter((s) => ![...suitBack.values()].includes(s));
+  for (const s of SUITS) if (!suitBack.has(s)) suitBack.set(s, freeOwn.shift()!);
+  // Ranks: the flop's to the representative's, the rest in order onto the ranks left.
+  const rankTo = new Map<string, string>();
+  own.forEach((c, i) => rankTo.set(c[0], rep[order[i]][0]));
+  const fromLeft = [...RANKS].filter((r) => !rankTo.has(r));
+  const toLeft = [...RANKS].filter((r) => ![...rankTo.values()].includes(r));
+  fromLeft.forEach((r, i) => rankTo.set(r, toLeft[i]));
+  const flop = own.map((_, i) => `${rep[order[i]][0]}${suitBack.get(rep[order[i]][1])}`).join("");
+  return { flop, card: (c: string) => (CARD_RE.test(c) ? `${rankTo.get(c[0])}${c[1]}` : c) };
+}

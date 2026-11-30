@@ -1137,6 +1137,9 @@ export const en = {
       solverNone: "The Solver has no spot here: three or more saw the flop, or no table or line of the hand is in the charts.",
       /** The Solver tab opened from a hand on a spot that stands in for it (`solver/handSpot.ts`). */
       spotNote: {
+        board: "≈ similar flop",
+        boardTitle:
+          "The library has no solve of this flop: the spot is shown on the nearest flop it holds, with the turn, river and the hero's cards carried over (a card pairing the flop pairs it here too, a flush card stays one).",
         flop: "≈ last flop decision",
         flopTitle:
           "The library has no turn or river of this flop (it was read from a similar flop): this is the hero's last flop decision.",

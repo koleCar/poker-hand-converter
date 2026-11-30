@@ -98,10 +98,11 @@ export function Solver() {
 }
 
 /** What a hand's link shows in place of its spot (`handSpot.ts`): one quiet line, the reason in its title. */
-function LinkNote({ approx, set, handDepth }: { approx: "flop" | "preflop" | null; set: string | null; handDepth: number | null }) {
+function LinkNote({ approx, set, handDepth }: { approx: "board" | "flop" | "preflop" | null; set: string | null; handDepth: number | null }) {
   const t = useT().hands.panel.spotNote;
   const depth = set ? /-(\d{1,3})bb(?:-|$)/.exec(set) : null;
   const parts: Array<{ text: string; title: string }> = [];
+  if (approx === "board") parts.push({ text: t.board, title: t.boardTitle });
   if (approx === "flop") parts.push({ text: t.flop, title: t.flopTitle });
   if (approx === "preflop") parts.push({ text: t.preflop, title: t.preflopTitle });
   if (depth && handDepth !== null) parts.push({ text: t.depth(Number(depth[1]), handDepth), title: t.depthTitle });

@@ -9,8 +9,10 @@
  *   the solve the spot was dealt from;
  * - turn and river: the hand's line from the flop on (`handWalk`), which the
  *   library follows onto the turn it solves live and that turn's river. A
- *   flop the library holds only by its representative stops at the turn's
- *   deal (`approx: "flop"`);
+ *   flop the library holds only by its representative carries the spot onto
+ *   it (`carryOntoFlop`: the turn, river and the hero's cards on the
+ *   representative, `approx: "board"`), so the Solver still opens at the
+ *   hero's turn or river decision;
  * - a postflop spot whose flop the library does not hold at all: the preflop
  *   line it went to the flop on (`approx: "preflop"`).
  *
@@ -18,7 +20,7 @@
  */
 
 import { chartLineOf, chunkFor, flopPair, type FlopLibrary } from "../analysis/flopLibrary";
-import { encodeWalk, handWalk } from "../analysis/solverWalk";
+import { carryOntoFlop, encodeWalk, handWalk } from "../analysis/solverWalk";
 import type { ChartSet } from "../charts";
 import { buildContext } from "../stats/context";
 import type { TrainerSpot } from "./jobs";
@@ -34,8 +36,13 @@ export interface TrainerSolverLink {
   path: string | null;
   /** A turn or river spot's line from the flop (`x-b33-c-Kh-x`). */
   walk: string | null;
-  /** What the link stands in for when it is not the spot itself: its flop, or its preflop line. */
-  approx: "flop" | "preflop" | null;
+  /**
+   * What the link stands in for when it is not the spot itself: its board on
+   * a similar flop, its last flop decision, or its preflop line.
+   */
+  approx: "board" | "flop" | "preflop" | null;
+  /** The hero's cards as the link shows them (on a similar flop: carried onto it); null for the spot's own. */
+  cards?: string | null;
 }
 
 export function trainerSolverLink(spot: TrainerSpot, charts: ChartSet, library: FlopLibrary | null): TrainerSolverLink | null {
@@ -57,15 +64,28 @@ export function trainerSolverLink(spot: TrainerSpot, charts: ChartSet, library: 
   // Every action of the spot's hand is before the hero's decision: the hand stops there.
   const steps = handWalk(spot.hand, { street: spot.kind, actionIndex: Number.POSITIVE_INFINITY, facts: { board: spot.board } });
   if (!steps) return { set: want.set, line: want.line.key, flop, path: null, walk: null, approx: "flop" };
-  // A representative flop has none of the spot's turns and rivers: its walk stops at the turn's deal.
+  if (want.exact) return { set: want.set, line: want.line.key, flop, path: null, walk: encodeWalk(steps) || null, approx: null };
+  // A representative flop has none of the spot's turns and rivers: the spot is carried onto it, cards and all.
+  const carried = own.length === 6 ? carryOntoFlop(spot.board.slice(0, 3), want.flop) : null;
+  if (carried) {
+    return {
+      set: want.set,
+      line: want.line.key,
+      flop: carried.flop,
+      path: null,
+      walk: encodeWalk(steps.map((step) => (step.kind === "card" ? { kind: "card", card: carried.card(step.card) } : step))) || null,
+      approx: "board",
+      cards: spot.cards.map(carried.card).join(""),
+    };
+  }
+  // Without a match its walk stops at the turn's deal.
   const firstCard = steps.findIndex((step) => step.kind === "card");
-  const cut = !want.exact && firstCard >= 0;
   return {
     set: want.set,
     line: want.line.key,
     flop,
     path: null,
-    walk: encodeWalk(cut ? steps.slice(0, firstCard) : steps) || null,
-    approx: cut ? "flop" : null,
+    walk: encodeWalk(firstCard >= 0 ? steps.slice(0, firstCard) : steps) || null,
+    approx: firstCard >= 0 ? "flop" : null,
   };
 }

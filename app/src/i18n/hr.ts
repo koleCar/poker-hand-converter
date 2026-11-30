@@ -1097,6 +1097,9 @@ export const hr: Dict = {
       solverLooking: "Tražim spot…",
       solverNone: "Solver ovdje nema spot: flop su vidjela tri ili više igrača, ili ni stol ni linija ruke nisu u chartovima.",
       spotNote: {
+        board: "≈ sličan flop",
+        boardTitle:
+          "Library nema solve ovog flopa: spot je prikazan na najbližem flopu koji ima, s prenesenim turnom, riverom i heroovim kartama (karta koja parira flop parira i ovaj, flush karta ostaje flush karta).",
         flop: "≈ zadnja odluka na flopu",
         flopTitle:
           "Library nema turn ni river ovog flopa (pročitan je sa sličnog flopa): ovo je heroova zadnja odluka na flopu.",
