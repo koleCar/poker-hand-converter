@@ -14,6 +14,8 @@ import { Dismissible } from "@rail/ui/notice/Dismissible";
 
 interface OutputPanelProps {
   built: BuildResult | null;
+  /** Why there is no hand yet, when it is not just unfinished action. */
+  notReady?: string;
   /** Set once this exact hand is in the library; `id` is its row when known. */
   stored: { id: string | null } | null;
   onStored: (id: string | null) => void;
@@ -28,7 +30,7 @@ interface OutputPanelProps {
  * server, and only when the user asks, exactly like the paste box on
  * `/convert` (`upload/SingleHandPanel.tsx`, whose save flow this follows).
  */
-export function OutputPanel({ built, stored, onStored, onSaved }: OutputPanelProps) {
+export function OutputPanel({ built, notReady, stored, onStored, onSaved }: OutputPanelProps) {
   const dict = useDict();
   const t = dict.manual.output;
   const auth = useAuth();
@@ -72,7 +74,7 @@ export function OutputPanel({ built, stored, onStored, onSaved }: OutputPanelPro
     return (
       <section className="card">
         <h2 className={styles.heading}>{t.heading}</h2>
-        <p className={styles.dim}>{t.notReady}</p>
+        <p className={notReady ? styles.needCards : styles.dim}>{notReady ?? t.notReady}</p>
       </section>
     );
   }
