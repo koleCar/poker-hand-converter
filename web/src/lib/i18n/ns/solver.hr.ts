@@ -232,9 +232,9 @@ export const solverHr: Dict["solver"] = {
     include: "Uključi",
     exclude: "Isključi",
     clear: "Očisti",
-    offsuit: "Offsuit",
+    single: "Single",
     suited: "Suited",
-    suit: (suit: string, suited: boolean) => (suited ? `Suited ${suit}${suit}` : `Offsuit s ${suit}`),
+    suit: (suit: string, suited: boolean) => (suited ? `Suited ${suit}${suit}` : `Barem jedan ${suit}`),
     andAbove: (label: string) => `${label} i sve iznad`,
     forPlayer: (position: string) => `Udjeli rangea igrača ${position} na ovoj odluci`,
     /** Compare with GTO: the rows' last figure. */

@@ -236,9 +236,9 @@ export const solverEn = {
     include: "Include",
     exclude: "Exclude",
     clear: "Clear",
-    offsuit: "Offsuit",
+    single: "Single",
     suited: "Suited",
-    suit: (suit: string, suited: boolean) => (suited ? `Suited ${suit}${suit}` : `Offsuit with a ${suit}`),
+    suit: (suit: string, suited: boolean) => (suited ? `Suited ${suit}${suit}` : `At least one ${suit}`),
     andAbove: (label: string) => `${label} and everything above it`,
     forPlayer: (position: string) => `Shares of ${position}'s range at this decision`,
     /** Compare with GTO: the rows' last figure. */

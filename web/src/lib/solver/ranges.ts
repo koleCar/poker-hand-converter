@@ -504,12 +504,12 @@ export function filterActive(filter: HandFilter): boolean {
 
 export type FilterGroup = "made" | "draw" | "eq" | "band" | "suit";
 
-/** `made:topPair`, `draw:oesd`, `eq:best`, `band:90`, `suit:os` / `suit:ss`. */
+/** `made:topPair`, `draw:oesd`, `eq:best`, `band:90`, `suit:1s` (at least one spade) / `suit:2s` (both spades). */
 export function filterId(group: FilterGroup, value: string): string {
   return `${group}:${value}`;
 }
 
-/** The ids a combo is: one per group (two for suits: the suit of each card). */
+/** The ids a combo is: one per group; for suits, `1x` for each suit it holds and `2x` when both cards are `x`. */
 export function comboIds(cards: string, feature: HandFeature, equity: number): string[] {
   const ids = [filterId("made", MADE_HANDS[feature.made])];
   if (feature.draw >= 0) ids.push(filterId("draw", DRAWS[feature.draw]));
@@ -518,8 +518,9 @@ export function comboIds(cards: string, feature: HandFeature, equity: number): s
   }
   const a = cards[1];
   const b = cards[3];
-  if (a === b) ids.push(filterId("suit", `s${a}`));
-  else ids.push(filterId("suit", `o${a}`), filterId("suit", `o${b}`));
+  ids.push(filterId("suit", `1${a}`));
+  if (a === b) ids.push(filterId("suit", `2${a}`));
+  else ids.push(filterId("suit", `1${b}`));
   return ids;
 }
 
