@@ -118,10 +118,11 @@ export const WEB_HANDS_FEATURES: HandsSource["features"] = {
   annotations: false,
   search: true,
   sorts: ["oldest", "pot", "won", "lost"],
-  // The library's old filter bar (R4.5b restores it), but its smallest pot:
-  // the builder's pot size (a range, big blinds or money) is the app's and
-  // replaces it (2026-11-16); saved filters with `minPot` still read.
-  more: ["tableName", "showdownPositions", "winnerPositions", "anonymization"],
+  // None, as on the desktop (2026-11-30, the web follows the app): the old
+  // library's table name, showdown and winning positions and room-names
+  // filters are gone from Hands and Reports alike; the builder's groups cover
+  // the rest. Saved filters that set them still read.
+  more: [],
   // Every filter builder group (20271116120000: the hand's columns;
   // 20271116130000: its facts, `hand_facts`), as on the desktop.
   builder: true,

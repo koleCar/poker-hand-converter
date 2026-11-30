@@ -19,7 +19,8 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
  * Permanent (308), because these addresses have been shared and indexed. The
  * product decision behind them is #27: `/` is the feed now, so the converter —
  * which used to *be* `/` — moves to `/convert`, and the replayer becomes the
- * library.
+ * Hands screen (`/hands`; it was `/library` until 2026-11-30, when the web took
+ * the desktop app's name for it).
  *
  * `/convert` itself was an alias for `/` in the old hand-rolled matcher, so a
  * link to `/convert` written any time in the past lands exactly where it always
@@ -53,10 +54,10 @@ const nextConfig: NextConfig = {
       { source: "/upload", destination: "/convert", permanent: true },
       { source: "/converter", destination: "/convert", permanent: true },
 
-      // The replayer became the library.
-      { source: "/replay", destination: "/library", permanent: true },
-      { source: "/replayer", destination: "/library", permanent: true },
-      { source: "/hands", destination: "/library", permanent: true },
+      // The replayer became the library, and the library the app's Hands (2026-11-30).
+      { source: "/library", destination: "/hands", permanent: true },
+      { source: "/replay", destination: "/hands", permanent: true },
+      { source: "/replayer", destination: "/hands", permanent: true },
 
       // Statistics became Reports, the desktop app's name (2026-11-30), with
       // the spellings the old ALIASES table carried. A stat's old drill-down

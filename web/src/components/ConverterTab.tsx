@@ -120,7 +120,7 @@ interface ConverterTabProps {
    * Overrides how a hand is opened in the replayer.
    *
    * The default parks the hand in `sessionStorage` and navigates to
-   * `/library` (see `converter/handoff.ts`). Pass this once the shell can hand
+   * `/hands` (see `converter/handoff.ts`). Pass this once the shell can hand
    * a loaded hand to the replayer directly.
    */
   onOpenHand?: (hand: PhfHand, standardText: string) => void;
@@ -298,7 +298,7 @@ export function ConverterTab({ onHandsSaved, onOpenHand, onReplay, replay }: Con
       // Park first, then navigate: `LibraryHands` consumes the key on mount, so
       // the hand has to be there before the route changes.
       parkHandForReplayer(hand, standardText);
-      router.push(paths.library());
+      router.push(paths.hands());
     },
     [onOpenHand, router],
   );

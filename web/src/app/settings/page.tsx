@@ -6,7 +6,7 @@ import { paths } from "../../lib/routes";
 /**
  * Account settings: the username, and whether the account may post.
  *
- * Client-rendered like `/library` and `/reports`: everything on it is one
+ * Client-rendered like `/hands` and `/reports`: everything on it is one
  * account's own state, read through `my_profile()`, and there is nothing a
  * crawler or a shared render could use.
  */

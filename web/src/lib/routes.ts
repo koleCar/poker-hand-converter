@@ -24,7 +24,7 @@ export const paths = {
   convert: () => "/convert",
   /** Manual hand entry: build a hand action by action. Makes no server requests either. */
   convertManual: () => "/convert/manual",
-  library: () => "/library",
+  hands: () => "/hands",
   /**
    * Reports: the desktop app's Reports screen ("Statistics" at `/stats` until
    * 2026-11-30; `next.config.ts` redirects the old address). `tab` is the
@@ -97,6 +97,8 @@ export const paths = {
     const query = params.toString();
     return query ? `/solver?${query}` : "/solver";
   },
+  /** The Solver library at a hand's spot (`lib/analysis/handSpot.ts`: the desktop app's parameters, `path`, `hero`, `pos` too). */
+  solverAt: (query: string) => (query ? `/solver?${query}` : "/solver"),
   /**
    * The Learn tab (Learn L1, `docs/LEARN-PLAN.md`): the course map. Public and
    * indexable: the course reads no account data on the server (a learner's

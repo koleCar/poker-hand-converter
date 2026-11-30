@@ -80,7 +80,7 @@ export const en = {
 
   meta: {
     solver: {
-      title: "Solver library — Rail's flop solves | Rail",
+      title: "Solver — Rail's preflop charts and flop solves | Rail",
       description: "Preflop solutions from GTO Wizard, transcribed, one decision at a time: every hand's mix and EV at every decision.",
     },
     home: {
@@ -98,8 +98,8 @@ export const en = {
       description:
         "Build a poker hand by hand: seats, stacks, blinds, every action and the showdown. Replay it, download it as a hand history, or save it. Free, in your browser.",
     },
-    library: {
-      title: "Hand history | Rail",
+    hands: {
+      title: "Hands | Rail",
       description:
         "Browse, filter and replay every poker hand you have saved, and share one with a single link.",
     },
@@ -188,20 +188,21 @@ export const en = {
     sections: "Sections",
     forum: "Forum",
     convert: "Upload hand",
-    library: "Hand history",
+    /** The desktop app's words (`app/src/i18n/en.ts` nav.hands, nav.solver). */
+    hands: "Hands",
     /** The desktop app's words (`app/src/i18n/en.ts` nav.reports, nav.players). */
     reports: "Reports",
     players: "Players",
     analysis: "Analysis",
     learn: "Learn",
-    solver: "Solver library",
+    solver: "Solver",
     /** The desktop app's word (`app/src/i18n/en.ts` nav.trainer). */
     trainer: "Trainer",
     /** The phone's bottom tab bar: one short word under each icon. */
     short: {
       forum: "Forum",
       convert: "Upload",
-      library: "Hands",
+      hands: "Hands",
       reports: "Reports",
       players: "Players",
       analysis: "Analysis",
@@ -220,7 +221,7 @@ export const en = {
     heading: "The feed is on its way",
     body: "Hands worth arguing about, posted and replayed in the thread. Until it opens, the two things Rail already does are one click away.",
     convertCta: "Convert a hand history",
-    libraryCta: "Open your library",
+    handsCta: "Open your hands",
     note: "Converting, previewing, downloading and replaying need no account.",
   },
 
@@ -229,11 +230,11 @@ export const en = {
     heading: "Page not found",
     body: "That address does not match anything on Rail.",
     convertCta: "Go to the converter",
-    libraryCta: "Open the replayer",
+    handsCta: "Open Hands",
   },
 
   share: {
-    ownHandsLink: "Replay your own hands",
+    ownHandsLink: "Your hands",
     openAppCta: "Open the app",
     tryFreeCta: "Try it free",
     footerBlurb: "— convert hand histories from any poker room and replay any hand in your browser.",

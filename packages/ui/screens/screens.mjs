@@ -36,7 +36,7 @@ const WIDTHS = [1440, 1100, 900, 768, 600, 480, 390, 320];
 const PAGES = [
   ["convert-empty", "/convert"],
   ["reports-signed-out", "/reports"],
-  ["library-signed-out", "/library"],
+  ["hands-signed-out", "/hands"],
   ["home", "/"],
   ["upload", "/upload"],
   ["manual", "/convert/manual"],
@@ -148,7 +148,7 @@ async function capture(base, out) {
           const { context, page } = await open(width, height, theme);
           await convert(page, file);
           await page.getByRole("button", { name: /^Replay$/ }).first().click();
-          await page.waitForURL(/\/library/);
+          await page.waitForURL(/\/hands/);
           await page.locator(".rp").first().waitFor({ timeout: 60000 });
           await shot(page, `${id}-start`);
           const next = page.getByRole("button", { name: "Next action" }).first();

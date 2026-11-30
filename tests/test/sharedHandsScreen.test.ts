@@ -372,7 +372,7 @@ describe("the web's source", () => {
     expect(facets.noted).toBe(0);
   });
 
-  it("passes the library's other filters as they are, counts the names, and says it has them", async () => {
+  it("passes the library's other filters as they are and counts the names, but offers none of them (the app's row)", async () => {
     const { webHandsSource } = await import("../../web/src/lib/db/handsSource.js");
     rpc.mockResolvedValueOnce({ rows: [], next: null });
     rpc.mockResolvedValueOnce({ total: 1, anonymizations: [{ value: "positional", count: 1 }] });
@@ -391,7 +391,8 @@ describe("the web's source", () => {
     }
     expect(facets.anonymizations).toEqual([{ value: "positional", count: 1 }]);
     // The smallest pot is the builder's pot size on the web too (2026-11-16); `minPot` still reads.
-    expect(source.features.more).toEqual(["tableName", "showdownPositions", "winnerPositions", "anonymization"]);
+    // The rest left the filter row with the app's (2026-11-30): a saved filter with them still reads.
+    expect(source.features.more).toEqual([]);
     // Every builder group on the web too (2026-11-16: the hand's columns and its facts), as on the desktop.
     const groups = filterGroups(source.features);
     expect(groups).toEqual(expect.arrayContaining([...BUILDER_GROUPS]));

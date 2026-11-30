@@ -64,7 +64,7 @@ export const hr: Dict = {
 
   meta: {
     solver: {
-      title: "Solver library — Railovi flop solvovi | Rail",
+      title: "Solver — Railovi preflop chartovi i flop solvovi | Rail",
       description: "Preflop rješenja iz GTO Wizarda, prenesena, odluku po odluku: mix i EV svake ruke u svakoj odluci.",
     },
     home: {
@@ -82,8 +82,8 @@ export const hr: Dict = {
       description:
         "Složi pokersku ruku ručno: sjedala, stackovi, blindovi, svaka akcija i showdown. Odigraj je, preuzmi kao hand history ili spremi. Besplatno, u pregledniku.",
     },
-    library: {
-      title: "Povijest ruku | Rail",
+    hands: {
+      title: "Ruke | Rail",
       description: "Pregledaj, filtriraj i odigraj svaku spremljenu ruku, i podijeli je jednim linkom.",
     },
     reports: {
@@ -169,17 +169,17 @@ export const hr: Dict = {
     sections: "Odjeljci",
     forum: "Forum",
     convert: "Učitaj ruku",
-    library: "Povijest ruku",
+    hands: "Ruke",
     reports: "Izvještaji",
     players: "Igrači",
     analysis: "Analiza",
     learn: "Učenje",
-    solver: "Solver library",
+    solver: "Solver",
     trainer: "Trener",
     short: {
       forum: "Forum",
       convert: "Učitaj",
-      library: "Ruke",
+      hands: "Ruke",
       reports: "Izvještaji",
       players: "Igrači",
       analysis: "Analiza",
@@ -198,7 +198,7 @@ export const hr: Dict = {
     heading: "Feed stiže uskoro",
     body: "Ruke o kojima se vrijedi raspraviti, objavljene i odigrane u threadu. Dok se ne otvori, ono što Rail već radi udaljeno je jedan klik.",
     convertCta: "Pretvori hand history",
-    libraryCta: "Otvori svoju biblioteku",
+    handsCta: "Otvori svoje ruke",
     note: "Pretvaranje, pregled, preuzimanje i replay ne trebaju račun.",
   },
 
@@ -207,11 +207,11 @@ export const hr: Dict = {
     heading: "Stranica nije pronađena",
     body: "Ova adresa ne odgovara ničemu na Railu.",
     convertCta: "Idi na konverter",
-    libraryCta: "Otvori replayer",
+    handsCta: "Otvori Ruke",
   },
 
   share: {
-    ownHandsLink: "Odigraj svoje ruke",
+    ownHandsLink: "Tvoje ruke",
     openAppCta: "Otvori aplikaciju",
     tryFreeCta: "Isprobaj besplatno",
     footerBlurb: "— pretvori hand historyje iz bilo koje sobe i odigraj bilo koju ruku u pregledniku.",

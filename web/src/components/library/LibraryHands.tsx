@@ -1,15 +1,21 @@
 /**
- * Your saved hands: browse, filter, replay - the shared Hands screen
+ * Hands (`/hands`): browse, filter, replay - the shared Hands screen
  * (`@rail/ui/hands/HandsScreen`, the desktop app's since R2.7a) over this
- * account's library (R4.5b).
+ * account's library (R4.5b). Since 2026-11-30 it follows the app's Hands
+ * screen ("the web follows the app", CLAUDE.md): its name, no visible title
+ * (the bar names the screen; the heading is for screen readers), the app's
+ * filter row, Analysis and Solver in the open hand's header, Export .txt for
+ * the chosen hands.
  *
  * What is the web's around it:
  *
  * - **The data**: `webHandsSource` (`library_page` / `library_facets`, under
  *   RLS), the hand itself through the package's `DataSource`
  *   (`webDataSource`, `get_hand`), mounted here.
- * - **The panel**: the shared replayer with this site's actions in its
- *   header - share, and the hand on its own page in a new tab.
+ * - **The panel**: the shared replayer with the app's actions in its header -
+ *   Analysis (`/analysis/h/<id>`), Solver (the Solver library at the hand's
+ *   spot where the replayer stands, `lib/analysis/handSpot.ts`) - and this
+ *   site's: share, the hand on its own page in a new tab, delete.
  * - **The hand-offs**: the converter's "Replay" parks a hand in
  *   `sessionStorage` and navigates here; a converted hand is not in the
  *   library, so it opens above the screen with a save button. Players'
@@ -28,12 +34,18 @@
  *   button. A phone has Select (or a long press on a row): taps then choose,
  *   and the bar sits over the tab bar, full width, from the first hand. Each asks first (`DeleteHandsDialog`); after it the list, its
  *   counts and the plan's stored-hands count are read again.
+ * - **Export .txt**: the chosen hands (menu or bar) as one hand-history text,
+ *   read from the account (`handsText`) and saved by the browser. The app's
+ *   Replay (several hands in its replayer window) and Tag (its local tags)
+ *   are not here yet: tags need their tables on the web first.
  *
- * The address stays `/library`; the open hand is the page's state, as it was.
+ * The address stays `/hands`; the open hand is the page's state, as it was.
  */
 
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DataSourceProvider, useHand } from "@rail/ui/data";
 import { ContextMenu, type MenuPoint } from "@rail/ui/hands/ContextMenu";
@@ -43,10 +55,15 @@ import { useUiStrings } from "@rail/ui/i18n";
 import type { HandRow } from "@rail/ui/hands/model";
 import { Icon } from "@rail/ui/icon/Icon";
 import { RailLoader } from "@rail/ui/loader/RailLoader";
+import type { ReplayPosition } from "@rail/ui/replayer/position";
 import { ReplayViewer } from "@rail/ui/replayer/ReplayViewer";
 import { useAuth } from "../../lib/auth";
+import { handSpotOf } from "../../lib/analysis/handSpot";
 import {
+  analyseHandNow,
   deleteHands,
+  fetchHandAnalysis,
+  handsText,
   isDatabaseConfigured,
   latestDesktopSync,
   saveHand,
@@ -61,7 +78,7 @@ import { paths } from "../../lib/routes";
 import type { ArrivalBatch } from "../../lib/live/arrivals";
 import { getParser, toStandardText } from "../../lib/phf";
 import type { PhfHand } from "../../lib/phf/types";
-import { PENDING_HAND_KEY, type PendingHand } from "../converter/handoff";
+import { downloadText, PENDING_HAND_KEY, type PendingHand } from "../converter/handoff";
 import liveStyles from "../live/live.module.css";
 import { ShareHandButton } from "../share/ShareHandButton";
 import { DeleteHandsDialog } from "./DeleteHandsDialog";
@@ -85,6 +102,13 @@ const SYNC_FRESH_MS = 10 * 60 * 1000;
  * confusing; ten minutes covers the real hand-off.
  */
 const PENDING_HAND_MAX_AGE_MS = 10 * 60 * 1000;
+
+/** Today as YYYY-MM-DD, for the exported file's name (the desktop app's). */
+function today(): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
 
 /** `standard` is our own re-import format, not a room, so it is not a label. */
 function siteLabel(id: string): string | null {
@@ -201,8 +225,36 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
     // Nothing to work out: a delete subtracts the hand's own part from every
     // summary on the server (the pool too, docs/POOL.md P2).
   }, [toDelete, selected, onHandsSaved]);
+  // Export .txt: the chosen hands' text, read in batches and saved by the
+  // browser; what was left out (or went wrong) is said above the list.
+  const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
+  const [exportNotice, setExportNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const exportBusy = useRef(false);
+  const exportHands = useCallback(
+    (keys: string[]) => {
+      if (exportBusy.current || keys.length === 0) return;
+      exportBusy.current = true;
+      setExportNotice(null);
+      setExporting({ done: 0, total: keys.length });
+      const finish = (notice: { text: string; error: boolean } | null) => {
+        exportBusy.current = false;
+        setExporting(null);
+        setExportNotice(notice);
+      };
+      handsText(keys, (done, total) => setExporting({ done, total })).then(
+        (result) => {
+          if (result.hands > 0) downloadText(t.exportText.fileName(today()), result.text);
+          finish(result.missing > 0 ? { text: t.exportText.missing(result.missing), error: result.hands === 0 } : null);
+        },
+        (error: unknown) =>
+          finish({ text: t.exportText.failed(error instanceof Error ? error.message : String(error)), error: true }),
+      );
+    },
+    [t],
+  );
+
   // A phone choosing hands (Select, or a long press) has the bar from the
-  // first hand - or none, with a hint and Delete waiting.
+  // first hand - or none, with a hint and Export and Delete waiting.
   const chosenBar = useCallback(
     (keys: string[], clear: () => void, choosing: boolean) =>
       keys.length > 1 || choosing ? (
@@ -210,6 +262,15 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
           <span className={styles.barCount} aria-live="polite">
             {keys.length === 0 ? t.delete.pickHint : t.delete.chosen(keys.length)}
           </span>
+          <button
+            type="button"
+            className={`${styles.barAction} ${styles.barPlain}`}
+            disabled={keys.length === 0 || exporting !== null}
+            aria-busy={exporting !== null}
+            onClick={() => exportHands(keys)}
+          >
+            {exporting !== null ? t.exportText.exporting(exporting.done, exporting.total) : t.exportText.button}
+          </button>
           <button
             type="button"
             className={styles.barAction}
@@ -223,7 +284,7 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
           </button>
         </div>
       ) : null,
-    [t],
+    [t, exporting, exportHands],
   );
 
   // The "a computer is syncing" line: on sign-in, and again whenever a
@@ -318,7 +379,8 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
           onSelect={select}
           onOpen={openReplayer}
           title={t.heading}
-          titleTag="h2"
+          hideTitle
+          titleTag="h1"
           status={status}
           notice={filling > 0 ? <Dismissible className="notice notice--info rail-fade" role="status" messageKey="filling">{ui.hands.effStackFilling(filling)}</Dismissible> : null}
           emptyText={t.empty}
@@ -343,6 +405,7 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
           }
           renderPanel={(handKey, row) => (
             <StoredHandPanel
+              key={handKey}
               handKey={handKey}
               row={row}
               onClose={close}
@@ -358,6 +421,15 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
     <DataSourceProvider source={webDataSource}>
       <div className="stack">
         <ConverterHand onHandsSaved={onHandsSaved} />
+        {exportNotice ? (
+          <Dismissible
+            key={exportNotice.text}
+            className={`notice ${exportNotice.error ? "notice--error" : "notice--warn"} rail-fade`}
+            role={exportNotice.error ? "alert" : "status"}
+          >
+            {exportNotice.text}
+          </Dismissible>
+        ) : null}
         {screen}
       </div>
       {menu !== null ? (
@@ -365,7 +437,10 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
           at={menu.at}
           label={t.delete.menuLabel(menu.keys.length)}
           onClose={() => setMenu(null)}
-          items={[{ label: t.delete.action(menu.keys.length), onSelect: () => setToDelete({ keys: menu.keys }) }]}
+          items={[
+            { label: t.exportText.action(menu.keys.length), onSelect: () => exportHands(menu.keys) },
+            { label: t.delete.action(menu.keys.length), onSelect: () => setToDelete({ keys: menu.keys }) },
+          ]}
         />
       ) : null}
       {toDelete !== null ? (
@@ -380,7 +455,14 @@ export function LibraryHands({ refreshToken, onHandsSaved, arrival = null }: Lib
   );
 }
 
-/** The open hand from the library: the shared replayer, with share, a new tab and delete. */
+/** The Solver button: ready, finding the spot, or no spot for the hand where the replayer stands. */
+type SolverButton = "idle" | "looking" | "none";
+
+/**
+ * The open hand: the shared replayer, with the desktop app's header actions
+ * (`app/src/screens/hands/HandPanel.tsx`: Analysis, Solver) and the web's
+ * (share, a new tab, delete). Keyed by the hand, so a new hand starts over.
+ */
 function StoredHandPanel({
   handKey,
   row,
@@ -393,7 +475,11 @@ function StoredHandPanel({
   onDelete: () => void;
 }) {
   const t = useDict().converter.library;
+  const router = useRouter();
   const state = useHand(handKey);
+  /** Where the replayer stands: the Solver opens at the hero's decision there. */
+  const [position, setPosition] = useState<ReplayPosition | null>(null);
+  const [solver, setSolver] = useState<SolverButton>("idle");
   if (state.status !== "ready") {
     return (
       <div className={styles.panelStatus}>
@@ -405,6 +491,25 @@ function StoredHandPanel({
       </div>
     );
   }
+  const hand = state.hand;
+  // The stored analysis at the current version, else the hand analysed here
+  // (as its Analysis page does); its decisions say where the Solver opens.
+  const openSolver = async () => {
+    if (solver === "looking") return;
+    setSolver("looking");
+    try {
+      const analysis = (await fetchHandAnalysis(handKey)) ?? (await analyseHandNow(structuredClone(hand)));
+      const spot = handSpotOf(analysis.decisions, hand, position);
+      if (!spot) {
+        setSolver("none");
+        return;
+      }
+      setSolver("idle");
+      router.push(paths.solverAt(spot.param));
+    } catch {
+      setSolver("none");
+    }
+  };
   return (
     <div className={`${styles.panel} rail-fade`}>
       <ReplayViewer
@@ -414,12 +519,29 @@ function StoredHandPanel({
         // The address does not name the open hand, so a `?t=` left by the
         // last one must not place the next: every hand opens at its start.
         urlSync={false}
-        hand={state.hand}
-        site={siteLabel(row?.site ?? state.hand.meta.siteId)}
+        hand={hand}
+        site={siteLabel(row?.site ?? hand.meta.siteId)}
         onClose={onClose}
+        onPositionChange={(next) => {
+          setPosition(next);
+          if (solver === "none") setSolver("idle");
+        }}
         headerExtra={
           <>
-            <ShareHandButton hand={state.hand} storedHandId={handKey} iconOnly />
+            <Link className="btn btn--sm" href={paths.analysisHand(handKey)} title={t.analysisTitle}>
+              {t.analysis}
+            </Link>
+            <button
+              type="button"
+              className="btn btn--sm"
+              title={solver === "none" ? t.solverNone : solver === "looking" ? t.solverLooking : t.solverTitle}
+              aria-busy={solver === "looking"}
+              disabled={solver === "none"}
+              onClick={() => void openSolver()}
+            >
+              {t.solver}
+            </button>
+            <ShareHandButton hand={hand} storedHandId={handKey} iconOnly />
             <OpenInNewTab handId={handKey} />
             <button
               type="button"

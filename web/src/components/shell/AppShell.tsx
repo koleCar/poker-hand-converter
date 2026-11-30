@@ -21,7 +21,7 @@ import { PlanBarLink } from "../plan/PlanBarLink";
  * The bar, the tabs and the dialog — everything a signed-in screen has above
  * the content.
  *
- * The tab ids are the route names now (`convert`, `library`, `reports`) rather
+ * The tab ids are the route names now (`convert`, `hands`, `reports`) rather
  * than the old `converter` / `replayer`, so there is one vocabulary for "which
  * screen is this" instead of two that have to be mapped onto each other. The
  * navigation itself is `next/link`: the hand-rolled `<Link>`/`navigate()` pair
@@ -31,7 +31,7 @@ import { PlanBarLink } from "../plan/PlanBarLink";
 export type ShellTab =
   | "forum"
   | "convert"
-  | "library"
+  | "hands"
   | "reports"
   | "players"
   | "analysis"
@@ -62,7 +62,7 @@ export type ShellTab =
 const TABS: Array<{ id: ShellTab; label: (en: Dict) => string; path: string; download?: true }> = [
   { id: "forum", label: (en) => en.nav.forum, path: paths.home() },
   { id: "convert", label: (en) => en.nav.convert, path: paths.convert() },
-  { id: "library", label: (en) => en.nav.library, path: paths.library() },
+  { id: "hands", label: (en) => en.nav.hands, path: paths.hands() },
   { id: "reports", label: (en) => en.nav.reports, path: paths.reports() },
   { id: "players", label: (en) => en.nav.players, path: paths.players() },
   // Analytics is Analysis' first tab and its default (`/analysis` redirects there).

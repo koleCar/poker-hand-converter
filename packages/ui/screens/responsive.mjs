@@ -120,9 +120,9 @@ for (const locale of ["en", "hr"]) {
   const page = await context.newPage();
 
   // Sign in through the page, as a reader does.
-  // Signed out, /library sends a reader without hands to the converter with
+  // Signed out, /hands sends a reader without hands to the converter with
   // the sign-in dialog open; otherwise the bar's button opens it.
-  await page.goto(`${BASE}/library`);
+  await page.goto(`${BASE}/hands`);
   await page.waitForTimeout(1500);
   const email = page.locator('input[type="email"]');
   if (!(await email.isVisible())) {
@@ -146,7 +146,7 @@ for (const locale of ["en", "hr"]) {
     for (const line of result.small) console.log(`    ${line}`);
   };
 
-  await page.goto(`${BASE}/library`);
+  await page.goto(`${BASE}/hands`);
   await page
     .locator("[role=row][data-key]")
     .first()
@@ -156,10 +156,10 @@ for (const locale of ["en", "hr"]) {
       await page.screenshot({ path: "out/responsive-error.png", fullPage: true });
       throw error;
     });
-  await report("/library, the list");
+  await report("/hands, the list");
   await page.locator("[role=row][data-key]").first().click();
   await page.locator(".rp").first().waitFor({ timeout: 30000 });
-  await report("/library, a hand open");
+  await report("/hands, a hand open");
   // Every filter chip's panel opens and fits.
   const chips = page.getByRole("toolbar").locator("button[aria-haspopup=dialog]");
   for (let i = 0; i < (await chips.count()); i++) {
@@ -168,11 +168,11 @@ for (const locale of ["en", "hr"]) {
     const box = await page.locator("div[role=dialog]").last().boundingBox();
     if (!box || box.x < 0 || box.x + box.width > 375.5) {
       failures++;
-      console.log(`NOT OK - ${locale} /library filter panel ${i} is outside the screen`);
+      console.log(`NOT OK - ${locale} /hands filter panel ${i} is outside the screen`);
     }
     await page.keyboard.press("Escape");
   }
-  console.log(`ok - ${locale} /library: ${await chips.count()} filter panels inside the screen`);
+  console.log(`ok - ${locale} /hands: ${await chips.count()} filter panels inside the screen`);
 
   // Reports (the shared screen since R4.5c): the screen, each breakdown tab
   // (the starting hands' grid among them) and every filter panel.

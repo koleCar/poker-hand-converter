@@ -56,7 +56,7 @@ const ROUTES: Array<{ prefix: string; route: RouteChrome }> = [
   { prefix: "/search", route: { chrome: "shell", tab: "forum", word: "search" } },
   { prefix: "/submit", route: { chrome: "shell", tab: "forum", word: "submit" } },
   { prefix: "/convert", route: { chrome: "shell", tab: "convert", word: "convert" } },
-  { prefix: "/library", route: { chrome: "shell", tab: "library", word: "library" } },
+  { prefix: "/hands", route: { chrome: "shell", tab: "hands", word: "hands" } },
   { prefix: "/reports", route: { chrome: "shell", tab: "reports", word: "reports" } },
   { prefix: "/players", route: { chrome: "shell", tab: "players", word: "players" } },
   { prefix: "/analysis", route: { chrome: "shell", tab: "analysis", word: "analysis" } },

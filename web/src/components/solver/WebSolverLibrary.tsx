@@ -4,6 +4,10 @@
  * bucket's flop library, a full solve where one is served (local), the view
  * kept in the address bar so a link lands on it, and the Free plan's flops a
  * day (`../plan/SolverGate.tsx`; nothing while enforcement is off).
+ *
+ * A hand's link (`?hero=&pos=`, the Hands panel's "Solver") keeps the hero's
+ * cards in the address as the view moves, so they stay marked in the grid -
+ * as the desktop app keeps them for the library its link opened.
  */
 
 "use client";
@@ -51,7 +55,19 @@ export function WebSolverLibrary(props: Omit<ComponentProps<typeof SolverLibrary
     }),
     [t, flops, lockedTools],
   );
-  const onView = useCallback((view: SolverView) => router.replace(paths.solver(view), { scroll: false }), [router]);
+  const heroCards = props.hero?.cards ?? null;
+  const heroPosition = props.hero?.position ?? null;
+  const onView = useCallback(
+    (view: SolverView) => {
+      let href = paths.solver(view);
+      if (heroCards && heroPosition) {
+        const hero = new URLSearchParams({ hero: heroCards, pos: heroPosition }).toString();
+        href += `${href.includes("?") ? "&" : "?"}${hero}`;
+      }
+      router.replace(href, { scroll: false });
+    },
+    [router, heroCards, heroPosition],
+  );
   return (
     <SolverHostProvider host={host}>
       <SolverLibrary {...props} onView={onView} />

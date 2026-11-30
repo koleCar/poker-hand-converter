@@ -85,6 +85,7 @@ export {
   getHand,
   handFiltersFromForm,
   handKeyOf,
+  handsText,
   latestDesktopSync,
   listRecentHands,
   saveHand,

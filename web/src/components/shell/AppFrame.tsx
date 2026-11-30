@@ -58,7 +58,7 @@ interface AppFrameProps {
   /**
    * Bounce to the converter when the visitor has no library and no hand parked.
    *
-   * True for `/library` only. The tab is hidden in that state, so the address
+   * True for `/hands` only. The tab is hidden in that state, so the address
    * has to agree with the bar: an old bookmark or a stale link lands on the
    * converter instead of a screen that is one sign-in gate all the way down.
    *
@@ -73,7 +73,7 @@ interface AppFrameProps {
    * (Realtime, `components/live/useHandArrivals.ts`), and show the live strip
    * (R4.3: uploads in the account's other tabs, the desktop app syncing).
    *
-   * - `true`: the screen re-reads on its own from `arrival` (`/library`,
+   * - `true`: the screen re-reads on its own from `arrival` (`/hands`,
    *   `/reports`).
    * - `"notify"`: the screen is not touched; the strip offers "N new hands
    *   arrived - refresh", which bumps `refreshToken` (the analysis screens,
@@ -208,8 +208,8 @@ export function AppFrame({
     );
     return () => clearTimeout(timer);
   }, [desktopSync]);
-  // `/library` says which device is syncing under its own heading (R1.10).
-  const shownDesktop = tab === "library" ? null : desktopSync;
+  // `/hands` says which device is syncing under its own heading (R1.10).
+  const shownDesktop = tab === "hands" ? null : desktopSync;
   const unseenHands = live === "notify" && unseen && unseen.user === liveUser ? unseen.hands : null;
   const showUnseen = useCallback(() => {
     setUnseen(null);

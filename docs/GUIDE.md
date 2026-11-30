@@ -39,7 +39,7 @@ The web app is at **https://poker-hand-converter.vercel.app**.
 
 1. [Getting started](#getting-started) - account, sign in, plans
 2. [Convert](#convert) - upload and convert hand histories, manual entry, refused hands
-3. [Library](#library) - browse, filter, search, saved filters
+3. [Hands](#hands) - browse, filter, search, saved filters
 4. [Replayer](#replayer) - the hand page, share links, embeds
 5. [Stats](#stats) - statistics, reports, all-in EV
 6. [Players](#players) - opponent profiles and notes
@@ -215,19 +215,25 @@ it leaves the tab only when you save it.
 
 ---
 
-## Library
+## Hands
 
 > Tutorial video: _coming soon_ (id: `library`)
 
-**Hand history** (`/library`) lists every hand you have saved, from the web or
-from the desktop app. It is private to your account.
+**Hands** (`/hands`; `/library` still leads there) lists every hand you have
+saved, from the web or from the desktop app. It is private to your account.
+It is the desktop app's Hands screen, with the same name, filters and actions.
 
 ### Browsing
 
 - Hands are listed newest first; sort by pot, result or oldest instead. The
   list loads more as you scroll.
 - Click a hand to open it in the [replayer](#replayer) beside the list (above
-  it on a phone), with **Share** and **Publish hand**.
+  it on a phone). Its header has **Analysis** (the hand's grades, decision by
+  decision), **Solver** (the Solver at the hand's spot where the replayer
+  stands), **Share**, a new tab and **Delete**.
+- Choose several hands (Cmd/Ctrl or Shift + click, or **Select** on a phone):
+  a right click or the bar at the foot offers **Export .txt** (one
+  hand-history file) and **Delete**.
 - A hand handed over from the converter opens above the list with a save
   button ("From the converter - not saved to your library").
 
@@ -239,11 +245,9 @@ before you pick it.
 - **Date, room, stakes, position, pot type** (limped, single-raised, 3-bet,
   4-bet+), **result, stack depth, all-in, game, variant, limit, table size**.
 - **Searches**: your cards or a hand class, board cards, a player at the
-  table, part of the table's name, a minimum pot (in the hand's own unit: 25
-  is $25 at a dollar table, 25 chips in a tournament).
-- **Showdown**, the positions that went to showdown and the winners'
-  positions.
-- **Names**: what the room's names are worth (see below).
+  table, showdown.
+- **Add filter**: your actions, the flop's texture, pot size
+  (in big blinds or money), and the rest of the desktop app's groups.
 
 Save a combination you use often as a **saved filter** and reapply it in one
 click.
@@ -893,7 +897,7 @@ The desktop app's screens, in the sidebar (Cmd / Ctrl + 1 to 7 to switch):
 | Screen | What it shows |
 | --- | --- |
 | **Live** | The session being played (a break over 30 minutes ends it): its graph (winnings, all-in EV, showdown, non-showdown) with the result in money and big blinds, hands and hands per hour; its key statistics by short name, the full name and target range on hover; its hands, newest first, ten to a page. With no session on, what starts one and the last session. |
-| **Hands** | The same hand list, filter chips, saved filters and replayer as the web's [library](#library), over the hands on this computer; a tag and a note per hand. |
+| **Hands** | The same hand list, filter chips, saved filters and replayer as the web's [Hands](#hands), over the hands on this computer; a tag and a note per hand. |
 | **Reports** | The same report as the web's [Stats](#stats), with its own saved filters, in big blinds or money. |
 | **Players** | Opponents of rooms that print screen names, with their profile; plus a **colour tag**, **labels** and a **note** per player, which the HUD can show. |
 | **Analysis** | [Analytics](#analytics), top leaks, multiway and bomb pots, and a hand's grades, run in the background on this computer. Hidden while a poker table is open. |

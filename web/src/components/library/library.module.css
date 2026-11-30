@@ -95,6 +95,15 @@
   }
 }
 
+/* An action that destroys nothing (Export .txt): the text's colour, not the danger's. */
+.barAction.barPlain {
+  color: var(--text-primary);
+}
+
+.barAction.barPlain:hover {
+  background: var(--surface-hover);
+}
+
 .barAction:disabled {
   opacity: 0.45;
   cursor: default;
@@ -134,6 +143,10 @@
     padding: 0 var(--space-4);
     border: 1px solid var(--danger-border);
     font-weight: var(--font-weight-semibold);
+  }
+
+  .barAction.barPlain {
+    border-color: var(--border-default);
   }
 
   .barClear {

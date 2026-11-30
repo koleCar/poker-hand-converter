@@ -32,7 +32,7 @@ const combos = (count: number) => `${num(count)} ${plural(count, "kombinacija", 
 const tableName = (players: number) => (players === 2 ? "Heads-up" : players === 9 ? "9-max" : "6-max");
 
 export const solverHr: Dict["solver"] = {
-  heading: "Solver library",
+  heading: "Solver",
   intro: "Railovi vlastiti solvovi: složi preflop liniju igrača po igrača, odaberi flop i prođi kroz odluke na flopu.",
   unavailable: "Solver library nije postavljen na ovom serveru.",
   loadingLibrary: "Učitavam solver library…",

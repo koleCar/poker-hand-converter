@@ -4,7 +4,7 @@ import { AppFrame } from "../../components/shell/AppFrame";
 import { LibraryHands } from "../../components/library/LibraryHands";
 
 /**
- * Client half of `/library`.
+ * Client half of `/hands`.
  *
  * `redirectWhenEmpty` is the gate that used to live in `AppPage`: a visitor
  * with no saved hands and no hand parked by the converter is sent to
@@ -17,9 +17,9 @@ import { LibraryHands } from "../../components/library/LibraryHands";
  * The screen is the shared package's Hands screen since R4.5b
  * (`components/library/LibraryHands.tsx`).
  */
-export function LibraryScreen() {
+export function HandsRoute() {
   return (
-    <AppFrame tab="library" redirectWhenEmpty live>
+    <AppFrame tab="hands" redirectWhenEmpty live>
       {({ refreshToken, onHandsSaved, arrival }) => (
         <LibraryHands refreshToken={refreshToken} onHandsSaved={onHandsSaved} arrival={arrival} />
       )}

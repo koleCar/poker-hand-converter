@@ -245,7 +245,7 @@ export function PlayersTab({ refreshToken = 0, arrival = null }: PlayersTabProps
         onSelect={setSelected}
         onHandsWith={(player, kind) => {
           parkPlayerFilter(player, kind);
-          router.push(paths.library());
+          router.push(paths.hands());
         }}
         title={en.heading}
         titleTag="h2"

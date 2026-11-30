@@ -32,7 +32,7 @@ const size = (value: number) => {
 const tableName = (players: number) => (players === 2 ? "Heads-up" : players === 9 ? "9-max" : "6-max");
 
 export const solverEn = {
-  heading: "Solver library",
+  heading: "Solver",
   intro: "Rail's own solves: build the preflop line seat by seat, pick a flop, and walk the flop's decisions.",
   unavailable: "The solver library is not set up on this server.",
   /** The loader while the table's charts and the library's list of flops arrive. */

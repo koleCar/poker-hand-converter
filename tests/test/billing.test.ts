@@ -273,7 +273,7 @@ describe("the pricing table", () => {
       "# Hands",
       "Upload, convert and replay",
       "Hands saved per day",
-      "Hand library",
+      "Hands stored",
       "Delete hands",
       "Share hands, forum, polls",
       "# Statistics",
@@ -294,7 +294,7 @@ describe("the pricing table", () => {
     ]);
     const cell = (label: string) => rows.find((r) => !("group" in r) && r.label === label) as { free: unknown; pro: unknown };
     expect(cell("Hands saved per day")).toEqual(expect.objectContaining({ free: "500", pro: "Unlimited" }));
-    expect(cell("Hand library").free).toBe("10,000 hands");
+    expect(cell("Hands stored").free).toBe("10,000 hands");
     expect(cell("Solver").free).toBe("3 flops a day");
     expect(cell("Sync with the web").free).toBe(true);
     expect(cell("HUD").free).toBe(false);
