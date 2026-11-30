@@ -1914,6 +1914,36 @@ export type Database = {
           },
         ]
       }
+      hand_notes: {
+        Row: {
+          deleted: boolean
+          hand_key: string
+          note: string | null
+          owner_id: string
+          seq: number
+          synced_at: string
+          updated_at: number
+        }
+        Insert: {
+          deleted?: boolean
+          hand_key: string
+          note?: string | null
+          owner_id: string
+          seq?: number
+          synced_at?: string
+          updated_at: number
+        }
+        Update: {
+          deleted?: boolean
+          hand_key?: string
+          note?: string | null
+          owner_id?: string
+          seq?: number
+          synced_at?: string
+          updated_at?: number
+        }
+        Relationships: []
+      }
       hand_sources: {
         Row: {
           created_at: string
@@ -2442,6 +2472,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      hand_tags: {
+        Row: {
+          deleted: boolean
+          hand_key: string
+          owner_id: string
+          seq: number
+          synced_at: string
+          tag: string
+          updated_at: number
+        }
+        Insert: {
+          deleted?: boolean
+          hand_key: string
+          owner_id: string
+          seq?: number
+          synced_at?: string
+          tag: string
+          updated_at: number
+        }
+        Update: {
+          deleted?: boolean
+          hand_key?: string
+          owner_id?: string
+          seq?: number
+          synced_at?: string
+          tag?: string
+          updated_at?: number
+        }
+        Relationships: []
       }
       hand_tombstones: {
         Row: {
@@ -4540,6 +4600,42 @@ export type Database = {
         }
         Relationships: []
       }
+      saved_filters: {
+        Row: {
+          deleted: boolean
+          filter: Json | null
+          id: string
+          name: string
+          owner_id: string
+          screen: string
+          seq: number
+          synced_at: string
+          updated_at: number
+        }
+        Insert: {
+          deleted?: boolean
+          filter?: Json | null
+          id: string
+          name: string
+          owner_id: string
+          screen: string
+          seq?: number
+          synced_at?: string
+          updated_at: number
+        }
+        Update: {
+          deleted?: boolean
+          filter?: Json | null
+          id?: string
+          name?: string
+          owner_id?: string
+          screen?: string
+          seq?: number
+          synced_at?: string
+          updated_at?: number
+        }
+        Relationships: []
+      }
       saved_posts: {
         Row: {
           created_at: string
@@ -5995,6 +6091,20 @@ export type Database = {
         Args: { p_post_public_id: string; p_seq?: number }
         Returns: Json
       }
+      hand_annotation: { Args: { p_hand_id: string }; Returns: Json }
+      hand_annotations_since: {
+        Args: { p_after_at?: string; p_after_seq?: number; p_limit?: number }
+        Returns: {
+          deleted: boolean
+          hand_key: string
+          kind: string
+          note: string
+          seq: number
+          synced_at: string
+          tag: string
+          updated_at: number
+        }[]
+      }
       hand_delete_owned: {
         Args: { p_ids: string[]; p_owner: string }
         Returns: {
@@ -6077,6 +6187,7 @@ export type Database = {
         Args: { p_owner: string; p_rows: number }
         Returns: undefined
       }
+      hand_tag_normalize: { Args: { p_tag: string }; Returns: string }
       hand_tombstones_since: {
         Args: { p_after_at?: string; p_after_seq?: number; p_limit?: number }
         Returns: {
@@ -6214,6 +6325,7 @@ export type Database = {
         Returns: Json
       }
       library_act_sql: { Args: { p_name: string }; Returns: string }
+      library_annotation_where: { Args: { p_filter: Json }; Returns: string }
       library_beyond_rollups: { Args: { p_filter: Json }; Returns: boolean }
       library_builder_ids: { Args: { p_filter: Json }; Returns: string[] }
       library_builder_where: { Args: { p_filter: Json }; Returns: string }
@@ -6289,6 +6401,10 @@ export type Database = {
       }
       library_table_names: { Args: { p_table: string }; Returns: string[] }
       library_where: { Args: { p_filter: Json }; Returns: string }
+      mark_hands: {
+        Args: { p_hand_ids: string[]; p_on: boolean; p_tag: string }
+        Returns: number
+      }
       mark_notifications_read: { Args: { p_ids?: number[] }; Returns: number }
       mod_ban: {
         Args: { p_days: number; p_reason: string; p_username: string }
@@ -6552,7 +6668,9 @@ export type Database = {
         Returns: Json
       }
       purge_account_deletions: { Args: never; Returns: number }
+      put_hand_annotations: { Args: { p_rows: Json }; Returns: Json }
       put_hud_layouts: { Args: { p_rows: Json }; Returns: Json }
+      put_saved_filters: { Args: { p_rows: Json }; Returns: Json }
       rail_stack_bucket: {
         Args: { p_scheme: string; p_tenths: number }
         Returns: string
@@ -6655,6 +6773,19 @@ export type Database = {
         }
         Returns: Json
       }
+      saved_filters_since: {
+        Args: { p_after_at?: string; p_after_seq?: number; p_limit?: number }
+        Returns: {
+          deleted: boolean
+          filter: Json
+          id: string
+          name: string
+          screen: string
+          seq: number
+          synced_at: string
+          updated_at: number
+        }[]
+      }
       scrub_phf: {
         Args: {
           p_mode?: Database["public"]["Enums"]["publish_mode"]
@@ -6682,6 +6813,10 @@ export type Database = {
       }
       set_analysis_share: {
         Args: { p_id: string; p_shared: boolean; p_surface: string }
+        Returns: Json
+      }
+      set_hand_note: {
+        Args: { p_hand_id: string; p_note: string }
         Returns: Json
       }
       set_player_note: {
