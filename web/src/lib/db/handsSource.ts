@@ -70,7 +70,9 @@ export function webHandsSource(standardFormat: string): HandsSource {
   return {
     async page(filter, after, limit): Promise<HandPage> {
       const page = await rpc<{ rows: WireRow[]; next: unknown }>("library_page", {
-        p_filter: libraryFilter(filter),
+        // The pot's and the result's orders in big blinds unless the list
+        // shows money, as the app (20271130230000: absent is money there).
+        p_filter: { ...libraryFilter(filter), sortUnit: filter.sortUnit ?? "bb" },
         p_after: after ?? null,
         p_limit: limit,
       });

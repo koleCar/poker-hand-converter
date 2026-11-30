@@ -49,10 +49,13 @@ the web.
   `dirty`/`updated_at`/tombstones; `core/rail-sync/src/worker.rs`).
 - **W1** Shared `HandNotes` and `MarkPanel` in `packages/ui/hands/` behind an
   optional `HandsSource.annotations` (app first), then the web: notes in the
-  hand panel, Tag in the menu and selection bar, the new sorts.
+  hand panel, Tag in the menu and selection bar, the new sorts. Done
+  2026-11-30; the pot's and the result's orders follow the list's unit (bb
+  unless it shows money) with `20271130230000_library_page_sort_unit.sql`.
 - **W2** Replay several hands on the web (the list part of the app's
   replayer window moves into `packages/ui`).
-- **W3** Saved filters on web Hands and Reports.
+- **W3** Saved filters on web Hands and Reports. Done 2026-11-30
+  (`web/src/lib/db/savedFilters.ts`, one source for both screens).
 - **C1** Custom stats: synced definitions, totals filled by the web derive
   pass (`web/src/lib/derive/onePass.ts`), "Yours" in web Reports.
 - **A1** Analysis status line on the web; **A2** the shared hand-analysis view.

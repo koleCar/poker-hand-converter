@@ -343,6 +343,8 @@ describe("the web's source", () => {
     expect(args.p_filter).not.toHaveProperty("playerName");
     // Tags and notes are the account's (web parity W1): the server reads them.
     expect(args.p_filter).toMatchObject({ tags: ["x"], hasNote: true });
+    // In big blinds unless the list shows money (20271130230000).
+    expect(args.p_filter).toMatchObject({ sortUnit: "bb" });
     expect(args.p_after).toEqual({ value: 1, id: "a" });
     expect(args.p_limit).toBe(100);
     expect(page.rows[0]?.siteName).toBe("Ignition / Bodog / Bovada");
