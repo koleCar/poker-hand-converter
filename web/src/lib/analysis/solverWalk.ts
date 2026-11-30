@@ -198,6 +198,11 @@ export interface SolverLink {
   walk: string;
   /** The walk reaches the decision's own street; false when a representative flop stops it at the turn's deal. */
   exact: boolean;
+  /**
+   * The hand carried onto the representative flop it was read from (`carryOntoFlop`):
+   * its turn and river cards, and the hero's (`cards`), as they sit there. Absent on the hand's own flop.
+   */
+  carried?: { cards: string | null };
 }
 
 /**
@@ -205,8 +210,10 @@ export interface SolverLink {
  * preflop line its charts were read from, the flop the library graded, and
  * the hand's line to the decision - on the turn and the river too, which the
  * library solves live from the flop. A flop read from a representative
- * (`facts.flop.mapped`) has none of the hand's turns and rivers: its link
- * follows the flop and stops at the turn's deal. Null preflop, multiway, or
+ * (`facts.flop.mapped`) has none of the hand's turns and rivers: the hand is
+ * carried onto it (`carryOntoFlop`), so the link still reaches the decision
+ * on the representative's board; without a match it follows the flop and
+ * stops at the turn's deal. Null preflop, multiway, or
  * where the library graded no flop decision of the hand.
  */
 export function solverLinkOf(decisions: readonly DecisionAnalysis[], decision: DecisionAnalysis, hand: PhfHand): SolverLink | null {
@@ -224,6 +231,18 @@ export function solverLinkOf(decisions: readonly DecisionAnalysis[], decision: D
   const own = decision.facts.board.slice(0, 3).join("");
   const mapped = facts.mapped || own.length !== 6;
   const firstCard = steps.findIndex((step) => step.kind === "card");
+  const carried = mapped && firstCard >= 0 && own.length === 6 ? carryOntoFlop(decision.facts.board.slice(0, 3), facts.flop) : null;
+  if (carried) {
+    const hole = decision.facts.holeCards ?? [];
+    return {
+      set,
+      line: line.key,
+      flop: carried.flop,
+      walk: encodeWalk(steps.map((step) => (step.kind === "card" ? { kind: "card", card: carried.card(step.card) } : step))),
+      exact: true,
+      carried: { cards: hole.length === 2 ? hole.map(carried.card).join("") : null },
+    };
+  }
   return {
     set,
     line: line.key,

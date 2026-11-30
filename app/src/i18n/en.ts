@@ -1398,6 +1398,9 @@ export const en = {
         open: "Open in Solver",
         none: "No solve for this decision: the Solver holds heads-up flops of its tables' lines.",
         fromFlop: "Your last flop decision:",
+        similar: "≈ similar flop",
+        similarTitle:
+          "The library has no solve of this flop: the hand is shown on the nearest flop it holds, with the turn, river and your cards carried over.",
         pick: "Show this decision in the Solver",
       },
       open: "Analysis",

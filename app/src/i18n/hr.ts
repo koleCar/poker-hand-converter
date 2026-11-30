@@ -1346,6 +1346,8 @@ export const hr: Dict = {
         open: "Otvori u Solveru",
         none: "Za ovu odluku nema solva: Solver drži heads-up flopove linija svojih stolova.",
         fromFlop: "Tvoja zadnja odluka na flopu:",
+        similar: "≈ sličan flop",
+        similarTitle: "Library nema solve ovog flopa: ruka je prikazana na najbližem flopu koji ima, s prenesenim turnom, riverom i tvojim kartama.",
         pick: "Prikaži ovu odluku u Solveru",
       },
       open: "Analiza",

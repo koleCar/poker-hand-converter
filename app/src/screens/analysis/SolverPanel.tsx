@@ -29,6 +29,11 @@ export function SolverPanel({ spot, hero = null }: { spot: SolverSpot | null; he
         <>
           <div className={styles.solverHead}>
             {spot.fromFlop && <span className={styles.muted}>{s.fromFlop}</span>}
+            {spot.carried && (
+              <span className={styles.muted} title={s.similarTitle}>
+                {s.similar}
+              </span>
+            )}
             <button type="button" className={styles.link} onClick={() => view.current && go("solver", solverParam(view.current))}>
               {s.open}
             </button>
@@ -45,7 +50,7 @@ export function SolverPanel({ spot, hero = null }: { spot: SolverSpot | null; he
               initialPath={spot.path}
               initialWalk={spot.walk}
               onView={onView}
-              hero={hero}
+              hero={hero && spot.carried?.cards ? { ...hero, cards: spot.carried.cards } : hero}
             />
           </SolverHostProvider>
         </>

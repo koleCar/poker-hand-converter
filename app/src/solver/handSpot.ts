@@ -5,8 +5,9 @@
  *
  * - The hero's decision the replayer stands at, or the next one (the last,
  *   past them all): its spot, exact when the library graded it.
- * - A turn or river the library cannot follow onto (a representative flop):
- *   the hero's last flop decision there (`flop`).
+ * - A turn or river on a flop the library holds only by its representative:
+ *   the hand carried onto it, turn, river and hero's cards (`board`); the
+ *   hero's last flop decision there when the two flops do not match (`flop`).
  * - A heads-up postflop decision the library has no tree for - a preflop line
  *   or table it does not solve: the hero's last preflop decision in the
  *   charts, the ranges the hand went to the flop with (`preflop`).
@@ -29,7 +30,7 @@ export interface HandSpot {
   /** The Solver tab's parameter (`param.ts`). */
   param: string;
   /** What the link stands in for: the decision itself, or the nearest the library holds. */
-  approx: "exact" | "flop" | "preflop";
+  approx: "exact" | "board" | "flop" | "preflop";
   /** The set's stack depth in bb, when it is not the hand's own (more than 10 % off). */
   depth: number | null;
   /** The hand's effective stack in bb at its first decision. */
@@ -75,8 +76,9 @@ export function handSpotOf(decisions: readonly DecisionAnalysis[], hand: unknown
     if (!spot) return null;
     const depth = setDepth(spot.set);
     const off = depth !== null && handDepth !== null && handDepth > 0 && Math.abs(depth - handDepth) / handDepth > 0.1;
-    const final = approx === "exact" && spot.fromFlop ? "flop" : approx;
-    const query = new URLSearchParams(spotParam(spot, heroOf(from)));
+    const final = approx === "exact" && spot.fromFlop ? "flop" : approx === "exact" && spot.carried ? "board" : approx;
+    const hero = heroOf(from);
+    const query = new URLSearchParams(spotParam(spot, hero && spot.carried?.cards ? { ...hero, cards: spot.carried.cards } : hero));
     if (final !== "exact") query.set("approx", final);
     if (off && handDepth !== null) query.set("eff", String(Math.round(handDepth)));
     return {
