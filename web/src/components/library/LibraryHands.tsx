@@ -528,7 +528,7 @@ function StoredHandPanel({
         }}
         headerExtra={
           <>
-            <Link className="btn btn--sm" href={paths.analysisHand(handKey)} title={t.analysisTitle}>
+            <Link className="btn btn--sm" href={paths.analysisHand(handKey, "from=hands")} title={t.analysisTitle}>
               {t.analysis}
             </Link>
             <button
@@ -559,13 +559,13 @@ function StoredHandPanel({
   );
 }
 
-/** The stored hand on its own page (`/analysis/h/<id>`), in a new tab. */
+/** The stored hand on its own page (`/analysis/h/<id>`, Back to Hands), in a new tab. */
 function OpenInNewTab({ handId }: { handId: string }) {
   const t = useDict().converter.library;
   return (
     <a
       className="btn btn--icon"
-      href={paths.analysisHand(handId)}
+      href={paths.analysisHand(handId, "from=hands")}
       target="_blank"
       rel="noopener"
       aria-label={t.openInNewTab}

@@ -23,6 +23,6 @@ export function backOf(query: HandQuery): HandBack {
   if (query.from === "leaks") return { href: paths.analysisLeaks(topLeaksQuery(parseTopLeaksQuery(query)) || undefined), to: "analysis" };
   if (query.from === "multiway") return { href: paths.analysisMultiway(), to: "analysis" };
   if (query.from === "bomb") return { href: paths.analysisBomb(), to: "analysis" };
-  if (query.from === "hands") return { href: paths.library(), to: "hands" };
+  if (query.from === "hands") return { href: paths.hands(), to: "hands" };
   return { href: paths.analysisStats(), to: "analysis" };
 }

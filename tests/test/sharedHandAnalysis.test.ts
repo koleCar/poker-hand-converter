@@ -129,7 +129,7 @@ describe("where the web's Back goes", () => {
     expect(backOf({ from: "leaks", period: "all" })).toEqual({ href: "/analysis/leaks?period=all", to: "analysis" });
     expect(backOf({ from: "multiway" })).toEqual({ href: "/analysis/multiway", to: "analysis" });
     expect(backOf({ from: "bomb" })).toEqual({ href: "/analysis/bomb", to: "analysis" });
-    expect(backOf({ from: "hands" }).to).toBe("hands");
+    expect(backOf({ from: "hands" })).toEqual({ href: "/hands", to: "hands" });
     expect(backOf({ from: "elsewhere" })).toEqual({ href: "/analysis/stats", to: "analysis" });
   });
 });
