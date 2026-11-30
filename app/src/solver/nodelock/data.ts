@@ -86,6 +86,16 @@ export const nodelockData = {
       announce();
     }
   },
+  /** Saves solves (with their chains and the locks under them) to a file the user picks; null: cancelled. */
+  exportFile: (ids: string[], fileName: string) => ipc.solveExport(ids, fileName),
+  /** Opens a solve file the user picks and adds its solves; null: cancelled. */
+  importFile: async () => {
+    try {
+      return await ipc.solveImport();
+    } finally {
+      announce();
+    }
+  },
   /** What a delete would take: the folders, the locks, and the locks built on them. */
   deletePreview: (locks: string[], folders: string[]) => ipc.nodelockDeletePreview(locks, folders),
   /** Deletes locks (with the locks built on them) and folders (with everything in them), then tells the tree. */

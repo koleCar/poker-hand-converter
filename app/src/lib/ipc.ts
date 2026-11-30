@@ -1347,6 +1347,21 @@ export interface NodeLockFolderInput {
   scope?: NodeLockScope;
 }
 
+/** A solve file written (`solveExport`). */
+export interface SolveFileExported {
+  path: string;
+  /** Solves in the file: the chosen ones, their chains and the locks under them. */
+  rows: number;
+}
+
+/** A solve file read (`solveImport`). */
+export interface SolveFileImported {
+  path: string;
+  rows: number;
+  /** The new roots' ids, the file's first first. */
+  roots: string[];
+}
+
 /** A range the user saved for the Custom solver (`rail_store::RangePreset`, migration 31), never synced. */
 export interface RangePreset {
   id: string;
@@ -1917,6 +1932,13 @@ export const ipc = {
   rangePresetSave: (preset: { id?: string; name: string; weights: number[] }) =>
     invoke<RangePreset>("range_preset_save", { id: preset.id ?? null, name: preset.name, weights: preset.weights }),
   rangePresetDelete: (ids: string[]) => invoke<number>("range_preset_delete", { ids }),
+  /**
+   * Saves solves to a `.railsolve` file the user picks (docs/CUSTOM-SOLVER.md §5): each with the
+   * chain it is built on and the solved locks under it. Null: the dialog was cancelled.
+   */
+  solveExport: (ids: string[], fileName: string) => invoke<SolveFileExported | null>("solve_export", { ids, fileName }),
+  /** Opens a `.railsolve` file the user picks and adds its solves, new ids, roots at the top of their tree. Null: cancelled. */
+  solveImport: () => invoke<SolveFileImported | null>("solve_import"),
   /** What deleting these locks (with branches) and folders (with contents) would take; changes nothing. */
   nodelockDeletePreview: (locks: string[], folders: string[]) =>
     invoke<NodeLockDeletePreview>("nodelock_delete_preview", { locks, folders }),

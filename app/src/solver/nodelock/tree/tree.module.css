@@ -138,6 +138,14 @@
   font-size: var(--font-size-sm);
 }
 
+/* A solve file written or read (docs/CUSTOM-SOLVER.md §5): one quiet line. */
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
 .list {
   display: flex;
   flex: 1;

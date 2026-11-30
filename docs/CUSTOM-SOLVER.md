@@ -112,3 +112,25 @@ Parity: `core/rail-solver/tests/fixtures/custom.json` (written by
   line; Strategy + EV, Ranges, filters, live turns and rivers, and the
   Nodelock action as on a library flop. Compare with GTO compares a lock
   with the custom solve. **New spot** in the top row goes back to the form.
+
+## 5. Solves as files (`app/src-tauri/src/solve_file.rs`)
+
+The owner's follow-up (2026-11-30): a solve must also be a **file** the user
+can see in Finder, copy and open again.
+
+- **Export to file…** (a tree row's menu, either tree; folders and several
+  rows too): the system's save dialog, a `.railsolve` file. It holds each
+  chosen solved row with the chain it is built on (its ancestors: a based
+  lock is solved on its base's chunk) and every solved lock under it.
+- **Open a solve file** (the tree's toolbar): the system's open dialog. Every
+  row gets a new id; parents, names, stats and hashes (so the bases the
+  chunks name) are kept; roots go to the top of their tree - a custom spot's
+  to the Custom solver, a nodelock to My nodelocks - and the first one opens.
+  A failed import takes back what it added.
+- Format: `RAILSOLVE` 0x01, a u32 LE header length, the header JSON
+  `{ format: "rail-solve", version: 1, rows: [NodeLockDto…] }` (parents
+  first, `result_size` each chunk's length), then the chunks in row order.
+  A newer version, a cut-short file, trailing bytes or a child before its
+  parent are refused. Rows that are not solved (and their branches) stay out.
+- Commands `solve_export(ids, fileName)`, `solve_import()`
+  (`ipc.solveExport`, `ipc.solveImport`); tests in `solve_file.rs`.

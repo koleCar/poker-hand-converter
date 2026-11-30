@@ -115,6 +115,7 @@ pub mod rng;
 pub mod rng_box;
 pub mod settings;
 pub mod share;
+pub mod solve_file;
 pub mod stats;
 pub mod strings;
 pub mod sync;
@@ -581,6 +582,8 @@ pub fn run() {
         nodelock_store::range_presets,
         nodelock_store::range_preset_save,
         nodelock_store::range_preset_delete,
+        solve_file::solve_export,
+        solve_file::solve_import,
         nodelock_solve::nodelock_engine_info,
         nodelock_solve::nodelock_solve_start,
         nodelock_solve::nodelock_solve_cancel,
@@ -778,6 +781,8 @@ pub fn run() {
         nodelock_store::range_presets,
         nodelock_store::range_preset_save,
         nodelock_store::range_preset_delete,
+        solve_file::solve_export,
+        solve_file::solve_import,
         nodelock_solve::nodelock_engine_info,
         nodelock_solve::nodelock_solve_start,
         nodelock_solve::nodelock_solve_cancel,

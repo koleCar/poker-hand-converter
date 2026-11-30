@@ -81,6 +81,9 @@ const freshKept = (): Kept => ({ loaded: { status: "loading" }, searching: false
 /** One per tree: My nodelocks', and the Custom solver's. */
 const keptBy: Record<NodeLockScope, Kept> = { locks: freshKept(), custom: freshKept() };
 
+/** The import's note, for the tree mounted again on the solve it opens. */
+let carriedNote: string | null = null;
+
 /** A row is this tree's: the Custom solver's solves (and the locks on them), or every other lock. */
 const inScope = (row: NodeLockRow, scope: NodeLockScope) => isCustomRow(row) === (scope === "custom");
 
@@ -128,6 +131,12 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
   const [deleting, setDeleting] = useState<{ keys: string[]; question: string; solving: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The last file export or import, in one quiet line. */
+  const [fileNote, setFileNote] = useState<string | null>(() => {
+    const note = carriedNote;
+    carriedNote = null;
+    return note;
+  });
   const [drag, setDrag] = useState<DragState | null>(null);
   const [shaking, setShaking] = useState<Set<string>>(new Set());
   const [hover, setHover] = useState<{ key: string; rect: DOMRect } | null>(null);
@@ -358,6 +367,40 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
     }
   };
 
+  // ---- files (docs/CUSTOM-SOLVER.md §5) ----------------------------------
+  /** The solved locks under the keys (folders: every lock in them), for a file. */
+  const solvedUnder = (keys: string[]) => locksUnder(tree, keys).filter((row) => row.status === "solved");
+  const exportFile = async (keys: string[]) => {
+    const rows = solvedUnder(keys);
+    if (!rows.length) return;
+    const single = keys.length === 1 ? tree.byKey.get(keys[0]) : undefined;
+    setError(null);
+    setFileNote(null);
+    try {
+      const done = await nodelockData.exportFile(
+        rows.map((row) => row.id),
+        single ? single.item.name : tt.exportName,
+      );
+      if (done) setFileNote(tt.exported(done.rows, done.path));
+    } catch (failure) {
+      setError(tt.fileError(failure instanceof Error ? failure.message : String(failure)));
+    }
+  };
+  const importFile = async () => {
+    setError(null);
+    setFileNote(null);
+    try {
+      const done = await nodelockData.importFile();
+      if (!done) return;
+      setFileNote(tt.imported(done.rows));
+      // The file's first solve opens, in its own tree (the Custom solver's or My nodelocks'): the note goes with it.
+      carriedNote = tt.imported(done.rows);
+      if (done.roots[0]) void openLock(done.roots[0]);
+    } catch (failure) {
+      setError(tt.fileError(failure instanceof Error ? failure.message : String(failure)));
+    }
+  };
+
   // ---- the menu -----------------------------------------------------------
   const menuItems = (keys: string[]): MenuItem[] => {
     if (!keys.length) return [{ label: tt.newFolder, onSelect: () => void newFolder(null) }];
@@ -410,6 +453,7 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
             disabled: !(single?.kind === "lock" && parseRow(single.item)) || scope === "custom",
             onSelect: () => single?.kind === "lock" && editLock(single.item, t.copyName(single.item.name)),
           },
+      { label: tt.exportFile, disabled: !solvedUnder(keys).length, onSelect: () => void exportFile(keys) },
       { label: t.delete, onSelect: () => void askDelete(keys) },
     ];
   };
@@ -813,6 +857,9 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
         >
           <Icon name="search" />
         </button>
+        <button type="button" className={styles.tool} title={tt.importFile} aria-label={tt.importFile} onClick={() => void importFile()}>
+          <Icon name="upload" />
+        </button>
         <button type="button" className={styles.tool} title={tt.collapseAll} aria-label={tt.collapseAll} onClick={() => setOpen(new Set())}>
           <Icon name="collapseAll" />
         </button>
@@ -844,6 +891,11 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
           }}
         />
       ) : null}
+      {fileNote ? (
+        <Dismissible className={styles.note} role="status">
+          {fileNote}
+        </Dismissible>
+      ) : null}
       {error ? (
         <Dismissible className={styles.error} role="alert">
           {error}
@@ -853,7 +905,7 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
         ref={listRef}
         className={`${styles.list} ${drag?.at?.kind === "top" && drag.landing ? styles.dropTop : ""}`}
         role="tree"
-        aria-label={tt.label}
+        aria-label={scope === "custom" ? t.customSolver.tab : tt.label}
         aria-multiselectable="true"
         onKeyDown={onKeyDown}
         onScroll={(event) => {

@@ -79,7 +79,7 @@ pub struct NodeLockDto {
 }
 
 impl NodeLockDto {
-    fn from_row(row: NodeLockRow) -> (Self, Option<Vec<u8>>) {
+    pub(crate) fn from_row(row: NodeLockRow) -> (Self, Option<Vec<u8>>) {
         // Stored text the store checked on the way in; a row that does not
         // parse (written by hand) still lists, as a string.
         let parse = |text: String| serde_json::from_str(&text).unwrap_or(Value::String(text));
@@ -114,7 +114,7 @@ impl NodeLockDto {
         (dto, row.result)
     }
 
-    fn into_row(self, result: Option<Vec<u8>>) -> Result<NodeLockRow, String> {
+    pub(crate) fn into_row(self, result: Option<Vec<u8>>) -> Result<NodeLockRow, String> {
         if !self.lock_json.is_object() {
             return Err("a nodelock's lock_json is not an object".to_owned());
         }
@@ -218,7 +218,7 @@ pub fn save_request(bytes: &[u8]) -> Result<NodeLockRow, String> {
 }
 
 /// A new nodelock id: a random uuid v4.
-fn new_id() -> Result<String, String> {
+pub(crate) fn new_id() -> Result<String, String> {
     use ring::rand::SecureRandom;
     let mut b = [0u8; 16];
     ring::rand::SystemRandom::new()
@@ -237,7 +237,7 @@ fn new_id() -> Result<String, String> {
     ))
 }
 
-fn open(store: &StoreState) -> Result<&rail_store::Store, String> {
+pub(crate) fn open(store: &StoreState) -> Result<&rail_store::Store, String> {
     store
         .store
         .as_ref()
