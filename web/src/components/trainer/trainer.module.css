@@ -375,18 +375,21 @@
 }
 
 .actionHead {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
 
 /*
- * Graded (#417): every button takes the colour of the grade it would have
- * had as the answer, says how often the reference plays it and for what EV,
- * and draws that frequency as a bar in the action's own colour.
+ * Graded (#417): every button's edge takes the colour of the grade it would
+ * have had as the answer, it says how often the reference plays it and for
+ * what EV, and that frequency fills the button from the start edge with a
+ * soft wash of the action's own colour.
  */
 .action[data-grade] {
-  background: color-mix(in srgb, var(--grade-color) 22%, var(--surface-raised));
+  background: var(--surface-raised);
   box-shadow: inset 0 0 0 2px var(--grade-color);
   color: var(--text-primary);
 }
@@ -416,6 +419,8 @@
 }
 
 .actionInfo {
+  position: relative;
+  z-index: 1;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
@@ -423,10 +428,33 @@
 
 .actionFreq {
   position: absolute;
-  inset-block-end: 0;
+  inset-block: 0;
   inset-inline-start: 0;
-  block-size: 4px;
-  background: var(--tone);
+  background: color-mix(in srgb, var(--tone) 30%, transparent);
+  pointer-events: none;
+  transform-origin: left center;
+  animation: rail-trainer-fill 550ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* The fold tone is a grey close to the surface: it needs more of itself to show. */
+.action[data-action="fold"] .actionFreq {
+  background: color-mix(in srgb, var(--tone) 75%, transparent);
+}
+
+.actionFreq:dir(rtl) {
+  transform-origin: right center;
+}
+
+@keyframes rail-trainer-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actionFreq {
+    animation: none;
+  }
 }
 
 /* ------------------------------------------------------------- feedback */
