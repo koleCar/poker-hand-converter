@@ -19,6 +19,9 @@ use common::{
 const GG_A: &str = "gg-hh/GG20260217-0405 - NLHPurple70 - 0.25 - 0.5 - 6max.txt";
 const GG_B: &str = "gg-hh/GG20260217-0406 - NLHPurple6 - 0.25 - 0.5 - 6max.txt";
 const STARS: &str = "fixtures/samples/pokerstars/01-cash-nlhe-6max-ante.txt";
+/// When the note and tag were written: a time the sync takes (migration
+/// 33, which the rewound stores run again, makes an older one now).
+const MARKED_AT: i64 = 1_796_000_000_000;
 
 fn options() -> ImportOptions {
     ImportOptions {
@@ -56,8 +59,8 @@ fn imported(path: &Path) -> String {
         .writer()
         .expect("writer")
         .write(move |tx| {
-            hand_list::set_note(tx, &key, "check-raised the river", 5)?;
-            hand_list::add_tag(tx, &key, "review", 6)?;
+            hand_list::set_note(tx, &key, "check-raised the river", MARKED_AT)?;
+            hand_list::add_tag(tx, &key, "review", MARKED_AT + 1)?;
             Ok(())
         })
         .expect("note and tag");
@@ -201,7 +204,9 @@ fn moves_the_gg_cash_hands_an_older_build_filed_under_standard() {
     assert_eq!(in_standard, 0);
     assert_eq!(
         table_rows(&conn, "hand_notes"),
-        vec![format!("'{first}'|'check-raised the river'|5")]
+        vec![format!(
+            "'{first}'|'check-raised the river'|{MARKED_AT}|1|0"
+        )]
     );
     assert_integrity(&conn);
 }
@@ -259,11 +264,17 @@ fn keeps_the_copy_already_stored_under_ggpoker_and_moves_the_note_to_it() {
     assert_eq!(after, total - i64::try_from(doubled.len()).expect("len"));
     assert_eq!(
         table_rows(&conn, "hand_notes"),
-        vec![format!("'{first}'|'check-raised the river'|5")]
+        vec![format!(
+            "'{first}'|'check-raised the river'|{MARKED_AT}|1|0"
+        )]
     );
     assert_eq!(
         table_rows(&conn, "hand_tags"),
-        vec![format!("'{first}'|'review'|6")]
+        vec![format!(
+            "'{first}'|'review'|{}|{}|1|0",
+            MARKED_AT + 1,
+            MARKED_AT + 1
+        )]
     );
     assert_integrity(&conn);
 }
