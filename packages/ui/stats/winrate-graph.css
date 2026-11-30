@@ -87,6 +87,12 @@
   display: flex;
   flex: none;
   gap: 6px;
+  margin-inline-start: auto;
+}
+
+/* In a card's head row (Reports): no row of its own over the plot. */
+.stats-chart__toolbar--head {
+  min-height: 0;
 }
 
 .stats-chart__zoom .chip-btn {
@@ -447,7 +453,7 @@
 
   /* Not zoomed: no row of mostly disabled buttons over the plot (a drag
      across it or a pinch zooms; zoomed, the row comes back with the range). */
-  .stats-chart__toolbar:has(.stats-chart__range--hint) {
+  .stats-chart__toolbar--idle {
     display: none;
   }
 

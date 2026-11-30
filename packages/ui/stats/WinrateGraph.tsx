@@ -122,6 +122,8 @@ interface WinrateGraphProps {
   legend?: boolean;
   /** Lines left out of the plot and its tooltip; never every one of them. */
   hidden?: ReadonlySet<SeriesKey>;
+  /** Where the zoom controls go (`WinratePlot`'s `toolbarSlot`). */
+  toolbarSlot?: HTMLElement | null;
 }
 
 /** The hands axis of an empty plot: a hundred hands, or the sample if larger. */
@@ -133,7 +135,14 @@ interface Series extends PlotSeries {
   hint: string;
 }
 
-export function WinrateGraph({ graph, unit = "bb", money = null, legend = true, hidden }: WinrateGraphProps) {
+export function WinrateGraph({
+  graph,
+  unit = "bb",
+  money = null,
+  legend = true,
+  hidden,
+  toolbarSlot = null,
+}: WinrateGraphProps) {
   const strings = useUiStrings();
   const t = strings.winrateGraph;
   const locale = strings.intlLocale;
@@ -264,6 +273,7 @@ export function WinrateGraph({ graph, unit = "bb", money = null, legend = true, 
           formatHands={count}
           formatTick={tickFormat}
           tooltip={() => null}
+          toolbarSlot={toolbarSlot}
         />
       </div>
     );
@@ -281,6 +291,7 @@ export function WinrateGraph({ graph, unit = "bb", money = null, legend = true, 
         formatHands={count}
         formatTick={tickFormat}
         tooltip={tooltip}
+        toolbarSlot={toolbarSlot}
       />
 
       {/* The legend is always present: colour alone is never the identity
