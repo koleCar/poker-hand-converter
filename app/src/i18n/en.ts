@@ -1315,7 +1315,7 @@ export const en = {
   /** The analysis (R5.4): its screen, the background run's status, a hand's grades. */
   analysis: {
     tabsLabel: "Analysis sections",
-    tabs: { session: "Hand review", leaks: "Top leaks", stats: "Analytics", multiway: "Multiway ≈", bomb: "Bomb pots ≈" },
+    tabs: { stats: "Analytics", leaks: "Top leaks", multiway: "Multiway ≈", bomb: "Bomb pots ≈" },
     /** The Analytics section (docs/ANALYTICS.md): your stats against their targets. */
     analytics: {
       empty: "No hands yet.",

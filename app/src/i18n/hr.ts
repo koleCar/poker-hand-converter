@@ -1271,7 +1271,7 @@ export const hr: Dict = {
 
   analysis: {
     tabsLabel: "Dijelovi analize",
-    tabs: { session: "Pregled ruku", leaks: "Najveći leakovi", stats: "Analitika", multiway: "Multiway ≈", bomb: "Bomb potovi ≈" },
+    tabs: { stats: "Analitika", leaks: "Najveći leakovi", multiway: "Multiway ≈", bomb: "Bomb potovi ≈" },
     analytics: {
       empty: "Još nema ruku.",
       emptyLink: "Uvezi povijesti ruku →",

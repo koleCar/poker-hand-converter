@@ -4,7 +4,7 @@
  * hands (`#/refused`, R1.6), which are not in the sidebar. A hash keeps the router a few lines long and needs nothing
  * from the Tauri asset protocol. A screen may take one parameter after its
  * name: the Hands screen's open hand (`#/hands/<hand key>`, R2.7a), the
- * analysis' view (`#/analysis/session`, `.../hand/<hand key>`, R5.4).
+ * analysis' view (`#/analysis/stats`, `.../hand/<hand key>`, R5.4).
  */
 import { useSyncExternalStore } from "react";
 
