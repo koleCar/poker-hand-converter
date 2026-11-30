@@ -194,7 +194,6 @@ export const trainerHr = {
     duplicateMeta: (hands: number, score: string) => `${num(hands)} ruku · score ${score}`,
     continueIt: "Nastavi nju",
     changeSettings: "Promijeni postavke",
-    locked: "Postavke su zaključane za ovu sesiju",
     periods: { today: "Danas", all: "Sve" } as Record<string, string>,
     hands: "Ruke",
     score: "Score",

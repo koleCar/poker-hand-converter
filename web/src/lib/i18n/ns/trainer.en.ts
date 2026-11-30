@@ -202,7 +202,6 @@ export const trainerEn = {
     duplicateMeta: (hands: number, score: string) => `${num(hands)} hands · score ${score}`,
     continueIt: "Continue it",
     changeSettings: "Change settings",
-    locked: "Settings are fixed for this session",
     periods: { today: "Today", all: "All" } as Record<string, string>,
     hands: "Hands",
     score: "Score",

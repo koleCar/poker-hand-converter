@@ -1545,16 +1545,6 @@
   font-size: var(--font-size-xs);
 }
 
-.locked {
-  display: inline-flex;
-  flex: 1 1 16rem;
-  align-items: center;
-  gap: var(--space-1);
-  min-inline-size: 0;
-  color: var(--text-tertiary);
-  font-size: var(--font-size-xs);
-}
-
 .sideHead {
   display: flex;
   flex-wrap: wrap;
@@ -2483,26 +2473,11 @@
     display: none;
   }
 
-  /* The session's name and the settings on one line, its fixed settings
-     as one quiet line under them. */
+  /* The session's name and the settings on one line. */
   .top {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-2);
-  }
-
-  .top > .locked {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .top > .locked svg {
-    margin-inline-end: var(--space-1);
-    vertical-align: -1px;
   }
 
   .sessionName {
@@ -2633,15 +2608,6 @@
 .goal {
   display: grid;
   gap: var(--space-1);
-  padding-block-end: var(--space-2);
-  border-block-end: 1px solid var(--border-subtle);
-}
-
-.goalHead {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-xs);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
 }
 
 .goalRows {
