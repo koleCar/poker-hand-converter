@@ -9,6 +9,7 @@
  * Tags and notes are the account's (`annotations.ts`, web parity W1:
  * synced both ways with the app): the list's rows carry them, the filter's
  * `tags` / `hasNote` are read by the server, and the counts have them.
+ * Saved filters too (`savedFilters.ts`, W3), the reports' with them.
  * Live arrivals (R1.10, R4.3) reach the list through
  * `notifyHandsChanged`, which the library calls for each batch the shell
  * hands it.
@@ -29,6 +30,7 @@ import { getParser } from "../phf";
 import { FACTS_VERSION, STATS_VERSION } from "../stats";
 import { rememberKnownTags, webAnnotations } from "./annotations";
 import { rpc } from "./client";
+import { webSavedFilters } from "./savedFilters";
 
 /** "PokerStars", not "pokerstars"; our own re-import format has no room. */
 function siteName(id: string, standardFormat: string): string {
@@ -109,6 +111,8 @@ export function webHandsSource(standardFormat: string): HandsSource {
     },
     features: WEB_HANDS_FEATURES,
     annotations: webAnnotations,
+    // The account's saved filters (web parity W3), Hands' and Reports' alike, synced with the app.
+    savedFilters: webSavedFilters,
   };
 }
 
