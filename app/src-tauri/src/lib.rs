@@ -95,6 +95,7 @@ pub mod export;
 pub mod feedback;
 pub mod folder_settings;
 pub mod folders;
+pub mod fx;
 pub mod hand_time;
 pub mod hands;
 pub mod hotkeys;
@@ -352,6 +353,8 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     policy::spawn(app);
     // The RNG box in the monitor's corner while a table is in play.
     rng_box::spawn(app);
+    // The ECB's exchange rates, for reports over more than one currency.
+    fx::spawn(app);
     // Updates: the automatic check, shortly after start and every few hours.
     app.manage(updates::UpdatesState::default());
     updates::spawn(app);

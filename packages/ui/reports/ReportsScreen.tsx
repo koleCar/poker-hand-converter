@@ -53,9 +53,10 @@ import { Dismissible } from "../notice/Dismissible";
 
 export { isTab, type Tab };
 
-/** The money view's currency, when the sample has one. */
-function moneyOf(units: Units): WinrateGraphMoney | null {
-  if (units.mixedKind || units.mixedCurrency || units.currency === null || units.minorUnits === null) {
+/** The money view's currency, when the sample has one (Analytics shares it). */
+export function moneyOf(units: Units): WinrateGraphMoney | null {
+  // Several currencies: money only when the app converted it into one.
+  if (units.mixedKind || (units.mixedCurrency && !units.converted) || units.currency === null || units.minorUnits === null) {
     return null;
   }
   const unit = unitOf({ currency: units.currency, currencySymbol: units.symbol ?? "", minorUnits: units.minorUnits });
@@ -208,7 +209,9 @@ export function ReportsScreen({
       {notice}
       {report?.units.mixedKind ? <Dismissible className={styles.warning}>{r.units.mixedKind}</Dismissible> : null}
       {report && !report.units.mixedKind && report.units.mixedCurrency ? (
-        <Dismissible className={styles.notice}>{r.units.mixedCurrency}</Dismissible>
+        <Dismissible className={styles.notice}>
+          {report.units.converted && report.units.currency ? r.units.converted(report.units.currency) : r.units.mixedCurrency}
+        </Dismissible>
       ) : null}
       {report && report.graph.allInEv.pending > 0 ? (
         <Dismissible className={styles.notice} role="status" messageKey="ev-pending">

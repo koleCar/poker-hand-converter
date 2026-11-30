@@ -26,6 +26,11 @@ export interface Units {
   symbol: string | null;
   /** Minor units per unit (100 for cents). */
   minorUnits: number | null;
+  /**
+   * The hands span more than one currency and the money is converted into
+   * `currency` at each day's ECB rate (the app; the web withholds it).
+   */
+  converted?: boolean;
 }
 
 /** A group of the hero's hands (a position, a stake, a pot type...). */

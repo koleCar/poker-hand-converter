@@ -29,7 +29,7 @@ import { Breakdown } from "@rail/ui/reports/Breakdown";
 import { HandMatrix } from "@rail/ui/reports/HandMatrix";
 import { BREAKDOWN_COLUMNS, type Report, type ReportSource, type StatGroup } from "@rail/ui/reports/model";
 import { ReportStats } from "@rail/ui/reports/ReportStats";
-import { ReportsScreen } from "@rail/ui/reports/ReportsScreen";
+import { ReportsScreen, moneyOf } from "@rail/ui/reports/ReportsScreen";
 import { StatTipCard } from "@rail/ui/stats/StatTip";
 import { hasBothKinds } from "@rail/ui/hands/gameKind";
 import { analyticsUiEn } from "@rail/ui/strings/analytics.en";
@@ -275,6 +275,18 @@ describe("the web's ReportSource over the summaries", () => {
     expect(mixed.summary.netBbMilli).toBeNull();
     expect(shownOf(mixed, "bb_per_100").value).toBeNull();
     expect(shownOf(mixed, "vpip").text).toBe("23.0");
+  });
+
+  it("money across currencies: only when the app converted it into one", () => {
+    const mixed = { mixedKind: false, mixedCurrency: true, currency: null, symbol: null, minorUnits: null };
+    expect(moneyOf(mixed)).toBeNull();
+    const converted = { ...mixed, currency: "USD", symbol: "$", minorUnits: 100, converted: true };
+    const money = moneyOf(converted);
+    expect(money?.minorUnits).toBe(100);
+    expect(money?.format(12.5)).toContain("$");
+    expect(moneyOf({ ...converted, mixedKind: true })).toBeNull();
+    expect(reportsUiEn.units.converted("USD")).toContain("USD");
+    expect(reportsUiHr.units.converted("USD")).toContain("USD");
   });
 
   it("the breakdowns by situation from report_situations", async () => {

@@ -59,6 +59,7 @@ pub mod delete;
 pub mod eff_stack;
 pub mod error;
 pub mod facts;
+pub mod fx;
 pub mod game_kind;
 pub mod hand_list;
 pub mod hud;

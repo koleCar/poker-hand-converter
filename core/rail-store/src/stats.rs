@@ -343,6 +343,16 @@ impl Totals {
         self.money_hands -= part.money_hands;
     }
 
+    /// Convert the money into another currency ([`crate::fx`]): every
+    /// money column times `factor`, rounded; big blinds stay.
+    pub fn scale_money(&mut self, factor: crate::fx::Factor) {
+        for (key, value) in MONEY_KEYS.iter().zip(self.money.iter_mut()) {
+            if *key != "net_bb_milli" {
+                *value = factor.apply(*value);
+            }
+        }
+    }
+
     /// One counter.
     pub fn get(&self, counter: Counter) -> i64 {
         self.counters[counter.index()]

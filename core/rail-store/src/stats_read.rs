@@ -119,6 +119,24 @@ pub struct HeroFilter {
     /// not sum by ([`crate::ReportFilter::hands`]): the totals are then
     /// read from the hero's rows of exactly the hands it lists.
     pub hands: Option<crate::hand_list::HandFilter>,
+    /// A report over more than one currency: its money converted into one
+    /// ([`crate::fx`]).
+    pub fx: Option<std::sync::Arc<crate::fx::Fx>>,
+}
+
+/// The conversion factor of a hero row whose segment is column 0 and whose
+/// `played_at` is column `at` (`None` without a conversion, or for a row
+/// it does not convert).
+fn row_factor(
+    fx: Option<&crate::fx::Fx>,
+    row: &rusqlite::Row<'_>,
+    at: usize,
+) -> rusqlite::Result<Option<crate::fx::Factor>> {
+    let Some(fx) = fx else {
+        return Ok(None);
+    };
+    let played_at = row.get_ref(at)?.as_str_or_null()?.unwrap_or_default();
+    Ok(fx.segment_factor(row.get(0)?, played_at))
 }
 
 /// The all-in EV adjustment of a set of hero hands: EV net = net + `net`,
@@ -781,6 +799,10 @@ impl Reader {
                 .as_ref()
                 .map(|list| list.iter().map(|p| Value::Text(p.clone())).collect())
         };
+        let fx = filter.fx.as_deref();
+        // With a conversion, the rows carry their day (the rollups are
+        // summed by day too) for the rate.
+        let day_column = if fx.is_some() { ", d.played_at" } else { "" };
         self.with(|conn| {
             let generation = current_gen(conn)?;
             let mut out: BTreeMap<(i64, String), HeroTotal> = BTreeMap::new();
@@ -789,8 +811,9 @@ impl Reader {
             if !ranges.no_days {
                 let mut params: Vec<Value> = Vec::new();
                 let mut sql = format!(
-                    "SELECT segment_id, position, kind, {} FROM hero_rollups WHERE 1",
-                    total_columns(|c| format!("sum({c})"))
+                    "SELECT segment_id, position, kind, {}{} FROM hero_rollups WHERE 1",
+                    total_columns(|c| format!("sum({c})")),
+                    if fx.is_some() { ", day" } else { "" }
                 );
                 sql += &in_list("segment_id", segments(), &mut params);
                 sql += &in_list("position", positions(), &mut params);
@@ -801,12 +824,22 @@ impl Reader {
                     sql += &bound("day", "<", hi, &mut params);
                 }
                 sql += " GROUP BY segment_id, position, kind";
+                if fx.is_some() {
+                    sql += ", day";
+                }
                 let mut stmt = conn.prepare_cached(&sql)?;
+                let day_index = stmt.column_count().saturating_sub(1);
                 let mut rows = stmt.query(params_from_iter(params))?;
                 while let Some(row) = rows.next()? {
                     let (counted, money) = exclusions.admits(row.get(2)?);
                     if counted {
-                        let totals = Totals::from_row(row, 3)?;
+                        let mut totals = Totals::from_row(row, 3)?;
+                        if let Some(factor) = fx.and_then(|fx| {
+                            let day = row.get_ref(day_index).ok()?.as_str().ok()?;
+                            fx.segment_factor(row.get(0).ok()?, day)
+                        }) {
+                            totals.scale_money(factor);
+                        }
                         slot(&mut out, row.get(0)?, row.get(1)?)
                             .totals
                             .add(&totals, money);
@@ -858,7 +891,7 @@ impl Reader {
                 edges.push((None, None, "hand_stats d"));
             }
             for (lo, hi, from) in edges {
-                let (sql, params) = hero_rows(from, lo, hi, "")?;
+                let (sql, params) = hero_rows(from, lo, hi, day_column)?;
                 let mut stmt = conn.prepare_cached(&sql)?;
                 let mut rows = stmt.query(params_from_iter(params))?;
                 while let Some(row) = rows.next()? {
@@ -866,9 +899,17 @@ impl Reader {
                     if counted {
                         let values =
                             decode_seat(&row.get::<_, Vec<u8>>(5)?).map_err(decode_error)?;
-                        slot(&mut out, row.get(0)?, row.get(1)?)
-                            .totals
-                            .add_seat(&values, money);
+                        let factor = row_factor(fx, row, 6)?;
+                        let into = &mut slot(&mut out, row.get(0)?, row.get(1)?).totals;
+                        match factor {
+                            Some(factor) => {
+                                let mut one = Totals::default();
+                                one.add_seat(&values, money);
+                                one.scale_money(factor);
+                                into.add(&one, true);
+                            }
+                            None => into.add_seat(&values, money),
+                        }
                     }
                 }
             }
@@ -880,7 +921,7 @@ impl Reader {
                 "ev_rows e CROSS JOIN hand_stats d ON d.hand_key = e.hand_key",
                 from,
                 to,
-                ", e.seat, s.seat, e.ev_net, e.ev_net_bb_milli",
+                &format!(", e.seat, s.seat, e.ev_net, e.ev_net_bb_milli{day_column}"),
             )?;
             let mut stmt = conn.prepare_cached(&sql)?;
             let mut rows = stmt.query(params_from_iter(params))?;
@@ -890,9 +931,10 @@ impl Reader {
                     continue;
                 }
                 let values = decode_seat(&row.get::<_, Vec<u8>>(5)?).map_err(decode_error)?;
+                let factor = row_factor(fx, row, 10)?.unwrap_or(crate::fx::Factor::ONE);
                 let ev = EvAdjust {
                     applicable: 1,
-                    net: row.get::<_, i64>(8)? - values.net(),
+                    net: factor.apply(row.get::<_, i64>(8)? - values.net()),
                     bb_milli: row.get::<_, i64>(9)? - values.net_bb_milli(),
                     pending: 0,
                 };
