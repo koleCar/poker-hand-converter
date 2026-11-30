@@ -1,11 +1,11 @@
 /**
- * The hand lists' "Mark" menu (`app/src/components/markers.ts`): the presets
+ * The hand lists' "Mark" menu (`packages/ui/hands/markers.ts`): the presets
  * first, the user's own markers after them, one marker whatever its case,
  * and a typed marker kept the way the store keeps tags.
  */
 import { describe, expect, it } from "vitest";
 
-import { offeredMarkers, PRESET_MARKERS, REVIEW, sameMarker, typedMarker } from "../../app/src/components/markers.js";
+import { offeredMarkers, PRESET_MARKERS, REVIEW, sameMarker, typedMarker } from "../../packages/ui/hands/markers.js";
 
 describe("hand markers", () => {
   it("lists the presets first, Review on top, then the tags in use in their order", () => {

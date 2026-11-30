@@ -12,13 +12,14 @@
  * the window's foot.
  */
 import { ContextMenu, type MenuPoint } from "@rail/ui/hands/ContextMenu";
+import { MarkPanel } from "@rail/ui/hands/MarkPanel";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useT } from "../i18n";
+import { storeAnnotations } from "../lib/handsSource";
 import { errorText, ipc } from "../lib/ipc";
 import { DeleteHands } from "./DeleteHands";
 import styles from "./HandActions.module.css";
-import { MarkPanel } from "./MarkPanel";
 
 /** How long a save's message stays, ms. */
 const NOTICE_MS = 6000;
@@ -104,7 +105,7 @@ export function useHandActions(): HandActions {
           onClose={close}
           items={[
             { label: t.replay(menu.keys.length), onSelect: () => replay(menu.keys) },
-            { label: t.mark, submenu: () => <MarkPanel handKeys={menu.keys} /> },
+            { label: t.mark, submenu: () => <MarkPanel source={storeAnnotations} handKeys={menu.keys} /> },
             { label: t.export(menu.keys.length), onSelect: () => save(menu.keys) },
             { label: t.delete(menu.keys.length), onSelect: () => setDeleting(menu.keys) },
           ]}
@@ -205,8 +206,8 @@ function ChosenBar({
           </span>
         </button>
         {tagging ? (
-          <div className={styles.dropdown} role="menu" aria-label={t.markers.label}>
-            <MarkPanel handKeys={keys} />
+          <div className={styles.dropdown} role="menu" aria-label={ui.markers.label}>
+            <MarkPanel source={storeAnnotations} handKeys={keys} />
           </div>
         ) : null}
       </div>

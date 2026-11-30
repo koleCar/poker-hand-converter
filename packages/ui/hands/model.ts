@@ -262,6 +262,47 @@ export interface SavedFiltersSource {
   remove(id: SavedFilter["id"], screen: FilterScreen): Promise<SavedFilter[]>;
 }
 
+/** A hand's note (null: none) and tags. */
+export interface HandAnnotations {
+  note: string | null;
+  tags: string[];
+}
+
+/** A hand's note or tags changed: which hand, and what it has now. */
+export interface HandAnnotated {
+  handKey: string;
+  annotations: HandAnnotations;
+}
+
+/** The tag menu's data: the tags in use (the most used first), and the chosen hands' own. */
+export interface HandMarks {
+  known: string[];
+  hands: { handKey: string; tags: string[] }[];
+}
+
+/**
+ * A hand's tags and note (`HandNotes`, the open hand's header) and tagging
+ * several hands at once (`MarkPanel`, the lists' Tag menu and bar), where a
+ * surface keeps them: the app's local store (`app/src/lib/handsSource.ts`),
+ * the web's account (`hand_annotation`, `set_hand_note`, `mark_hands`).
+ * Keys are the list rows' `handKey`.
+ */
+export interface AnnotationsSource {
+  get(handKey: string): Promise<HandAnnotations>;
+  /** A blank note removes it. */
+  setNote(handKey: string, note: string): Promise<HandAnnotations>;
+  addTag(handKey: string, tag: string): Promise<HandAnnotations>;
+  removeTag(handKey: string, tag: string): Promise<HandAnnotations>;
+  marks(handKeys: string[]): Promise<HandMarks>;
+  /**
+   * Puts `tag` on every hand of `handKeys` (`on`) or takes it off; each
+   * hand's note and tags after. Tells `onAnnotated`'s listeners of each.
+   */
+  mark(handKeys: string[], tag: string, on: boolean): Promise<HandAnnotated[]>;
+  /** A hand's tags changed elsewhere (a list's Tag menu, another window); returns the unsubscribe. */
+  onAnnotated(listener: (change: HandAnnotated) => void): () => void;
+}
+
 /** What the screen asks a surface for. */
 /** One session of the hero's, for the date's session picker. */
 export interface HandSession {
@@ -284,6 +325,8 @@ export interface HandsSource {
   /** What this source can do beyond the common list. */
   features: HandsFeatures;
   savedFilters?: SavedFiltersSource;
+  /** Tags and notes, where the source keeps them (with `features.annotations`). */
+  annotations?: AnnotationsSource;
 }
 
 export interface HandsFeatures {
