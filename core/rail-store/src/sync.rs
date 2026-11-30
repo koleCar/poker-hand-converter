@@ -374,7 +374,8 @@ impl WriterHandle {
     /// back into the outbox (in its original import order) and loses its
     /// synced mark, and the refused hands are tried again: the new account
     /// has none of them. Pulled hands (another account's library) are not
-    /// queued. Returns how many hands were queued.
+    /// queued; the tags, notes and saved filters are marked to be sent
+    /// again. Returns how many hands were queued.
     pub fn sync_set_owner(&self, owner: String, requeue: bool, at_ms: i64) -> Result<u64> {
         self.write(move |tx| {
             tx.execute(
@@ -395,6 +396,11 @@ impl WriterHandle {
                 "UPDATE outbox SET attempts = 0, last_error = NULL, next_attempt_at = ?1",
                 [at_ms],
             )?;
+            // (S1) The tags, notes and saved filters go to the new account
+            // too (it keeps the newer of two).
+            for table in ["hand_tags", "hand_notes", "saved_filters"] {
+                tx.execute(&format!("UPDATE {table} SET dirty = 1 WHERE deleted = 0"), [])?;
+            }
             let queued = tx.execute(
                 "INSERT INTO outbox (hand_key, enqueued_at, next_attempt_at, played_at)
                  SELECT hand_key, imported_at, ?1, played_at FROM hands

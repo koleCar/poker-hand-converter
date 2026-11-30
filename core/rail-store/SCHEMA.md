@@ -63,6 +63,7 @@ app's local data directory (`app_local_data_dir`): on macOS
 | 26 | `0026_deleted_hands.sql` | (2026-11-19) `deleted_hands` and `deleted_hands_owed_idx`: the keys of the hands the user deleted (here, or on the web and pulled), and whether the account's copy is still owed its deletion; empty, nothing to rebuild |
 | 27 | `0027_analytics_checker_rows.sql` | (docs/ANALYTICS.md Step 2) `analysis_checker_rows` and `analysis_checker_rows_stat_idx`; `hand_analysis.checker_version`, `checker_position` and `hand_analysis_checker_idx`: the Analytics checker rows; empty, the background pass's backfill derives them from the stored PHF and decisions (nothing re-analysed) |
 | 28 | `0028_analytics_pool.sql` | (docs/ANALYTICS.md Step 10) `pool_player_results`: each opponent's hands, result and result squared (hands the hero played, bomb pots and money-less hands out) and the hero's own rows under the same key; empty, the background pass sums it (`pool::pool_step`, `kv` `pool.counted_to`). On open the Analytics catalogue's rates are installed as custom statistics `an_<id>` (hidden from the user's list), which the custom pass counts into `custom_player_rollups` |
+| 33 | `0033_hand_marks_sync.sql` | (docs/WEB-PARITY.md S1) `hand_notes`, `hand_tags`, `saved_filters` rebuilt with `updated_at`, `dirty` (0 clean, 1 to send, 2 parked: refused by the server) and `deleted` (a tombstone until the sync sent it); `saved_filters.uuid` (the server's id) and the unique (screen, name) index on live rows only; `hand_tags_tag_idx` on live rows; `hand_tags_dirty_idx`, `hand_notes_dirty_idx`. Every existing row starts dirty (the first sync uploads it); a time the server would refuse becomes now. Rows kept, nothing to rebuild |
 
 No migration is reserved for a later step today; each lands as the next
 free number.
@@ -625,15 +626,29 @@ an empty note is no row) and any number of tags (`(hand_key, tag)` PK,
 `hand_list::normalize_tag`). Keyed by `hand_key` with **no** foreign key:
 they survive anything that happens to the derived rows (a rebuild, a hand
 deleted and imported again). `hand_tags_tag_idx (tag, hand_key)`: the hands
-of a tag and the tags in use. **Local only for now**: syncing them to the web
-(a Supabase table, the outbox) is a later step.
+of a tag and the tags in use (live rows).
+
+**Synced with the account** (version 33, docs/WEB-PARITY.md S1,
+`rail_store::marks_sync`; Supabase `hand_tags`, `hand_notes`): `updated_at`
+(ms, this computer's clock; a write stamps `max(now, updated_at + 1)`),
+`dirty` (1 written here since the last sync, 2 parked: the server refused
+it, sent again when written again or on "Sync now") and `deleted` (taking a
+tag off or blanking a note keeps the row, `note` NULL, until the push sent
+it; **every reader filters `deleted = 0`**, the nightly solve queue
+included). The pull applies the account's rows by last writer wins, a tie
+keeping the local row; its cursor is `kv` `sync.marks.<user id>`.
 
 ### `saved_filters`
 
 The screens' saved filters (guideline §6): `id`, `screen` (`hands`, or
 `reports` since R2.7b), `name` (unique per screen; saving under a name
 replaces it), `filter` (the window's filter as JSON, checked by the app to
-parse as a filter), `created_at`.
+parse as a filter), `created_at`. Since version 33 synced like the tags:
+`uuid` (the filter's id on the server; `id` stays the app's), `updated_at`,
+`dirty`, `deleted` (a deleted filter keeps its row, `filter` NULL, until
+the push sent it, and no longer holds its name: the unique (screen, name)
+index covers live rows). One live filter per screen and name on both sides:
+of two, the newer stays. Pull cursor: `kv` `sync.filters.<user id>`.
 
 ### Reading them (`rail_store::hand_list`)
 
@@ -643,7 +658,8 @@ parse as a filter), `created_at`.
 | `Reader::hand_facets(&HandFilter)` | the counts beside the filter chips: per group, the hands the filter would match with that group's own selection left out | one pass over the rows of the date range (notes and tags applied), counted in Rust by (segment, position, pot type, all-in, result, stack depth); cached per read connection until the next commit, so a chip clicked over the same range recounts from the groups |
 | `Reader::hand_rows(keys)`, `find_hands(query, limit)` | rows of given hands; "go to hand" by the room's id or the hand key | `hand_list_site_hand_id_idx` (a prefix is a range of it) |
 | `Reader::hand_annotations`, `hand_tags`, `noted_hands`, `saved_filters` | a hand's note and tags; the tags in use; hands with a note; a screen's saved filters | |
-| `set_note`, `add_tag`, `remove_tag`, `save_filter`, `delete_saved_filter` | writes, on the writer (`WriterHandle::write`) | |
+| `set_note`, `add_tag`, `remove_tag`, `save_filter`, `delete_saved_filter` | writes, on the writer (`WriterHandle::write`) | each marks its row dirty; a removal writes a tombstone |
+| `Reader::marks_sync_dirty`, `filters_sync_dirty`, `sync_parked`; `WriterHandle::marks_sync_pushed`, `filters_sync_pushed`, `marks_sync_park`, `filters_sync_park`, `sync_unpark`, `marks_sync_apply`, `filters_sync_apply` | (S1) the sync worker's push, parked rows and pull (`marks_sync`) | the dirty indexes; an apply writes its page and the cursor in one transaction |
 
 Measured on a generated 497 809-hand store (the R1.6 benchmark dataset;
 `cargo run --release -p rail-store --example hand_list_queries`): see

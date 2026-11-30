@@ -20,8 +20,10 @@
 //!   many hands a click adds), all groups from one pass over the rows.
 //! - **Writes** ([`set_note`], [`add_tag`], [`remove_tag`], [`save_filter`],
 //!   [`delete_saved_filter`]) run on the writer (`WriterHandle::write`).
-//!   Notes and tags stay on this computer for now (syncing them to the web
-//!   is a later step).
+//!   Notes, tags and saved filters sync two ways with the account
+//!   ([`crate::marks_sync`]): each write marks its row `dirty` and stamps
+//!   `updated_at`; a removal keeps a tombstone (`deleted = 1`) until the
+//!   sync has sent it, so every read here takes `deleted = 0` only.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -871,13 +873,13 @@ fn source(filter: &HandFilter, w: &mut Where) -> String {
         );
     }
     let driver = if filter.has_note == Some(true) {
-        Some("SELECT hand_key FROM hand_notes".to_owned())
+        Some("SELECT hand_key FROM hand_notes WHERE deleted = 0".to_owned())
     } else if filter.tags.is_empty() {
         None
     } else {
         let list: Vec<String> = filter.tags.iter().map(|tag| w.text(tag)).collect();
         Some(format!(
-            "SELECT DISTINCT hand_key FROM hand_tags WHERE tag IN ({})",
+            "SELECT DISTINCT hand_key FROM hand_tags WHERE tag IN ({}) AND deleted = 0",
             list.join(", ")
         ))
     };
@@ -905,17 +907,22 @@ fn base_clauses(filter: &HandFilter, w: &mut Where) {
     }
     match filter.has_note {
         Some(true) => {
-            w.push("EXISTS (SELECT 1 FROM hand_notes n WHERE n.hand_key = l.hand_key)".to_owned());
+            w.push(
+                "EXISTS (SELECT 1 FROM hand_notes n WHERE n.hand_key = l.hand_key AND n.deleted = 0)"
+                    .to_owned(),
+            );
         }
         Some(false) => w.push(
-            "NOT EXISTS (SELECT 1 FROM hand_notes n WHERE n.hand_key = l.hand_key)".to_owned(),
+            "NOT EXISTS (SELECT 1 FROM hand_notes n WHERE n.hand_key = l.hand_key AND n.deleted = 0)"
+                .to_owned(),
         ),
         None => {}
     }
     if !filter.tags.is_empty() {
         let list: Vec<String> = filter.tags.iter().map(|tag| w.text(tag)).collect();
         w.push(format!(
-            "EXISTS (SELECT 1 FROM hand_tags t WHERE t.hand_key = l.hand_key AND t.tag IN ({}))",
+            "EXISTS (SELECT 1 FROM hand_tags t
+                      WHERE t.hand_key = l.hand_key AND t.tag IN ({}) AND t.deleted = 0)",
             list.join(", ")
         ));
     }
@@ -1246,7 +1253,7 @@ const ROW_COLUMNS: &str = "l.hand_key, h.site, h.site_hand_id, h.played_at, h.ga
        e.ev_net_bb_milli, p.hand_key IS NOT NULL, l.pot_type, d.total_pot,
        l.showdown, n.hand_key IS NOT NULL,
        (SELECT group_concat(tag, char(31) ORDER BY tag) FROM hand_tags
-         WHERE hand_key = l.hand_key)";
+         WHERE hand_key = l.hand_key AND deleted = 0)";
 
 /// The tables a row's columns come from, read per row of the page only
 /// (left joins: `hand_list` stays the outer loop).
@@ -1254,7 +1261,7 @@ const ROW_JOINS: &str = "LEFT JOIN hands h ON h.hand_key = l.hand_key
      LEFT JOIN hand_stats d ON d.hand_key = l.hand_key
      LEFT JOIN ev_rows e ON e.hand_key = l.hand_key
      LEFT JOIN ev_pending p ON p.hand_key = l.hand_key
-     LEFT JOIN hand_notes n ON n.hand_key = l.hand_key";
+     LEFT JOIN hand_notes n ON n.hand_key = l.hand_key AND n.deleted = 0";
 
 fn cards(text: Option<String>) -> Vec<String> {
     text.map(|text| text.split_whitespace().map(str::to_owned).collect())
@@ -1559,11 +1566,13 @@ impl Reader {
     pub fn hand_annotations(&self, hand_key: &str) -> Result<Annotations> {
         self.with(|conn| {
             let note = conn
-                .prepare_cached("SELECT note FROM hand_notes WHERE hand_key = ?1")?
+                .prepare_cached("SELECT note FROM hand_notes WHERE hand_key = ?1 AND deleted = 0")?
                 .query_row([hand_key], |row| row.get(0))
                 .optional()?;
             let tags = conn
-                .prepare_cached("SELECT tag FROM hand_tags WHERE hand_key = ?1 ORDER BY tag")?
+                .prepare_cached(
+                    "SELECT tag FROM hand_tags WHERE hand_key = ?1 AND deleted = 0 ORDER BY tag",
+                )?
                 .query_map([hand_key], |row| row.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(Annotations { note, tags })
@@ -1573,8 +1582,9 @@ impl Reader {
     /// Every tag in use, with how many hands have it, by name.
     pub fn hand_tags(&self) -> Result<Vec<FacetCount>> {
         self.with(|conn| {
-            let mut stmt = conn
-                .prepare_cached("SELECT tag, count(*) FROM hand_tags GROUP BY tag ORDER BY tag")?;
+            let mut stmt = conn.prepare_cached(
+                "SELECT tag, count(*) FROM hand_tags WHERE deleted = 0 GROUP BY tag ORDER BY tag",
+            )?;
             let rows = stmt.query_map([], |row| {
                 Ok(FacetCount {
                     value: row.get(0)?,
@@ -1588,7 +1598,11 @@ impl Reader {
     /// Hands with a note.
     pub fn noted_hands(&self) -> Result<u64> {
         self.with(|conn| {
-            let n: i64 = conn.query_row("SELECT count(*) FROM hand_notes", [], |row| row.get(0))?;
+            let n: i64 = conn.query_row(
+                "SELECT count(*) FROM hand_notes WHERE deleted = 0",
+                [],
+                |row| row.get(0),
+            )?;
             u64::try_from(n).map_err(|_| Error::OutOfRange("count"))
         })
     }
@@ -1598,7 +1612,7 @@ impl Reader {
         self.with(|conn| {
             let mut stmt = conn.prepare_cached(
                 "SELECT id, name, filter, created_at FROM saved_filters
-                 WHERE screen = ?1 ORDER BY name COLLATE NOCASE, id",
+                 WHERE screen = ?1 AND deleted = 0 ORDER BY name COLLATE NOCASE, id",
             )?;
             let rows = stmt.query_map([screen], |row| {
                 Ok(SavedFilter {
@@ -1853,21 +1867,33 @@ pub fn normalize_tag(tag: &str) -> Option<String> {
     (!tag.is_empty() && tag.chars().count() <= TAG_MAX_CHARS).then_some(tag)
 }
 
-/// Set a hand's note; an empty (or blank) note removes it. Refused when
-/// longer than [`NOTE_MAX_CHARS`].
+// A local write's time (`updated_at`) is now, but never older than the
+// row it replaces (`max(now, updated_at + 1)`), so it wins over anything
+// this computer has seen of the row: the sync's last writer wins
+// (`crate::marks_sync`).
+
+/// Set a hand's note; an empty (or blank) note removes it (a tombstone,
+/// until the sync has sent it). Refused when longer than
+/// [`NOTE_MAX_CHARS`].
 pub fn set_note(conn: &Connection, hand_key: &str, note: &str, now_ms: i64) -> Result<()> {
     let note = note.trim_end();
     if note.chars().count() > NOTE_MAX_CHARS {
         return Err(Error::OutOfRange("note length"));
     }
     if note.trim().is_empty() {
-        conn.prepare_cached("DELETE FROM hand_notes WHERE hand_key = ?1")?
-            .execute([hand_key])?;
+        conn.prepare_cached(
+            "UPDATE hand_notes SET note = NULL, deleted = 1, dirty = 1,
+                    updated_at = max(?2, updated_at + 1)
+              WHERE hand_key = ?1 AND deleted = 0",
+        )?
+        .execute(params![hand_key, now_ms])?;
     } else {
         conn.prepare_cached(
-            "INSERT INTO hand_notes (hand_key, note, updated_at) VALUES (?1, ?2, ?3)
-             ON CONFLICT (hand_key) DO UPDATE SET note = excluded.note,
-               updated_at = excluded.updated_at",
+            "INSERT INTO hand_notes (hand_key, note, updated_at, dirty, deleted)
+             VALUES (?1, ?2, ?3, 1, 0)
+             ON CONFLICT (hand_key) DO UPDATE SET note = excluded.note, deleted = 0, dirty = 1,
+               updated_at = max(excluded.updated_at, hand_notes.updated_at + 1)
+             WHERE hand_notes.deleted = 1 OR hand_notes.note IS NOT excluded.note",
         )?
         .execute(params![hand_key, note, now_ms])?;
     }
@@ -1880,19 +1906,35 @@ pub fn add_tag(conn: &Connection, hand_key: &str, tag: &str, now_ms: i64) -> Res
     let tag = normalize_tag(tag).ok_or(Error::OutOfRange("tag"))?;
     Ok(conn
         .prepare_cached(
-            "INSERT OR IGNORE INTO hand_tags (hand_key, tag, added_at) VALUES (?1, ?2, ?3)",
+            "INSERT INTO hand_tags (hand_key, tag, added_at, updated_at, dirty, deleted)
+             VALUES (?1, ?2, ?3, ?3, 1, 0)
+             ON CONFLICT (hand_key, tag) DO UPDATE SET deleted = 0, dirty = 1,
+               added_at = excluded.added_at,
+               updated_at = max(excluded.updated_at, hand_tags.updated_at + 1)
+             WHERE hand_tags.deleted = 1",
         )?
         .execute(params![hand_key, tag, now_ms])?
         == 1)
 }
 
-/// Take a tag off a hand. Returns whether it had it.
+/// Take a tag off a hand (a tombstone, until the sync has sent it).
+/// Returns whether it had it.
 pub fn remove_tag(conn: &Connection, hand_key: &str, tag: &str) -> Result<bool> {
     Ok(conn
-        .prepare_cached("DELETE FROM hand_tags WHERE hand_key = ?1 AND tag = ?2")?
-        .execute(params![hand_key, tag])?
+        .prepare_cached(
+            "UPDATE hand_tags SET deleted = 1, dirty = 1, updated_at = max(?3, updated_at + 1)
+              WHERE hand_key = ?1 AND tag = ?2 AND deleted = 0",
+        )?
+        .execute(params![hand_key, tag, crate::time::now_ms()])?
         == 1)
 }
+
+/// SQL for a random version-4 uuid (a saved filter's id on the server).
+pub(crate) const NEW_UUID_SQL: &str =
+    "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2)))
+    || '-4' || substr(lower(hex(randomblob(2))), 2) || '-'
+    || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2)
+    || '-' || lower(hex(randomblob(6)))";
 
 /// Save a filter under `name` (trimmed) for `screen`, replacing one of the
 /// same name. Returns its id.
@@ -1908,19 +1950,28 @@ pub fn save_filter(
         return Err(Error::OutOfRange("filter name"));
     }
     Ok(conn
-        .prepare_cached(
-            "INSERT INTO saved_filters (screen, name, filter, created_at) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (screen, name) DO UPDATE SET filter = excluded.filter
-             RETURNING id",
-        )?
+        .prepare_cached(&format!(
+            "INSERT INTO saved_filters
+               (uuid, screen, name, filter, created_at, updated_at, dirty, deleted)
+             VALUES ({NEW_UUID_SQL}, ?1, ?2, ?3, ?4, ?4, 1, 0)
+             ON CONFLICT (screen, name) WHERE deleted = 0 DO UPDATE SET
+               filter = excluded.filter, dirty = 1,
+               updated_at = max(excluded.updated_at, saved_filters.updated_at + 1)
+             RETURNING id"
+        ))?
         .query_row(params![screen, name, filter, now_ms], |row| row.get(0))?)
 }
 
-/// Delete a saved filter. Returns whether it existed.
+/// Delete a saved filter (a tombstone, until the sync has sent it).
+/// Returns whether it existed.
 pub fn delete_saved_filter(conn: &Connection, id: i64) -> Result<bool> {
     Ok(conn
-        .prepare_cached("DELETE FROM saved_filters WHERE id = ?1")?
-        .execute([id])?
+        .prepare_cached(
+            "UPDATE saved_filters SET deleted = 1, filter = NULL, dirty = 1,
+                    updated_at = max(?2, updated_at + 1)
+              WHERE id = ?1 AND deleted = 0",
+        )?
+        .execute(params![id, crate::time::now_ms()])?
         == 1)
 }
 
