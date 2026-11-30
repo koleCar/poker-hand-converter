@@ -88,6 +88,22 @@ export function DrillWayIn({ stat }: { stat: CatalogueStat }) {
   );
 }
 
+/**
+ * The hands behind a spot, for the spot tables outside the drill-down (an
+ * Overview finding, an All stats row, a Streets block): a spot row opens to
+ * its costliest decisions, each opening in the surface's replayer. Absent
+ * (no `examples` on the surface): the rows do not open.
+ */
+export interface SpotHands {
+  examples: (query: CheckerExampleQuery) => Promise<CheckerExample[]>;
+  /** A new value reads the hands again (another filter, a reload). */
+  examplesKey: string;
+  renderHandLink?: ((props: DrillHandLinkProps) => ReactNode) | undefined;
+  wrapHands?: ((children: ReactNode, resetKey: string) => ReactNode) | undefined;
+}
+
+export const SpotHandsContext = createContext<SpotHands | null>(null);
+
 /* ------------------------------------------------------------ screen -- */
 
 /** What the surface needs to open a hand from the drill-down's list. */
@@ -491,7 +507,7 @@ function ClassTable({
   );
 }
 
-function HandList({
+export function HandList({
   stat,
   spot,
   size,

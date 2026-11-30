@@ -41,7 +41,7 @@ import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactN
 
 import { AllStats, AllStatsControls } from "./AllStats";
 import an from "./Analytics.module.css";
-import { Drill, DrillNavContext, type DrillHandLinkProps, type DrillNav } from "./Drill";
+import { Drill, DrillNavContext, SpotHandsContext, type DrillHandLinkProps, type DrillNav, type SpotHands } from "./Drill";
 import { FiguresRow } from "./FiguresRow";
 import type { AnalyticsChecker, AnalyticsPool, CheckerExampleQuery } from "./model";
 import { Overview } from "./Overview";
@@ -241,6 +241,12 @@ export function AnalyticsScreen({
     const read = checker?.examples;
     return read ? (example: CheckerExampleQuery) => read.call(checker, query, example) : undefined;
   }, [checker, query]);
+  const examplesKey = `${JSON.stringify(query)}#${String(reloadToken)}`;
+  // A spot row in Overview, Streets and All stats opens to its hands, as the drill-down's do.
+  const spotHands = useMemo<SpotHands | null>(
+    () => (examples ? { examples, examplesKey, renderHandLink, wrapHands } : null),
+    [examples, examplesKey, renderHandLink, wrapHands],
+  );
 
   const money = report ? moneyOf(report.units) : null;
   const shownUnit = unit === "money" && money ? "money" : "bb";
@@ -286,7 +292,7 @@ export function AnalyticsScreen({
             error={checked.error}
             partial={partial}
             examples={examples}
-            examplesKey={`${JSON.stringify(query)}#${String(reloadToken)}`}
+            examplesKey={examplesKey}
             renderHandLink={renderHandLink}
             wrapHands={wrapHands}
             practiseHref={practiseHref}
@@ -398,7 +404,8 @@ export function AnalyticsScreen({
       </div>
     </div>
   );
-  return drillNav ? <DrillNavContext.Provider value={drillNav}>{screen}</DrillNavContext.Provider> : screen;
+  const withHands = <SpotHandsContext.Provider value={spotHands}>{screen}</SpotHandsContext.Provider>;
+  return drillNav ? <DrillNavContext.Provider value={drillNav}>{withHands}</DrillNavContext.Provider> : withHands;
 }
 
 /** The screen's tabs (the ARIA tabs pattern: arrow keys move between them). */

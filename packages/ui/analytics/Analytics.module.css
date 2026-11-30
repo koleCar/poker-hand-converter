@@ -372,6 +372,37 @@
   white-space: nowrap;
 }
 
+/* A spot that opens to its hands: the whole row is the target, the name its button. */
+.spot.opens {
+  cursor: pointer;
+}
+
+.spot.opens:hover,
+.spot.isOpen {
+  background: var(--surface-hover);
+}
+
+.spot .spotToggle {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.spot .spotToggle:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.spotHands {
+  padding: var(--space-2) 0 var(--space-3) var(--space-4);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
 .fcr {
   display: flex;
   overflow: hidden;
