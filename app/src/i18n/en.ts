@@ -553,6 +553,7 @@ export const en = {
       open: "All access",
       pro: "Pro",
       proOffline: (date: string) => `Pro · offline until ${date}`,
+      proUntil: (date: string) => `Pro · until ${date}`,
       free: "Free",
       reconnect: "Pro · reconnect",
       none: "No plan",

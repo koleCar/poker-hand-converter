@@ -377,13 +377,35 @@ export interface PlanBadge {
  * (enforcement off), Pro, Pro held offline (the last check failed: it holds
  * until `proUntilMs`), Free, Pro past its offline grace, or no plan yet.
  */
-export function planBadge(status: EntitlementsStatus, b: Dict["plan"]["badge"], when: (ms: number) => string): PlanBadge {
+export function planBadge(
+  status: EntitlementsStatus,
+  b: Dict["plan"]["badge"],
+  when: (ms: number) => string,
+  nowMs: number = Date.now(),
+): PlanBadge {
   const effective = status.effective;
-  if (effective.plan === "open") return { tone: "blue", icon: "check", label: b.open, action: null };
+  // An admin's grant shows as Pro with its end, even while plans are open.
+  const grantEnd = status.granted && status.grantedUntil ? Date.parse(status.grantedUntil) : null;
+  const granted = status.granted && (grantEnd === null || Number.isNaN(grantEnd) || grantEnd > nowMs);
+  // The grant runs to the end of a UTC day (the admin picks a day); noon of
+  // that day reads as the same date in every time zone.
+  const grantDay = (ms: number) => {
+    const end = new Date(ms);
+    return Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate(), 12);
+  };
+  const grantBadge: PlanBadge = {
+    tone: "gold",
+    icon: "star",
+    label: grantEnd !== null && !Number.isNaN(grantEnd) ? b.proUntil(when(grantDay(grantEnd))) : b.pro,
+    action: null,
+  };
+  if (effective.plan === "open") return granted ? grantBadge : { tone: "blue", icon: "check", label: b.open, action: null };
   if (effective.plan === "pro") {
     return status.check.failing && effective.proUntilMs !== null
       ? { tone: "yellow", icon: "cloudOff", label: b.proOffline(when(effective.proUntilMs)), action: "checkAgain" }
-      : { tone: "gold", icon: "star", label: b.pro, action: null };
+      : granted
+        ? grantBadge
+        : { tone: "gold", icon: "star", label: b.pro, action: null };
   }
   switch (effective.reason) {
     case "free":

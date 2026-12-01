@@ -544,6 +544,7 @@ export const hr: Dict = {
       open: "Sve dostupno",
       pro: "Pro",
       proOffline: (date) => `Pro · izvan mreže do ${date}`,
+      proUntil: (date) => `Pro · do ${date}`,
       free: "Free",
       reconnect: "Pro · spoji se",
       none: "Nema plana",

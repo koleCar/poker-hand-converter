@@ -117,6 +117,38 @@ fn the_server_answer_is_read_field_by_field() {
 }
 
 #[test]
+fn an_admin_grant_is_read_with_its_end() {
+    // A subscription is no grant.
+    let paid = ServerEntitlements::parse(answer("pro", true, 14).as_bytes()).unwrap();
+    assert!(!paid.granted);
+    assert_eq!(paid.granted_until, None);
+
+    // Pro with no status: an admin's grant, shown even while plans are open.
+    let mut row: Value = serde_json::from_str(&answer("pro", false, 14)).unwrap();
+    row["subscription"] = serde_json::json!({
+        "plan": "pro", "period": null, "status": null, "currentPeriodEnd": "2027-03-31T23:59:59+00:00",
+    });
+    let granted = ServerEntitlements::parse(row.to_string().as_bytes()).unwrap();
+    assert!(granted.granted);
+    assert_eq!(granted.granted_until.as_deref(), Some("2027-03-31T23:59:59+00:00"));
+
+    // No end.
+    row["subscription"]["currentPeriodEnd"] = Value::Null;
+    let forever = ServerEntitlements::parse(row.to_string().as_bytes()).unwrap();
+    assert!(forever.granted);
+    assert_eq!(forever.granted_until, None);
+
+    // Free is no grant, and an answer kept before this field reads as none.
+    row["subscription"] = serde_json::json!({ "plan": "free", "status": null });
+    assert!(!ServerEntitlements::parse(row.to_string().as_bytes()).unwrap().granted);
+    let mut kept = serde_json::to_value(&paid).unwrap();
+    kept.as_object_mut().unwrap().remove("granted");
+    kept.as_object_mut().unwrap().remove("grantedUntil");
+    let old: ServerEntitlements = serde_json::from_value(kept).unwrap();
+    assert!(!old.granted);
+}
+
+#[test]
 fn enforcement_never_heard_of_is_off_signed_in_or_not() {
     for user in [None, Some(ME)] {
         let e = eff(user, None, None);

@@ -380,6 +380,9 @@ export interface EntitlementsStatus {
   handsStored: number | null;
   handCap: number | null;
   serverReason: string | null;
+  /** An admin's grant on this account (Pro, no subscription) and its end (ISO; null: no end). */
+  granted: boolean;
+  grantedUntil: string | null;
   offlineGraceDays: number | null;
   /** (Free tier) The day's caps (null: unlimited or not known) and usage, from the account's last answer. */
   dailyHandCap: number | null;
