@@ -80,7 +80,7 @@ export function PoolTendencies({ topic }: { topic: PoolTopic }) {
         <p>{t.none}</p>
         {state.opaque > 0 ? <p className={styles.muted}>{t.opaque(f.num(state.opaque, 0))}</p> : null}
         <p>
-          <Link href={paths.stats()}>{en.nav.stats}</Link>
+          <Link href={paths.players()}>{en.nav.players}</Link>
         </p>
       </>
     );

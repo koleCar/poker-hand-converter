@@ -18,6 +18,7 @@ pub mod auth;
 pub mod entitlements;
 pub mod feedback;
 pub mod floplib;
+pub mod fx;
 pub mod ingest;
 pub mod policy;
 pub mod stored_text;

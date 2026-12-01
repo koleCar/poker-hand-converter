@@ -4,7 +4,7 @@
  * charts, its biggest pots - and a short summary of it.
  *
  * Shared so the desktop app can render it once the analysis is there
- * (R5.4); today the web does, at `/analysis/session`. What is the surface's:
+ * (R5.4); the web did at `/analysis/session` until 2026-11-30. What is the surface's:
  * the data (`SessionReviewSource`), where the deviations come from
  * (`DeviationSource`; the shipped charts by default, the user's own with
  * R5.3), how a hand opens (`renderHandLink`: the web's `/analysis/h/<id>`,

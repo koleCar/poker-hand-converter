@@ -1,12 +1,17 @@
 /**
  * `/convert/manual`: build a hand on the table.
  *
- * The felt is the page. A settings bar above it holds what is set once per
- * hand (the game, the players, bb or money, undo, a new hand); the table shows
- * the hand as it stands, with the player to act lit; clicking a player opens
- * their action (or their seat) in the panel beside the table, and after every
- * action the panel moves on to the next player. The board is dealt by clicking
- * it, and the picker opens by itself when a street needs cards.
+ * Design B (owner, 2026-11-30; canvas page `ideas-manual`). The settings bar
+ * holds what is set once per hand: the game, the stakes (a list with a
+ * search box), how many players, bb or money, Undo and Restart. The felt is
+ * the replayer's own table: clicking a player opens their action in a popup
+ * beside them (a later player skips the ones in between), a name renames it,
+ * cards and the board open the picker, which also opens by itself when a
+ * street needs cards, so nothing is dealt at random. The replayer's transport
+ * steps back through what was entered. Everything else is in the panel beside
+ * the table: your position and cards, where the hand stands, the seat, the
+ * hand so far (a click looks back to that point) and the way out. A hand is
+ * not built until your own cards are in.
  *
  * The editor owns one serializable `EditorState`; the engine, the settlement,
  * the table frame and the built PHF hand are all derived from it on every
@@ -23,6 +28,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDict } from "../../lib/i18n/client";
 import {
+  BOARD_SIZE,
   buildManualDraft,
   buildManualHand,
   newManualHandId,
@@ -34,9 +40,10 @@ import {
   type ManualMeta,
 } from "../../lib/manual";
 import type { Dict } from "../../lib/i18n/types";
-import { formatAmount } from "../../lib/phf/types";
 import { Overlay } from "@rail/ui/overlay/Overlay";
 import { createAmountFormatter } from "@rail/ui/replayer/tableMath";
+import { ReplayControls } from "@rail/ui/replayer/ReplayControls";
+import { CardRow } from "@rail/ui/cards/PlayingCard";
 import { ActionBar } from "./ActionBar";
 import { ActionBubble } from "./ActionBubble";
 import { ManualTable } from "./ManualTable";
@@ -46,7 +53,6 @@ import { CardDialog, type CardTarget } from "./CardDialog";
 import {
   cardsBySeat,
   cleanName,
-  clearStored,
   defaultNameFor,
   defaultState,
   formatFor,
@@ -55,10 +61,14 @@ import {
   neighbourSeat,
   setupOf,
   store,
+  TABLE_SIZES,
   unitOf,
+  withTableSize,
   type EditorState,
 } from "./editorState";
 import { GamePanel } from "./SetupPanels";
+import { HandLog } from "./HandLog";
+import { StakesPicker } from "./StakesPicker";
 import { SeatName } from "./SeatName";
 import { OutputPanel } from "./OutputPanel";
 import { ResultPanel } from "./ResultPanel";
@@ -136,20 +146,56 @@ export function ManualHandEditor({ onSaved }: ManualHandEditorProps) {
     tournament: state.format === "tournament" ? state.tournament : null,
     handId: state.handId,
   };
+  // Your own cards come first: a hand saved without them is how a hero ended up
+  // on the wrong seat (cards typed on another player while the hero sat elsewhere).
+  const heroMissing = (state.seats.find((seat) => seat.seat === state.heroSeat)?.cards.length ?? 0) === 0;
   const built = useMemo(() => {
-    if (problems.length > 0 || !settlement.resolved) return null;
+    if (problems.length > 0 || !settlement.resolved || heroMissing) return null;
     const draft = buildManualDraft(engine, settlement, state.board, cards, meta);
     return buildManualHand(draft, meta);
     // `meta` is rebuilt every render from fields of `state` that are listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [problems, settlement, engine, state.board, cards, state.format, state.currency, state.tableName, state.playedAt, state.tournament, state.handId]);
+  }, [problems, settlement, heroMissing, engine, state.board, cards, state.format, state.currency, state.tableName, state.playedAt, state.tournament, state.handId]);
 
-  const reset = () => {
-    if (!window.confirm(t.resetConfirm)) return;
-    clearStored();
+
+  /** The same hand again from the deal: the game, the players and your cards stay. */
+  const restart = () => {
+    if (state.actions.length > 0 && !window.confirm(t.restartConfirm)) return;
     setRestored(false);
-    storedHandIdRef.current = null;
-    setState(defaultState(t.players.defaultName));
+    setCursor(null);
+    setSelected(null);
+    update((current) => ({
+      ...current,
+      actions: [],
+      board: [],
+      picks: {},
+      rake: 0,
+      seats: current.seats.map((seat) => (seat.seat === current.heroSeat ? seat : { ...seat, cards: [] })),
+      handId: newManualHandId(),
+    }));
+  };
+  const setTableSize = (size: number) => {
+    if (size === state.maxSeats) return;
+    setCursor(null);
+    setSelected(null);
+    update((current) => {
+      // A smaller table that would cut off your seat moves you (name, stack, cards) onto its last seat.
+      const heroEntry = current.seats.find((seat) => seat.seat === current.heroSeat);
+      const kept =
+        current.heroSeat > size && heroEntry
+          ? {
+              ...current,
+              heroSeat: size,
+              seats: current.seats.map((seat) => (seat.seat === size ? { ...heroEntry, seat: size, taken: true } : seat)),
+            }
+          : current;
+      const resized = { ...withTableSize(kept, size, t.players.defaultName), actions: [], board: [], picks: {} };
+      // You stay in your position (CO stays CO) where the new table has it; else you take the button.
+      const was = heroPositions(current).find((option) => option.buttonSeat === current.buttonSeat)?.position;
+      const options = heroPositions(resized);
+      const keep = options.find((option) => option.position === was) ?? options.find((option) => option.position === "BTN");
+      return keep ? { ...resized, buttonSeat: keep.buttonSeat } : resized;
+    });
   };
 
   const nameOf = (seat: number) => state.seats.find((entry) => entry.seat === seat)?.name ?? "";
@@ -216,10 +262,42 @@ export function ManualHandEditor({ onSaved }: ManualHandEditorProps) {
       setCardTarget({ kind: "board" });
     }
   };
+  /** Takes back the last thing entered: a street's cards before anyone acted on it, else the last action. */
   const undo = () => {
     setCursor(null);
+    setSelected(null);
+    const street = engine.street;
+    const actedHere = engine.log.some((entry) => entry.index !== null && entry.street === street);
+    if (street !== "preflop" && !actedHere && engine.status.kind === "betting" && state.board.length >= BOARD_SIZE[street]) {
+      const keep = street === "flop" ? 0 : BOARD_SIZE[street] - 1;
+      update((current) => ({ ...current, board: current.board.slice(0, keep), picks: {} }));
+      return;
+    }
     update((current) => ({ ...current, actions: current.actions.slice(0, Math.max(0, engine.validCount - 1)), picks: {} }));
   };
+  const canUndo = engine.validCount > 0 || state.board.length > 0;
+
+  // Play steps through the entered hand from where the table is, like the replayer.
+  const [playing, setPlaying] = useState(false);
+  const togglePlay = () => {
+    if (playing) return setPlaying(false);
+    if (cursor === null || cursor >= engine.validCount) setCursor(0);
+    setPlaying(true);
+  };
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => {
+      setCursor((now) => {
+        const next = (now ?? engine.validCount) + 1;
+        if (next >= engine.validCount) {
+          setPlaying(false);
+          return null;
+        }
+        return next;
+      });
+    }, 900);
+    return () => window.clearInterval(timer);
+  }, [playing, engine.validCount]);
 
   // The arrow keys step through the hand, unless a field or a dialog has them.
   const stepRef = useRef(step);
@@ -263,66 +341,90 @@ export function ManualHandEditor({ onSaved }: ManualHandEditorProps) {
     return player?.position ?? player?.name ?? "";
   };
 
+  const heroSeatState = state.seats.find((seat) => seat.seat === state.heroSeat);
+  const heroPosition = engine.players.find((p) => p.hero)?.position ?? "";
+  const chipsGame = state.format === "tournament" || state.currency === "CHIPS";
+  // The transport steps through the decisions entered so far, with a notch where each street starts.
+  const transportFrame = { ...frame, index: position };
+  const transportFrames = Array.from({ length: engine.validCount + 1 }, () => transportFrame);
+  const anchors = (["flop", "turn", "river"] as const).flatMap((street) => {
+    const first = engine.log.find((entry) => entry.street === street && entry.index !== null);
+    return first ? [{ street, index: first.index! }] : [];
+  });
+
   return (
     <div className="stack">
       {restored ? <Dismissible className="notice notice--info">{t.restored}</Dismissible> : null}
 
       <div className={styles.settingsBar}>
-        <div className={styles.summary}>
+        <button type="button" className={`btn btn--sm ${styles.gameBtn}`} onClick={() => setSettings("game")}>
           <strong>{gameLabelFor(state, t)}</strong>
-          <span>{t.bar.stakes(formatAmount(state.smallBlind, unit), formatAmount(state.bigBlind, unit))}</span>
-          <span>{t.game.tableSizeOption(state.maxSeats)}</span>
           <span>{t.bar.effective(formatFor(effectiveStack(state), state.amountMode, unit, state.bigBlind))}</span>
-        </div>
-        <div className={styles.row}>
-          <button type="button" className="btn btn--sm" onClick={() => setSettings("game")}>
-            ⚙ {t.bar.game}
-          </button>
-          <div className={styles.modeSwitch} role="group" aria-label={t.amounts.label}>
-            {(["bb", "money"] as const).map((mode) => (
+          <span aria-hidden="true">⚙</span>
+        </button>
+        <StakesPicker
+          smallBlind={state.smallBlind}
+          bigBlind={state.bigBlind}
+          unit={unit}
+          chips={chipsGame}
+          onPick={(smallBlind, bigBlind) =>
+            // New stakes keep everyone as deep in big blinds as they were.
+            update((current) => ({
+              ...current,
+              smallBlind,
+              bigBlind,
+              ante: current.bigBlind > 0 ? Math.round((current.ante * bigBlind) / current.bigBlind) : current.ante,
+              straddle: current.bigBlind > 0 ? Math.round((current.straddle * bigBlind) / current.bigBlind) : current.straddle,
+              seats: current.seats.map((seat) => ({
+                ...seat,
+                stack: current.bigBlind > 0 ? Math.round((seat.stack * bigBlind) / current.bigBlind) : seat.stack,
+              })),
+            }))
+          }
+        />
+        <div className={styles.barField}>
+          <span className={styles.barLabel} id="manual-players">
+            {t.bar.players}
+          </span>
+          <div className={styles.seg} role="radiogroup" aria-labelledby="manual-players">
+            {TABLE_SIZES.map((size) => (
               <button
-                key={mode}
+                key={size}
                 type="button"
-                className={`chip-btn ${state.amountMode === mode ? "is-active" : ""}`}
-                aria-pressed={state.amountMode === mode}
-                onClick={() => update({ amountMode: mode })}
+                role="radio"
+                aria-checked={state.maxSeats === size}
+                className={state.maxSeats === size ? styles.segOn : undefined}
+                onClick={() => setTableSize(size)}
               >
-                {mode === "bb" ? "bb" : state.format === "cash" && state.currency !== "CHIPS" ? unit.code : t.amounts.money}
+                {t.bar.tableSize(size)}
               </button>
             ))}
           </div>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={reset}>
-            {t.reset}
-          </button>
         </div>
+        <span className={styles.barGap} />
+        <div className={styles.seg} role="group" aria-label={t.amounts.label}>
+          {(["bb", "money"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={state.amountMode === mode}
+              className={state.amountMode === mode ? styles.segOn : undefined}
+              onClick={() => update({ amountMode: mode })}
+            >
+              {mode === "bb" ? "bb" : state.format === "cash" && state.currency !== "CHIPS" ? unit.code : t.amounts.money}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="btn btn--sm" disabled={!canUndo} onClick={undo}>
+          ↶ {t.actions.undo}
+        </button>
+        <button type="button" className="btn btn--sm" disabled={!canUndo} onClick={restart}>
+          ⟲ {t.restart}
+        </button>
       </div>
 
       <div className={styles.workspace}>
         <div className={styles.tableCol}>
-          {heroOptions.length > 0 ? (
-            <div className={styles.heroRow}>
-              <span className={styles.heroLabel} id="manual-hero-position">
-                {t.hero.label}
-              </span>
-              <div className={styles.heroSeg} role="radiogroup" aria-labelledby="manual-hero-position">
-                {heroOptions.map((option) => {
-                  const on = option.buttonSeat === state.buttonSeat;
-                  return (
-                    <button
-                      key={option.buttonSeat}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      className={on ? styles.heroOn : undefined}
-                      onClick={() => update({ buttonSeat: option.buttonSeat })}
-                    >
-                      {option.position}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
           <div ref={tableRef}>
             <ManualTable
               hand={tableHand(state, unit)}
@@ -352,39 +454,21 @@ export function ManualHandEditor({ onSaved }: ManualHandEditorProps) {
                   />
                 );
               }}
-            />
-          </div>
-          <div className={styles.nav} role="group" aria-label={t.nav.label}>
-            <button type="button" className="btn btn--sm" disabled={position === 0} onClick={() => step(0)} aria-label={t.nav.start} title={t.nav.start}>
-              ⏮
-            </button>
-            <button
-              type="button"
-              className="btn btn--sm"
-              disabled={position === 0}
-              onClick={() => step(position - 1)}
-              aria-label={t.nav.back}
-              title={t.nav.back}
             >
-              ◀ <span className={styles.navWord}>{t.nav.back}</span>
-            </button>
-            <span className={styles.navStep}>{t.nav.step(position, engine.validCount)}</span>
-            <button
-              type="button"
-              className="btn btn--sm"
-              disabled={!viewing}
-              onClick={() => step(position + 1)}
-              aria-label={t.nav.forward}
-              title={t.nav.forward}
-            >
-              <span className={styles.navWord}>{t.nav.forward}</span> ▶
-            </button>
-            <button type="button" className="btn btn--sm" disabled={!viewing} onClick={() => step(null)} aria-label={t.nav.end} title={t.nav.end}>
-              ⏭
-            </button>
-            <button type="button" className={`btn ${styles.undo}`} disabled={engine.validCount === 0} onClick={undo}>
-              ↶ {t.actions.undo}
-            </button>
+              {engine.validCount > 0 ? (
+                <ReplayControls
+                  frames={transportFrames}
+                  frame={transportFrame}
+                  anchors={anchors}
+                  caption=""
+                  layout="desk"
+                  playing={playing}
+                  onSeek={(index) => step(index)}
+                  onStep={(delta) => step(position + delta)}
+                  onTogglePlay={togglePlay}
+                />
+              ) : null}
+            </ManualTable>
           </div>
           {/* After mount only: the bubble is a portal, which the server cannot render. */}
           {loaded && bubbleStatus?.kind === "betting" && actor && !cardTarget && !settings ? (
@@ -406,9 +490,49 @@ export function ManualHandEditor({ onSaved }: ManualHandEditorProps) {
               />
             </ActionBubble>
           ) : null}
-          <div className={styles.strip} aria-live="polite">
+        </div>
+
+        <aside className={styles.side}>
+          {heroOptions.length > 0 ? (
+            <section className={styles.heroBox}>
+              <div className={styles.heroRow}>
+                <span className={styles.heroLabel} id="manual-hero-position">
+                  {t.hero.label}
+                </span>
+                <div className={styles.heroSeg} role="radiogroup" aria-labelledby="manual-hero-position">
+                  {heroOptions.map((option) => {
+                    const on = option.buttonSeat === state.buttonSeat;
+                    return (
+                      <button
+                        key={option.buttonSeat}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        className={on ? styles.heroOn : undefined}
+                        onClick={() => update({ buttonSeat: option.buttonSeat })}
+                      >
+                        {option.position}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className={styles.heroRow}>
+                <span className={styles.heroLabel}>{t.side.yourCards}</span>
+                <button type="button" className={styles.cardsBtn} onClick={() => setCardTarget({ kind: "seat", seat: state.heroSeat })}>
+                  {heroSeatState && heroSeatState.cards.length > 0 ? (
+                    <CardRow cards={heroSeatState.cards} size="sm" />
+                  ) : (
+                    <span className={styles.needCards}>{t.side.pickYourCards}</span>
+                  )}
+                </button>
+              </div>
+            </section>
+          ) : null}
+
+          <section className={`${styles.infoBox} ${status.kind === "complete" && !viewing ? styles.infoDone : ""}`} aria-live="polite">
             {viewing ? (
-              <span className={styles.dim}>{t.nav.reviewing}</span>
+              <span>{t.nav.reviewing}</span>
             ) : problems.length > 0 ? (
               <>
                 <span className="notice notice--warn">{t.setupProblems[problems[0]]}</span>
@@ -439,10 +563,8 @@ export function ManualHandEditor({ onSaved }: ManualHandEditorProps) {
                   : t.actions.showdown}
               </strong>
             ) : null}
-          </div>
-        </div>
+          </section>
 
-        <aside className={styles.side}>
           {problems.length === 0 && status.kind === "complete" ? (
             <ResultPanel
               state={state}
@@ -455,18 +577,28 @@ export function ManualHandEditor({ onSaved }: ManualHandEditorProps) {
           ) : problems.length === 0 && focused !== null ? (
             <SeatPanel seat={focused} state={state} update={update} engine={engine} onPickCards={setCardTarget} {...fmtProps} />
           ) : null}
+
+          <HandLog
+            engine={engine}
+            board={state.board}
+            heroSeat={state.heroSeat}
+            cursor={viewing ? cursor : null}
+            onPick={(index) => step(index)}
+            fmt={fmt}
+          />
+
+          <OutputPanel
+            built={built}
+            notReady={heroMissing ? t.output.heroCards(heroPosition) : undefined}
+            stored={stored?.handId === state.handId ? stored : null}
+            onStored={(id) => {
+              storedHandIdRef.current = state.handId;
+              setStored({ handId: state.handId, id });
+            }}
+            onSaved={onSaved}
+          />
         </aside>
       </div>
-
-      <OutputPanel
-        built={built}
-        stored={stored?.handId === state.handId ? stored : null}
-        onStored={(id) => {
-          storedHandIdRef.current = state.handId;
-          setStored({ handId: state.handId, id });
-        }}
-        onSaved={onSaved}
-      />
 
       <Overlay open={settings === "game"} onClose={() => setSettings(null)} title={t.game.heading} className={styles.settingsDialog}>
         <GamePanel state={state} update={update} />

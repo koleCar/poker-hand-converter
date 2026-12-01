@@ -169,7 +169,7 @@ Realtime checks refuse any host but a local one).
 | `wasm:shadow` | Every corpus file through the TypeScript pipeline and the WASM core, and through the web's batched path with each engine; byte-for-byte equal; prints throughputs |
 | `parity` | *Local stack.* Every corpus file through the desktop path (watcher → store → sync → `ingest_hands`) and the web's bulk upload, as two users; every stored `hands`, `hand_stats` and `hand_stats_ev` row compared byte for byte, and what the web renders from each |
 | `desktop-ingest:parity`, `desktop-ingest:fixture` | The web's `handInsertFromPhf` and the server's `ingest_hands` derive the same search columns |
-| `realtime:arrivals`, `realtime:activity` | *Local stack.* Live arrival on `/library` and `/stats`, and upload progress across tabs |
+| `realtime:arrivals`, `realtime:activity` | *Local stack.* Live arrival on `/hands` and `/stats`, and upload progress across tabs |
 | `share:names` | *Local stack* plus a local `next start`: share pages and embeds never print a hidden name |
 | `supabase:perf` | *Local stack.* The web's report functions over a million generated hands of one user |
 | `account:measure` | *Local stack.* Export and deletion of a very large account |

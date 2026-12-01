@@ -1,6 +1,6 @@
 /**
  * The leak finder's top three (R5.2, `web/src/lib/analysis/topLeaks.ts`,
- * the overview card `components/analysis/leaks/TopLeaks.tsx`).
+ * Analysis' Top leaks tab, `components/analysis/leaks/TopLeaks.tsx`).
  *
  * - Ranking: EV lost in total, confident leaks (A6's medium or high) before
  *   any thin one, a thin one only with two mistakes and only to fill a place
@@ -37,7 +37,6 @@ import {
   type ExampleCandidate,
 } from "../../web/src/lib/analysis/topLeaks.js";
 import { TENTATIVE_MIN_MISTAKES } from "../../web/src/lib/training/plan.js";
-import { parseLeaksState } from "../../web/src/components/analysis/leaks/leaksState.js";
 
 const rpc = vi.fn();
 vi.mock("../../web/src/lib/db/client.js", async (importOriginal) => ({
@@ -366,8 +365,7 @@ describe("the card", () => {
           report,
           top: rows,
           examples: { byLeak: examples, error: null },
-          scope: { position: "CO" },
-          backQuery: "pos=CO",
+          backQuery: "from=leaks&period=all",
         }),
       ),
     );
@@ -394,24 +392,15 @@ describe("the card", () => {
     expect(html).toContain("Your last 30 days of play");
   });
 
-  it("opens an example hand at the decision, with the way back to the overview", () => {
+  it("opens an example hand at the decision, with the way back to Top leaks", () => {
     const html = render("en");
-    expect(html).toContain('href="/analysis/h/h-1?t=a12&amp;pos=CO"');
+    expect(html).toContain('href="/analysis/h/h-1?t=a12&amp;from=leaks&amp;period=all"');
     expect(html).toContain("−3.00 bb");
   });
 
-  it("links each leak to its row in the report, over the same days and seat", () => {
+  it("links to no leak report: the full leak finder went with the app's tabs (2026-11-30)", () => {
     const html = render("en");
-    // The days and the seat as the Hands list's filter (`f`, 2026-11-16: one filter row everywhere).
-    const scope = new URLSearchParams({
-      f: JSON.stringify({ positions: ["CO"], date: "custom", dateFrom: "2026-09-01", dateTo: "2026-09-30" }),
-    }).toString();
-    const id = new URLSearchParams({ leak: top[0].leak.id }).toString();
-    const href = (query: string) => `href="/analysis/leaks?${query.replace(/&/g, "&amp;")}"`;
-    expect(html).toContain(href(`${scope}&${id}`));
-    expect(html).toContain(href(scope));
-    const link = new URLSearchParams(scope);
-    expect(parseLeaksState(link).filter).toMatchObject({ positions: ["CO"], date: "custom", dateFrom: "2026-09-01", dateTo: "2026-09-30" });
+    expect(html).not.toContain('href="/analysis/leaks');
   });
 
   it("speaks Croatian", () => {
@@ -438,6 +427,20 @@ describe("the card", () => {
       expect(html).toContain(words.loading);
       expect(html).not.toMatch(/\bAI\b/); // the AI-written summary was declined: no stub
     }
+  });
+
+  it("on the Top leaks tab: the address's period is pressed and the tab's name stands for the heading", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        I18nProvider,
+        { locale: "en" },
+        createElement(TopLeaks, { scopeKey: "{}", generation: 0, backQuery: "", period: "all", onPeriod: () => undefined, heading: false }),
+      ),
+    );
+    expect(html).not.toContain(`<h3 id="top-leaks"`);
+    expect(html).toContain(`aria-label="${topLeaksEn.heading}"`);
+    expect(html).toContain(`aria-pressed="true">${topLeaksEn.periods.all}</button>`);
+    expect(html).toContain(`aria-pressed="false">${topLeaksEn.periods["30d"]}</button>`);
   });
 
   it("has the same words in both languages", () => {

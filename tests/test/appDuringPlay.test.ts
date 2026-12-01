@@ -91,8 +91,10 @@ describe("A10: no help during play", () => {
     for (const { path, text } of links) expect(text, path).toMatch(/hiddenDuringPlay\("analysis"/);
     const screen = readFileSync(join(APP_SRC, "screens/Analysis.tsx"), "utf8");
     expect(screen).toMatch(/const hidden = hiddenDuringPlay\("analysis", tablesOpen\);/);
-    // The session review (My charts, the second, was removed on 2026-11-16).
-    expect(screen.match(/hiddenDuringPlay=\{hidden\}/g)?.length).toBe(1);
+    // No shared screen is handed `hiddenDuringPlay` any more: the session review (Hand review) went on
+    // 2026-11-30, My charts on 2026-11-16. Analytics, the default, draws only the tabs while a table is open.
+    expect(screen.match(/hiddenDuringPlay=\{hidden\}/g)).toBeNull();
+    expect(screen).toContain("return hidden ? nav() : <AnalyticsTab");
   });
 
   it("(R3.10) leaves a helping screen out of the sidebar and the palette while a table is open", () => {

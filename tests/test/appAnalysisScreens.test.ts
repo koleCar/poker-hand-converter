@@ -32,6 +32,8 @@ import { convertAny } from "../../web/src/lib/parsers/index";
 import { newChartSet } from "../../packages/ui/charts/model";
 import { topLeaksEn } from "../../web/src/lib/i18n/ns/analysisLeaks.en";
 import { topLeaksHr } from "../../web/src/lib/i18n/ns/analysisLeaks.hr";
+import { handAnalysisUiEn } from "../../packages/ui/strings/handAnalysis.en";
+import { handAnalysisUiHr } from "../../packages/ui/strings/handAnalysis.hr";
 import { screenHref } from "../../app/src/lib/router";
 import { setInvokeHandler } from "./support/tauriCore";
 import { fileOf as chartFile } from "./charts/support.js";
@@ -39,33 +41,33 @@ import { fileOf as chartFile } from "./charts/support.js";
 const ROOT = join(import.meta.dirname, "../..");
 
 describe("the analysis' views in the address", () => {
-  it("round-trip, and anything else is the session review", () => {
+  it("round-trip, and anything else is Analytics", () => {
     const views: AnalysisView[] = [
-      { kind: "session", at: null, gap: 30 },
-      { kind: "session", at: "2026-02-20T21:15:00.000Z", gap: 60 },
       { kind: "leaks", period: "all" },
       { kind: "stats", view: "overview", stat: null },
       { kind: "stats", view: "streets", stat: null },
       { kind: "stats", view: "pool", stat: "flop_fold_vs_bet" },
       { kind: "multiway" },
       { kind: "bomb" },
-      { kind: "hand", key: "pokerstars:123/4?x=1", actionIndex: 7, back: "session?at=2026-02-20T21%3A15%3A00.000Z" },
+      { kind: "hand", key: "pokerstars:123/4?x=1", actionIndex: 7, back: "stats?view=streets" },
       { kind: "hand", key: "k", actionIndex: null, back: null },
     ];
     for (const view of views) expect(parseView(viewParam(view))).toEqual(view);
-    expect(viewParam({ kind: "session", at: null, gap: 30 })).toBe("session");
-    // Analytics (docs/ANALYTICS.md) is a section of Analysis: Overview by default, a stat's drill-down by `stat`.
-    expect(viewParam({ kind: "stats", view: "overview", stat: null })).toBe("stats");
-    expect(parseView("stats?view=breakdown")).toEqual({ kind: "stats", view: "overview", stat: null });
+    // Analytics (docs/ANALYTICS.md) is the first section of Analysis: Overview by default, a stat's drill-down by `stat`.
+    const overview: AnalysisView = { kind: "stats", view: "overview", stat: null };
+    expect(viewParam(overview)).toBe("stats");
+    expect(parseView("stats?view=breakdown")).toEqual(overview);
     expect(tabOf(parseView("stats?stat=vpip"))).toBe("stats");
-    expect(parseView(null)).toEqual({ kind: "session", at: null, gap: 30 });
-    expect(parseView("nonsense?gap=7")).toEqual({ kind: "session", at: null, gap: 30 });
-    expect(parseView("hand")).toEqual({ kind: "session", at: null, gap: 30 });
-    // My charts was removed (2026-11-16): its old address opens the session review.
-    expect(parseView("charts?view=compare")).toEqual({ kind: "session", at: null, gap: 30 });
+    expect(parseView(null)).toEqual(overview);
+    expect(parseView("nonsense?view=streets&stat=vpip")).toEqual(overview);
+    expect(parseView("hand")).toEqual(overview);
+    // Hand review (2026-11-30) and My charts (2026-11-16) were removed: their old addresses open Analytics.
+    expect(parseView("session?at=2026-02-20T21%3A15%3A00.000Z&gap=60")).toEqual(overview);
+    expect(parseView("charts?view=compare")).toEqual(overview);
     // A hand belongs to the tab it was opened from.
     expect(tabOf(parseView(viewParam({ kind: "hand", key: "k", actionIndex: 1, back: "leaks" })))).toBe("leaks");
-    expect(tabOf(parseView(viewParam({ kind: "hand", key: "k", actionIndex: 1, back: null })))).toBe("session");
+    expect(tabOf(parseView(viewParam({ kind: "hand", key: "k", actionIndex: 1, back: null })))).toBe("stats");
+    expect(tabOf(parseView(viewParam({ kind: "hand", key: "k", actionIndex: 1, back: "session" })))).toBe("stats");
     // analysis/45: a hand opened from the Bomb pots or Multiway tab goes back there.
     expect(tabOf(parseView(viewParam({ kind: "hand", key: "k", actionIndex: 1, back: "bomb" })))).toBe("bomb");
     expect(tabOf(parseView(viewParam({ kind: "hand", key: "k", actionIndex: 1, back: "multiway" })))).toBe("multiway");
@@ -191,21 +193,22 @@ describe("one hand's grades", () => {
     const analysis = await gradedHand();
     const graded = analysis.decisions.find((d) => d.grade !== null && d.options.length > 0);
     expect(graded).toBeDefined();
-    for (const [locale, dict] of [
-      ["en", en],
-      ["hr", hr],
+    // The view is the shared one (`@rail/ui/analysis/HandAnalysisView`): its words are the package's, the links and states the app's.
+    for (const [locale, dict, shared] of [
+      ["en", en, handAnalysisUiEn],
+      ["hr", hr, handAnalysisUiHr],
     ] as const) {
       const html = render(locale, { status: "ready", analysis, stored: true }, graded?.actionIndex ?? null);
-      expect(html).toContain(dict.analysis.hand.title);
-      expect(html).toContain(dict.analysis.hand.decisions);
+      expect(html).toContain(shared.title);
+      expect(html).toContain(shared.decisions);
       expect(html).toContain(dict.analysis.hand.backToList);
       expect(html).toContain(dict.analysis.hand.back);
       expect(html.match(/data-action-index=/g)?.length).toBe(analysis.decisions.length);
-      if (graded?.grade) expect(html).toContain(dict.analysis.hand.grades[graded.grade]);
-      expect(html).toContain(dict.analysis.hand.options);
+      if (graded?.grade) expect(html).toContain(shared.grades[graded.grade]);
+      expect(html).toContain(shared.options);
       // Every option against the best, and the spot in words.
-      expect(html).toContain(dict.analysis.hand.delta);
-      expect(html).toContain(dict.analysis.hand.why);
+      expect(html).toContain(shared.delta);
+      expect(html).toContain(shared.why);
       // The decision the list named is the one shown in full; the stored row needs no note.
       expect(html).toMatch(new RegExp(`data-action-index="${graded?.actionIndex}"><button[^>]*aria-pressed="true"`));
       expect(html).not.toContain(dict.analysis.hand.notStored);

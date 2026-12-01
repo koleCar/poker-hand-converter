@@ -19,7 +19,7 @@
  * clicks into its steps. Solving hands the lock to `session.ts`.
  */
 import { Icon } from "@rail/ui/icon/Icon";
-import { ComboCards, GridZoom, aggressiveFirst, zoomAnchor, type ZoomAction, type ZoomAnchor, type ZoomCombo } from "@rail/ui/charts/ComboZoom";
+import { ComboCards, GridZoom, aggressiveFirst, weightedCount, zoomAnchor, type ZoomAction, type ZoomAnchor, type ZoomCombo } from "@rail/ui/charts/ComboZoom";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useLocale, useT } from "../../i18n";
@@ -57,7 +57,7 @@ import { nodelockData } from "./data";
 import { chainRanges, pendingRef, planChildLock, planEditLock, planRangeLock, siblingName, type LockFooter, type LockPlan } from "./lineage";
 import { RangesStep, usePreflopLine } from "./RangesStep";
 import rangeStyles from "./RangesStep.module.css";
-import { boardText, closeEditor, LOCKS_PARAM, startSolve, useNodelockSession, type EditorOpen, type EditorWithin } from "./session";
+import { boardText, closeEditor, homeParam, startSolve, useNodelockSession, type EditorOpen, type EditorWithin } from "./session";
 import { lockSpec, lockTarget, suggestContext, type LockAction, type LockTarget } from "./spot";
 import { Dismissible } from "@rail/ui/notice/Dismissible";
 
@@ -250,6 +250,7 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
   const comboOf = (i: number): ZoomCombo => ({
     cards: target.cards[i],
     freq: state.strategy.map((row) => row[i]),
+    reach: target.spot.reach[i],
     label: t.cellLabel(target.cards[i], mixLabel(state.strategy.map((row) => row[i])), Boolean(state.locked[i])),
     mark: state.locked[i] ? (
       <span className={styles.zoomLock} aria-hidden="true">
@@ -414,7 +415,7 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
     if (started === "noEngine" || started === "failed") setMessage(started === "noEngine" ? t.noEngine : t.startError);
     // The library stays the clean solve: the lock's progress, then the lock, are in My nodelocks.
     // Inside an open lock the view stays where it is; the new lock's row shows under it in the tree.
-    else if (!open.within) go("solver", LOCKS_PARAM);
+    else if (!open.within) go("solver", homeParam(open.at.set));
   };
 
   /** The summary of a lock that changes only the ranges: made at the flop's first decision. */
@@ -445,7 +446,7 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
     const name = t.ranges.name(shiftText(shifts), boardText(at.board.slice(0, 3)));
     const started = await startSolve({ at, lockSet: plan.set, name, preset: null, summary: rangesSummary(at, shifts ?? []), plan }).finally(() => setSubmitting(false));
     if (started === "noEngine" || started === "failed") setMessage(started === "noEngine" ? t.noEngine : t.startError);
-    else if (!open.within) go("solver", LOCKS_PARAM);
+    else if (!open.within) go("solver", homeParam(open.at.set));
   };
 
   /* ------------------------------------------------------------- pieces - */
@@ -648,6 +649,9 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
     [target],
   );
 
+  /** The hovered class's mix and how much of it reaches: the zoom's rows and its count. */
+  const zoomMix = zoom && cells[zoom.cell]?.hands.length ? mixOf(target, state, cells[zoom.cell].hands) : null;
+
   const grid = (
     <div
       className={`${solverStyles.grid} ${styles.grid}`}
@@ -759,8 +763,9 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
             <GridZoom
               anchor={zoom}
               name={cells[zoom.cell].name}
-              count={cells[zoom.cell].hands.length}
-              freq={mixOf(target, state, cells[zoom.cell].hands).mix}
+              count={weightedCount(zoomMix?.reach ?? 0)}
+              freq={zoomMix?.mix ?? null}
+              reach={cells[zoom.cell].all > 0 ? Math.min(1, (zoomMix?.reach ?? 0) / cells[zoom.cell].all) : 0}
               combos={cells[zoom.cell].hands.map(comboOf)}
               actions={zoomActions}
               order={zoomOrder}

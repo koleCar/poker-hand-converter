@@ -34,8 +34,6 @@ export {
 
 export {
   fetchStatsOpponents,
-  fetchReportSessions,
-  myPlayerNotes,
   setPlayerNote,
   pruneVillainStats,
   setVillainRowsEnabled,
@@ -47,8 +45,6 @@ export {
   type OpponentFilters,
   type OpponentRow,
   type PlayerNote,
-  type StatsSession,
-  type StatsSessions,
   type SaveHandStatsResult,
   type StatsFilters,
   type StatsOpponents,
@@ -89,6 +85,7 @@ export {
   getHand,
   handFiltersFromForm,
   handKeyOf,
+  handsText,
   latestDesktopSync,
   listRecentHands,
   saveHand,

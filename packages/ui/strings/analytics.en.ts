@@ -389,6 +389,10 @@ export const analyticsUiEn = {
       /** Under the first spots (Overview, Streets): the rest. */
       allSpots: (count: string) => `All ${count} spots`,
       fewerSpots: "Fewer spots",
+      /** Spots with too few decisions to say anything on their own, behind a toggle. */
+      fewSpots: (count: string, n: number) => `${count} more ${n === 1 ? "spot" : "spots"} with too few hands`,
+      hideFewSpots: "Hide spots with too few hands",
+      noneEnough: "No spot has enough hands on its own yet.",
       spots: {
         spot: "Spot",
         you: "You",

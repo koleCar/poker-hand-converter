@@ -2049,6 +2049,7 @@ async fn nodelocks_are_never_synced() {
                 name: format!("Folder {MARK}"),
                 parent_id: None,
                 sort: None,
+                scope: None,
             },
             rail_store::time::now_ms(),
         )
@@ -2181,10 +2182,11 @@ fn no_sync_code_names_the_nodelocks() {
                 text = text.replace(flag, "");
             }
         }
-        for name in ["node_lock", "nodelock"] {
+        // The Custom solver's saved ranges (migration 31) stay on the computer too.
+        for name in ["node_lock", "nodelock", "range_preset"] {
             assert!(
                 !text.contains(name),
-                "{} names `{name}`: nodelocks are never synced",
+                "{} names `{name}`: nodelocks and saved ranges are never synced",
                 file.display()
             );
         }

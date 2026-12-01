@@ -159,16 +159,32 @@ impl ReportFilter {
 pub struct Units {
     /// Tournament chips with cash: no money and no big blinds.
     pub mixed_kind: bool,
-    /// More than one currency: big blinds only.
+    /// More than one currency: big blinds only, unless `converted`.
     pub mixed_currency: bool,
-    /// The one currency (`game.unit.code`), unless mixed or empty.
+    /// The one currency (`game.unit.code`), unless mixed or empty; with
+    /// `converted`, the one every hand's money was converted into.
     pub currency: Option<String>,
     pub symbol: Option<String>,
     /// Minor units per unit of the currency (100 for cents, 1 for chips).
     pub minor_units: Option<i64>,
+    /// The money is in `currency` at each day's ECB rate ([`crate::fx`]).
+    pub converted: bool,
 }
 
 impl Units {
+    /// These units with the money converted by `fx`.
+    #[must_use]
+    pub fn converted_by(self, fx: &crate::fx::Fx) -> Self {
+        Self {
+            mixed_kind: false,
+            mixed_currency: self.mixed_currency,
+            currency: Some(fx.target.clone()),
+            symbol: Some(fx.symbol.clone()),
+            minor_units: Some(fx.minor_units),
+            converted: true,
+        }
+    }
+
     /// Big-blind figures have a meaning.
     pub fn big_blinds(&self) -> bool {
         !self.mixed_kind
@@ -176,7 +192,7 @@ impl Units {
 
     /// Money figures have a meaning (and a unit).
     pub fn money(&self) -> bool {
-        !self.mixed_kind && !self.mixed_currency && self.currency.is_some()
+        !self.mixed_kind && (!self.mixed_currency || self.converted) && self.currency.is_some()
     }
 
     /// The decimals a money text needs (100 minor units per unit: 2), for
@@ -235,6 +251,7 @@ impl UnitTally {
             currency: one.as_ref().map(|(code, _, _)| code.clone()),
             symbol: one.as_ref().map(|(_, symbol, _)| symbol.clone()),
             minor_units: one.map(|(_, _, minor)| minor),
+            converted: false,
         }
     }
 }
@@ -477,6 +494,12 @@ fn count(n: usize) -> u64 {
 fn graph_pass(conn: &Connection, filter: &ReportFilter, points: u32) -> Result<Graph> {
     let all = segments(conn)?;
     let ids = filter.segment_ids(&all);
+    let fx = crate::fx::plan(
+        conn,
+        ids.as_deref(),
+        filter.from.as_deref(),
+        filter.to.as_deref(),
+    )?;
     let mut params = Vec::new();
     let mut filters = clauses(
         filter,
@@ -556,6 +579,13 @@ fn graph_pass(conn: &Connection, filter: &ReportFilter, points: u32) -> Result<G
                     }
                 }
             }
+            if let Some(factor) = fx
+                .as_deref()
+                .and_then(|fx| fx.segment_factor(segment_id, played_at))
+            {
+                hand.net = factor.apply(hand.net);
+                hand.ev_net = factor.apply(hand.ev_net);
+            }
             if played_at.is_empty() {
                 undated.push(hand);
             } else {
@@ -566,7 +596,10 @@ fn graph_pass(conn: &Connection, filter: &ReportFilter, points: u32) -> Result<G
     // `nulls last`, as the web orders them.
     dated.append(&mut undated);
     let hands = dated;
-    let units = tally.units();
+    let units = match fx.as_deref() {
+        Some(fx) => tally.units().converted_by(fx),
+        None => tally.units(),
+    };
     let money_hands = count(hands.iter().filter(|hand| hand.money).count());
     let mut graph = Graph {
         hands: count(hands.len()),
@@ -793,10 +826,16 @@ type SituationSums = [BTreeMap<String, Totals>; 5];
 /// in no chunk; the result is cached under the data version read before
 /// it, so the next call after any commit computes it again.
 fn breakdown_pass(conns: &mut [&mut Connection], filter: &ReportFilter) -> Result<Breakdowns> {
-    let (sql, params, ranges) = {
+    let (sql, params, ranges, fx) = {
         let conn: &Connection = &*conns[0];
         let all = segments(conn)?;
         let ids = filter.segment_ids(&all);
+        let fx = crate::fx::plan(
+            conn,
+            ids.as_deref(),
+            filter.from.as_deref(),
+            filter.to.as_deref(),
+        )?;
         // The generation, then the chunk's id bounds (?2, ?3, set per
         // chunk); the filter's clauses number on from there.
         let mut params = vec![
@@ -813,7 +852,8 @@ fn breakdown_pass(conns: &mut [&mut Connection], filter: &ReportFilter) -> Resul
         filters += &filter.hand_keys(conn, "d.hand_key", &mut params)?;
         let sql = format!(
             "SELECT d.is_bomb_pot, d.has_straddle, d.has_cashout, d.pot_type, d.player_count,
-                    d.street_reached, s.hand_class, s.starting_stack_bb_tenths, s.totals
+                    d.street_reached, s.hand_class, s.starting_stack_bb_tenths, s.totals,
+                    d.segment_id, d.played_at
              FROM hand_stats d NOT INDEXED
              CROSS JOIN seat_stats s ON s.hand_id = d.id AND s.is_hero = 1
              WHERE d.gen = ?1 AND d.id >= ?2 AND d.id <= ?3{filters}"
@@ -831,13 +871,13 @@ fn breakdown_pass(conns: &mut [&mut Connection], filter: &ReportFilter) -> Resul
             .map(|i| (lo + i * span, (lo + (i + 1) * span - 1).min(hi)))
             .filter(|(from, to)| from <= to)
             .collect();
-        (sql, params, ranges)
+        (sql, params, ranges, fx)
     };
     let chunk = |conn: &Connection, (from, to): (i64, i64)| {
         let mut params = params.clone();
         params[1] = Value::Integer(from);
         params[2] = Value::Integer(to);
-        breakdown_chunk(conn, &sql, params)
+        breakdown_chunk(conn, &sql, params, fx.as_deref())
     };
     let mut parts: Vec<SituationSums> = if ranges.len() <= 1 {
         ranges
@@ -888,7 +928,18 @@ fn breakdown_pass(conns: &mut [&mut Connection], filter: &ReportFilter) -> Resul
 }
 
 /// One `id` range of the breakdowns' pass.
-fn breakdown_chunk(conn: &Connection, sql: &str, params: Vec<Value>) -> Result<SituationSums> {
+fn breakdown_chunk(
+    conn: &Connection,
+    sql: &str,
+    params: Vec<Value>,
+    fx: Option<&crate::fx::Fx>,
+) -> Result<SituationSums> {
+    // The money columns' places among a seat's values, but big blinds.
+    let net_bb = rail_stats::COUNTER_COUNT
+        + rail_stats::MONEY_KEYS
+            .iter()
+            .position(|key| *key == "net_bb_milli")
+            .unwrap_or(usize::MAX - rail_stats::COUNTER_COUNT);
     let mut sums: SituationSums = Default::default();
     let mut stmt = conn.prepare_cached(sql)?;
     let mut rows = stmt.query(params_from_iter(params))?;
@@ -916,6 +967,20 @@ fn breakdown_chunk(conn: &Connection, sql: &str, params: Vec<Value>) -> Result<S
             row.get_ref(8)?.as_blob().map_err(rusqlite::Error::from)?,
             &mut values,
         )?;
+        if let Some(fx) = fx {
+            let played_at = row
+                .get_ref(10)?
+                .as_str_or_null()
+                .map_err(rusqlite::Error::from)?
+                .unwrap_or_default();
+            if let Some(factor) = fx.segment_factor(row.get(9)?, played_at) {
+                for (index, value) in &mut values {
+                    if *index >= rail_stats::COUNTER_COUNT && *index != net_bb {
+                        *value = factor.apply(*value);
+                    }
+                }
+            }
+        }
         players.clear();
         let _ = write!(players, "{}", row.get::<_, i64>(4)?);
         let keys: [&str; 5] = [
@@ -948,13 +1013,21 @@ impl Reader {
     pub fn report_hero_filter(&self, filter: &ReportFilter) -> Result<HeroFilter> {
         self.with(|conn| {
             let all = segments(conn)?;
+            let segments = filter.segment_ids(&all);
+            let fx = crate::fx::plan(
+                conn,
+                segments.as_deref(),
+                filter.from.as_deref(),
+                filter.to.as_deref(),
+            )?;
             Ok(HeroFilter {
-                segments: filter.segment_ids(&all),
+                segments,
                 positions: (!filter.positions.is_empty()).then(|| filter.positions.clone()),
                 from: filter.from.clone(),
                 to: filter.to.clone(),
                 exclusions: Exclusions::default(),
                 hands: filter.hands.clone(),
+                fx,
             })
         })
     }
@@ -1172,6 +1245,24 @@ mod tests {
 
         let units = UnitTally::default().units();
         assert!(!units.money() && units.big_blinds());
+    }
+
+    #[test]
+    fn converted_units_have_money() {
+        let mut two = UnitTally::default();
+        two.add(true, "USD", "$", 100);
+        two.add(true, "EUR", "€", 100);
+        let units = two.units();
+        assert!(!units.money());
+        let units = super::Units {
+            converted: true,
+            currency: Some("USD".to_owned()),
+            symbol: Some("$".to_owned()),
+            minor_units: Some(100),
+            ..units
+        };
+        assert!(units.mixed_currency && units.money());
+        assert_eq!(units.money_decimals(), Some(2));
     }
 
     #[test]

@@ -215,6 +215,10 @@ const NOT_DERIVED: &[&str] = &[
     // derived from the analysis and versioned by `MEMBERSHIP_VERSION`, never
     // by a statistics definition.
     "analysis_checker_rows",
+    // The ECB's exchange rates (`fx`): fetched, never derived from hands.
+    "fx_rates",
+    // The Custom solver's saved ranges (version 31): the user's own.
+    "range_presets",
 ];
 
 #[test]

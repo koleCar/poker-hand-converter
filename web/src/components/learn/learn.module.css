@@ -258,11 +258,6 @@
   padding-inline-start: var(--space-5);
 }
 
-.handLinks {
-  margin: 0;
-  padding-inline-start: var(--space-5);
-}
-
 .hint {
   font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);

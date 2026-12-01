@@ -18,6 +18,8 @@ interface ManualTableProps {
   onSeatCardsClick: (seat: number) => void;
   /** The editor's rename-in-place, drawn where the seat's name goes. */
   renderSeatName?: (seat: SeatFrameState, label: string) => React.ReactNode;
+  /** Drawn over the felt inside the replayer's box: the transport. */
+  children?: React.ReactNode;
 }
 
 const IDENTITY = { seat: (name: string) => name, text: (value: string) => value, tableName: null };
@@ -36,6 +38,7 @@ export function ManualTable({
   onBoardClick,
   onSeatCardsClick,
   renderSeatName,
+  children,
 }: ManualTableProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [shape, setShape] = useState<TableShape>("classic");
@@ -62,6 +65,9 @@ export function ManualTable({
       className={`rp ${styles.tableBox}`}
       data-shape={shape}
       data-motion="none"
+      // With the transport in, the felt gives up the strip under it, as the replayer's desk layout does when crowded.
+      data-transport={children ? "desk" : undefined}
+      data-crowded={children ? "true" : undefined}
       // The replayer's grid has a header and a transport row; this box has the
       // stage alone. Inline so it outranks `.rp`'s own `--rp-block` default
       // whatever order the stylesheets load in.
@@ -83,6 +89,7 @@ export function ManualTable({
           renderSeatName={renderSeatName}
         />
       </div>
+      {children}
     </div>
   );
 }

@@ -48,7 +48,7 @@ export function PlanCard({ generation }: { generation: number }) {
         <h3 id={id}>{t.card.heading}</h3>
         <div className={styles.cardRow}>
           <p className="muted">{t.card.none}</p>
-          <Link href={paths.analysisPlan()} className="btn btn--primary btn--sm">
+          <Link href={paths.trainerPlan()} className="btn btn--primary btn--sm">
             {t.card.build}
           </Link>
         </div>
@@ -78,7 +78,7 @@ export function PlanCard({ generation }: { generation: number }) {
             <div className={styles.fill} style={{ inlineSize: `${share}%` }} />
           </div>
         </div>
-        <Link href={paths.analysisPlan()} className="btn btn--primary btn--sm">
+        <Link href={paths.trainerPlan()} className="btn btn--primary btn--sm">
           {t.card.open}
         </Link>
       </div>

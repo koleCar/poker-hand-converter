@@ -30,6 +30,8 @@ import type { reviewUiEn } from "./strings/review.en";
 import type { feedbackUiEn } from "./strings/feedback.en";
 import type { potKindsUiEn } from "./strings/potKinds.en";
 import type { analyticsUiEn } from "./strings/analytics.en";
+import type { handAnalysisUiEn } from "./strings/handAnalysis.en";
+import type { AnalysisWords } from "./model/analysis";
 
 /** The replayer's strings: `strings/replayer.en.ts` is the English. */
 export interface ReplayerStrings {
@@ -313,8 +315,6 @@ export interface WinrateGraphStrings {
     out: string;
     /** Back to every hand. */
     reset: string;
-    /** How to zoom with a pointer. */
-    hint: string;
     /** "Hands 120–480 of 1,200", the numbers already formatted. */
     range: (from: string, to: string, total: string) => string;
     /** The overview strip under a zoomed graph. */
@@ -353,6 +353,16 @@ export type PotKindsStrings = typeof potKindsUiEn;
 /** The Analytics screen's (docs/ANALYTICS.md): `strings/analytics.{en,hr}.ts`. */
 export type AnalyticsStrings = typeof analyticsUiEn;
 
+/** One hand's analysis' own words (`analysis/HandAnalysisView.tsx`): `strings/handAnalysis.{en,hr}.ts`. */
+export type HandAnalysisWords = typeof handAnalysisUiEn;
+
+/**
+ * One hand's analysis (`analysis/HandAnalysisView.tsx`): its own words, and
+ * the analysis sheet's (`words`: the web's `analysis.{en,hr}` dictionary, the
+ * option labels, facts, flags and the *why*), so both surfaces say the same.
+ */
+export type HandAnalysisStrings = HandAnalysisWords & { words: AnalysisWords };
+
 /** The feedback dialog's strings: `strings/feedback.en.ts` is the English. */
 export type FeedbackStrings = typeof feedbackUiEn;
 
@@ -382,6 +392,7 @@ export interface UiStrings {
   feedback: FeedbackStrings;
   potKinds: PotKindsStrings;
   analytics: AnalyticsStrings;
+  handAnalysis: HandAnalysisStrings;
 }
 
 const UiStringsContext = createContext<UiStrings | null>(null);

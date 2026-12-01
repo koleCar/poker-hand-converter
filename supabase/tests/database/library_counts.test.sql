@@ -12,7 +12,8 @@
 --   * `library_facets` answers as its previous body (kept here as a pg_temp
 --     copy, over the same `library_rows`) on random filters - groups,
 --     versions, ranges whole and partial (UTC month bounds included), hands
---     without a time, the searches - for two accounts, and stale;
+--     without a time, the searches - for two accounts, and stale (the
+--     account-wide `tags` and `noted` of 20271130200000 aside);
 --   * an unfiltered call reads no hand, statistics or EV row;
 --   * R2.9's readers and `hands_facets` are gone; the table-name index
 --     leads with the owner;
@@ -746,10 +747,10 @@ grant all on differ to authenticated;
 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000071a1');
 insert into differ select 'one', i, f from filters
-  where public.library_facets(f) is distinct from pg_temp.old_library_facets(f);
+  where public.library_facets(f) - array['tags', 'noted'] is distinct from pg_temp.old_library_facets(f);
 select pg_temp.act_as('00000000-0000-0000-0000-0000000071b1');
 insert into differ select 'two', i, f from filters
-  where public.library_facets(f) is distinct from pg_temp.old_library_facets(f);
+  where public.library_facets(f) - array['tags', 'noted'] is distinct from pg_temp.old_library_facets(f);
 
 select is((select array_agg(account || ' #' || i || ' ' || f::text order by account, i) from differ), null,
           'library_facets = its previous body on 177 filters, both accounts');
@@ -821,7 +822,7 @@ delete from public.hands where id in (
 select ok(exists (select 1 from public.library_counts_stale where owner_id = '00000000-0000-0000-0000-0000000071a1'),
           'a hand deleted with its statistics: the account is marked stale');
 select pg_temp.act_as('00000000-0000-0000-0000-0000000071a1');
-select is((select count(*) from filters where public.library_facets(f) is distinct from pg_temp.old_library_facets(f) and i % 4 = 0),
+select is((select count(*) from filters where public.library_facets(f) - array['tags', 'noted'] is distinct from pg_temp.old_library_facets(f) and i % 4 = 0),
           0::bigint, 'stale: library_facets still answers as before (it reads the hands)');
 select is((public.library_facets('{}') ->> 'library')::int, 1397, 'stale: the library is counted from the hands');
 select is(public.library_count(), 1397::bigint, 'stale: library_count counts the hands');
@@ -831,7 +832,7 @@ select public.library_counts_rebuild('00000000-0000-0000-0000-0000000071a1');
 select ok(not exists (select 1 from public.library_counts_stale where owner_id = '00000000-0000-0000-0000-0000000071a1'),
           'the rebuild clears the mark');
 select pg_temp.act_as('00000000-0000-0000-0000-0000000071a1');
-select is((select count(*) from filters where public.library_facets(f) is distinct from pg_temp.old_library_facets(f) and i % 4 = 1),
+select is((select count(*) from filters where public.library_facets(f) - array['tags', 'noted'] is distinct from pg_temp.old_library_facets(f) and i % 4 = 1),
           0::bigint, 'recounted: the same answers again');
 select is(pg_temp.reads($q$select public.library_facets('{}')$q$), 0::bigint, '... from the summaries again');
 

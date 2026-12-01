@@ -3,7 +3,7 @@
 A poker spot on a table, the moves as buttons, and after the answer: the
 grade, what the reference does with that exact hand, the hand's facts and
 *why*. "For you" deals the spots where the player's own analysis says they
-lose the most. Web (`/analysis/train`) and the desktop app (the Trainer
+lose the most. Web (`/trainer`, a top-level tab since 2026-11-30) and the desktop app (the Trainer
 screen) render the same component. A Pro feature.
 
 ## 1. What GTO Wizard's trainer does (studied 2026-11-13)
@@ -115,8 +115,8 @@ The old trainer's addresses still work: a study plan task or a leak link
 `?mode=drills` (or `spots=`) opens *Your mistakes*, the spaced-repetition
 drills of the player's own hands, unchanged.
 
-**Pro:** on the web the Analysis tab's plan gate (`AppFrame`, feature
-`analysis`) covers `/analysis/train`; in the app `ROUTE_FEATURE.trainer =
+**Pro:** on the web the Trainer tab's plan gate (`AppFrame`, feature
+`analysis`) covers `/trainer`; in the app `ROUTE_FEATURE.trainer =
 "analysis"`. No new entitlement feature: the trainer is part of the analysis.
 
 ## 4. T2 — the whole hand (2026-11-13)
@@ -267,7 +267,7 @@ new name; the old one stays as it was. Designed on the map canvas (Ideas,
 
 Analytics' "Practise ▸" links (a finding, a drill-down spot, a hand class)
 and "Play it ▸" (a hand) open the Trainer on that spot - the web's
-`/analysis/train?from=analytics&stat=…&spot=…&size=…&classes=…&you=…&ref=…&cost=…&tone=…`,
+`/trainer?from=analytics&stat=…&spot=…&size=…&classes=…&you=…&ref=…&cost=…&tone=…`,
 the desktop's `#/trainer/<the same query, encoded>` (read with
 `useRouteParam`, dropped from the address once read).
 

@@ -313,56 +313,6 @@ export const leaksHr = {
   },
 };
 
-export const progressHr = {
-  heading: "Napredak",
-  intro:
-    "Tvoj score i EV koji gubiš na 100 ruku kroz vrijeme, uz broj ocijenjenih poteza u svakom razdoblju — po želji podijeljeno po streetu, poziciji ili vrsti pota. Razdoblje s malo ocijenjenih poteza ljulja se zbog sreće; njegove točke su šuplje.",
-  loading: "Čitam tvoj napredak…",
-  emptyHeading: "Još ništa nije ocijenjeno",
-  emptyBody: "Napredak se crta iz ocijenjenih odluka. Prvo pokreni analizu svojih ruku.",
-  goToAnalysis: "Idi na svoju analizu",
-  noneInScope: "Nijedna ocijenjena odluka s datumom ne odgovara ovim filtrima.",
-  notEnough: "Za crtu trebaju dva razdoblja s ocijenjenim potezima. Probaj kraće razdoblje ili šire filtre.",
-  sample: (graded: number, buckets: number, bucketWord: string) => `${moves(graded)} u ${num(buckets)} ${bucketWord}`,
-
-  controls: {
-    bucket: "Grupiraj po",
-    buckets: { week: "Tjedan", month: "Mjesec", session: "Sesija" } as Record<string, string>,
-    bucketsPlural: { week: "tjedana", month: "mjeseci", session: "sesija" } as Record<string, string>,
-    group: "Podijeli po",
-    groups: { all: "Ničemu", street: "Streetu", position: "Poziciji", pot_type: "Vrsti pota" } as Record<string, string>,
-    metric: "Prikaži",
-    metrics: { score: "Score", ev: "Izgubljeni EV / 100 ruku", off: "Potezi izvan reference" } as Record<string, string>,
-  },
-  sessionNote: (minutes: number) =>
-    `Sesija su ruke međusobno udaljene najviše ${num(minutes)} minuta, preko svih stolova — pravilo sa zaslona statistike.`,
-
-  charts: {
-    score: "Score",
-    scoreHint: "Prosjek ocijenjenih poteza, 0–100, s intervalom od 95\u00a0%",
-    ev: "Izgubljeni EV na 100 ruku",
-    evHint: "U odnosu na najbolji potez reference, u big blindovima",
-    off: "Potezi izvan reference",
-    offHint: "Udio ocijenjenih poteza lošijih od Perfect",
-    volume: "Ocijenjeni potezi",
-    thin: (min: number) => `Šuplje točke: manje od ${num(min)} ocijenjenih poteza.`,
-    aria: (name: string, count: number) => `${name}, ${num(count)} ${plural(count, "točka", "točke", "točaka")}.`,
-    keys: "Strelicama lijevo i desno pomičeš se između točaka.",
-    moves: "Potezi",
-    hands: "Ruke",
-    interval: (low: number, high: number) => `95\u00a0%: ${score(low)}–${score(high)}`,
-  },
-  score,
-  tick: (value: number) => num(value, Number.isInteger(value) ? 0 : 1),
-  bb,
-  pct,
-  moves,
-  dateRange,
-  unknown: "Nepoznato",
-  smallMultiplesNote: "Jedan graf po grupi, najveća prva. Grupe s ukupno manje od 20 ocijenjenih poteza su izostavljene.",
-  left: (count: number) => `${plural(count, "Izostavljena je", "Izostavljene su", "Izostavljeno je")} ${num(count)} ${plural(count, "manja grupa", "manje grupe", "manjih grupa")}.`,
-};
-
 export const summaryHr = {
   heading: "Što se promijenilo",
   period: "Usporedi",
@@ -436,7 +386,4 @@ export const topLeaksHr = {
   examplesFailed: (message: string) => `Ruke se nisu učitale: ${message}`,
   openHand: (what: string, leak: string) => `Otvori ruku na odluci: ${what} (${leak})`,
   evLoss: (value: number) => `−${bb(value)}`,
-  openLeak: "U izvještaju o leakovima",
-  openLeakLabel: (name: string) => `Otvori u izvještaju o leakovima: ${name}`,
-  allLeaks: "Svi leakovi",
 };

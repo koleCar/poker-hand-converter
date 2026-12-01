@@ -16,7 +16,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { GridZoom, aggressiveFirst, zoomAnchor, type ZoomAction, type ZoomAnchor } from "@rail/ui/charts/ComboZoom";
+import { GridZoom, aggressiveFirst, weightedCount, zoomAnchor, type ZoomAction, type ZoomAnchor } from "@rail/ui/charts/ComboZoom";
 import type { ChartNode } from "../../lib/charts";
 import { useDict } from "../../lib/i18n/client";
 import styles from "./analysis.module.css";
@@ -181,8 +181,9 @@ export function ChartGrid({ node, highlight = null, title }: ChartGridProps) {
           <GridZoom
             anchor={zoom}
             name={zoomed.name}
-            count={Math.round(comboCount(zoomed.name) * Math.min(1, zoomed.range) * 10) / 10}
+            count={weightedCount(comboCount(zoomed.name) * Math.min(1, zoomed.range))}
             freq={zoomed.freq}
+            reach={Math.min(1, zoomed.range)}
             combos={[]}
             actions={zoomActions}
             order={order}

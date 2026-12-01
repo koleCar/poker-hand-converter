@@ -21,8 +21,8 @@ export function NotFoundScreen() {
             <Link href={paths.convert()} className="btn btn--primary">
               {en.notFound.convertCta}
             </Link>
-            <Link href={paths.library()} className="btn btn--ghost">
-              {en.notFound.libraryCta}
+            <Link href={paths.hands()} className="btn btn--ghost">
+              {en.notFound.handsCta}
             </Link>
           </div>
         </section>

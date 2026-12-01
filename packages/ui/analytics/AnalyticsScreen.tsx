@@ -41,7 +41,7 @@ import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactN
 
 import { AllStats, AllStatsControls } from "./AllStats";
 import an from "./Analytics.module.css";
-import { Drill, DrillNavContext, type DrillHandLinkProps, type DrillNav } from "./Drill";
+import { Drill, DrillNavContext, SpotHandsContext, type DrillHandLinkProps, type DrillNav, type SpotHands } from "./Drill";
 import { FiguresRow } from "./FiguresRow";
 import type { AnalyticsChecker, AnalyticsPool, CheckerExampleQuery } from "./model";
 import { Overview } from "./Overview";
@@ -64,7 +64,6 @@ import {
 
 import { FilterBar } from "../hands/FilterBar";
 import { EMPTY_FILTER, activeGroups, toQuery, type FilterState } from "../hands/filter";
-import { signedMoney, unitOf } from "../hands/format";
 import { pinKind, type GameKind } from "../hands/gameKind";
 import { groupsHiddenFor, holdSurfaceKind } from "../hands/groups";
 import { KindToggle } from "../hands/KindToggle";
@@ -72,24 +71,16 @@ import type { HandFacets, HandFilter } from "../hands/model";
 import { useUiStrings } from "../i18n";
 import { RailLoader } from "../loader/RailLoader";
 import { ANALYTICS, checkStats } from "../model/checker";
-import type { Definition, ReportSource, Units } from "../reports/model";
+import type { Definition, ReportSource } from "../reports/model";
+import { moneyOf } from "../reports/ReportsScreen";
 import styles from "../reports/Reports.module.css";
 import { useReport } from "../reports/useReport";
-import { WinrateGraph, type WinrateGraphMoney } from "../stats/WinrateGraph";
+import { WinrateGraph } from "../stats/WinrateGraph";
 import { Dismissible } from "../notice/Dismissible";
 
 export { isAnalyticsView, type AnalyticsView };
 export type { DrillHandLinkProps, DrillNav };
 
-/** The money view's currency, when the sample has one. */
-function moneyOf(units: Units): WinrateGraphMoney | null {
-  if (units.mixedKind || units.mixedCurrency || units.currency === null || units.minorUnits === null) {
-    return null;
-  }
-  const unit = unitOf({ currency: units.currency, currencySymbol: units.symbol ?? "", minorUnits: units.minorUnits });
-  const minorUnits = units.minorUnits;
-  return { minorUnits, format: (amount: number) => signedMoney(unit, Math.round(amount * minorUnits)) };
-}
 
 export interface AnalyticsScreenProps {
   source: ReportSource;
@@ -241,6 +232,12 @@ export function AnalyticsScreen({
     const read = checker?.examples;
     return read ? (example: CheckerExampleQuery) => read.call(checker, query, example) : undefined;
   }, [checker, query]);
+  const examplesKey = `${JSON.stringify(query)}#${String(reloadToken)}`;
+  // A spot row in Overview, Streets and All stats opens to its hands, as the drill-down's do.
+  const spotHands = useMemo<SpotHands | null>(
+    () => (examples ? { examples, examplesKey, renderHandLink, wrapHands } : null),
+    [examples, examplesKey, renderHandLink, wrapHands],
+  );
 
   const money = report ? moneyOf(report.units) : null;
   const shownUnit = unit === "money" && money ? "money" : "bb";
@@ -286,7 +283,7 @@ export function AnalyticsScreen({
             error={checked.error}
             partial={partial}
             examples={examples}
-            examplesKey={`${JSON.stringify(query)}#${String(reloadToken)}`}
+            examplesKey={examplesKey}
             renderHandLink={renderHandLink}
             wrapHands={wrapHands}
             practiseHref={practiseHref}
@@ -377,7 +374,9 @@ export function AnalyticsScreen({
       {notice}
       {report?.units.mixedKind ? <Dismissible className={styles.warning}>{r.units.mixedKind}</Dismissible> : null}
       {report && !report.units.mixedKind && report.units.mixedCurrency ? (
-        <Dismissible className={styles.notice}>{r.units.mixedCurrency}</Dismissible>
+        <Dismissible className={styles.notice}>
+          {report.units.converted && report.units.currency ? r.units.converted(report.units.currency) : r.units.mixedCurrency}
+        </Dismissible>
       ) : null}
       {report && report.graph.allInEv.pending > 0 && view === "overview" && !drilling ? (
         <Dismissible className={styles.notice} role="status" messageKey="ev-pending">
@@ -398,7 +397,8 @@ export function AnalyticsScreen({
       </div>
     </div>
   );
-  return drillNav ? <DrillNavContext.Provider value={drillNav}>{screen}</DrillNavContext.Provider> : screen;
+  const withHands = <SpotHandsContext.Provider value={spotHands}>{screen}</SpotHandsContext.Provider>;
+  return drillNav ? <DrillNavContext.Provider value={drillNav}>{withHands}</DrillNavContext.Provider> : withHands;
 }
 
 /** The screen's tabs (the ARIA tabs pattern: arrow keys move between them). */

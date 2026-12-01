@@ -96,23 +96,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The panel's EV column: a dark pill, so green and red read on any band. */
+/* The panel's EV column: a plain number, the same as the % beside it. */
 .ev {
   flex: none;
   min-inline-size: 2.7rem;
   font-variant-numeric: tabular-nums;
   text-align: end;
-}
-
-.row .ev {
-  padding: 0 0.2rem;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--pcard-ink-s) 72%, transparent);
-  text-shadow: none;
-}
-
-.row .ev:empty {
-  background: none;
 }
 
 /* A combo's EV change against a baseline (Compare with GTO), under its rows. */
@@ -205,10 +194,6 @@
   gap: 0.25rem;
   margin-inline-start: auto;
   opacity: 0.85;
-}
-
-.headUnits .ev {
-  padding-inline-end: 0.2rem;
 }
 
 .chip {

@@ -82,10 +82,6 @@ export const learnEn = {
     mistakes: "Common mistakes",
     tryIt: "Try it",
     related: "Related concepts",
-    yourHands: "In your hands",
-    yourHandsBody: "Hands from your library where the analysis flagged this:",
-    handsWithFlag: (flag: string) => `Hands flagged “${flag}”`,
-    yourHandsNote: "Opens your analysis, filtered. You need to be signed in; nobody else sees your hands.",
   },
 
   /** The link an explanation carries to a concept. */

@@ -22,16 +22,20 @@ import { paths } from "../routes";
  *
  * So: the answer is one of a fixed set of relative paths, or `/`. There is no
  * parsing, no normalisation, and therefore nothing to get subtly wrong. If the
- * product later needs a path with an argument in it — `/library?hand=<uuid>` —
+ * product later needs a path with an argument in it — `/hands?hand=<uuid>` —
  * the right move is to add the *pathname* here and carry the argument in its
  * own parameter, not to relax this.
  */
 const ALLOWED: ReadonlySet<string> = new Set([
   paths.home(),
   paths.convert(),
-  paths.library(),
-  paths.stats(),
+  paths.hands(),
+  paths.reports(),
+  paths.players(),
   paths.analysis(),
+  // Analysis opens on Analytics (`/analysis` redirects there), and the Trainer is a tab of its own.
+  paths.analysisStats(),
+  paths.trainer(),
   // The one place a new account is sent to pick a name, and the page that
   // offers "resend the confirmation email" — so the link in that email has to
   // be able to come back here.

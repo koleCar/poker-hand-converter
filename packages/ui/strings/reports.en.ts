@@ -28,6 +28,7 @@ export const reportsUiEn = {
       "These hands mix tournament chips with cash, so there is no result to add up and no graph to draw. Filter to one game format.",
     mixedCurrency:
       "These hands span more than one currency, so the money figures are withheld; big blinds add up correctly.",
+    converted: (currency: string) => `Several currencies: money converted to ${currency} at each day's ECB rate.`,
   },
   evPending: (count: number) =>
     count === 1

@@ -12,7 +12,7 @@ import { nodelockSuggestEn, nodelockSuggestHr, type Archetype } from "../../door
 import type { NodeLockRow } from "../data";
 import { boardText, parseRow } from "../session";
 import { rangesLineage } from "../editor/ranges";
-import { boardCards } from "./model";
+import { rowBoard } from "./rowBoard";
 import styles from "./tree.module.css";
 
 const DATE = liveDateFormat({ day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -70,7 +70,7 @@ export function HoverCard({
     >
       <div className={styles.cardName}>{row.name}</div>
       <div className={styles.cardLine}>
-        <span className={styles.cardBoard}>{boardText(boardCards(row))}</span>
+        <span className={styles.cardBoard}>{boardText(rowBoard(row))}</span>
         {summary ? (
           <span>
             {summary.players[0]} – {summary.players[1]}

@@ -30,6 +30,8 @@ import {
   ACTION,
   applyNodelock,
   buildFlopGame,
+  customFlopSpot,
+  customHeader,
   buildTurnGame,
   chunkBaseline,
   earlierNodes,
@@ -81,10 +83,30 @@ export type NodelockSpot =
  * what the lock keeps, and a range lock's weights in place of the chart's
  * range (§9.2: the flop is solved from them; preflop is not solved again).
  */
-export function nodelockFlopSpot(charts: ChartSet, set: LockSet): FlopSpot {
-  const spot = withRangeLocks(nodelockSpot(charts, set.spot.line, set.spot.flop), set);
+export function nodelockFlopSpot(charts: ChartSet | null, set: LockSet): FlopSpot {
+  let library: FlopSpot;
+  if (set.custom) library = customFlopSpot(set.custom);
+  else if (charts) library = nodelockSpot(charts, set.spot.line, set.spot.flop);
+  else throw new NodelockError("a flop lock needs its chart set");
+  const spot = withRangeLocks(library, set);
   const nodeActions = lockNodeActions(set);
   return { ...spot, symmetry: lockSymmetries(set, spot.board), ...(nodeActions ? { nodeActions } : {}) };
+}
+
+/**
+ * The set is a custom spot's solve itself (`customSpot.ts`): the user's flop
+ * solved with no lock, no base and no range lock, on no baseline. Its result
+ * is the chunk every lock on the spot is based on (§7.4).
+ */
+export function isCustomSolve(set: LockSet): boolean {
+  return Boolean(set.custom) && !set.base && !set.nodes.length && !set.ranges?.length;
+}
+
+/** The header a lock's result is made from: the baseline's, or for a custom solve the spot's own (`customHeader`). */
+export function nodelockBaseHeader(set: LockSet, baseline: FlopChunk | null): FlopChunkHeader {
+  if (baseline) return baseline.header;
+  if (!set.custom || !isCustomSolve(set)) throw new NodelockError("a lock is solved on a chunk");
+  return customHeader(set.custom, set.targetPct);
 }
 
 /** A flop spot with a set's range locks in place of its ranges (§9.2); the spot itself without any. */
@@ -112,10 +134,15 @@ export function nodelockTurnSpot(baseline: FlopChunk, set: LockSet): Extract<Nod
  * `charts` (the lock's chart set) is needed for a flop lock: the ranges come
  * from it, as the library's did.
  */
-export function nodelockSpotOf(set: LockSet, baseline: FlopChunk, charts?: ChartSet): NodelockSpot {
-  checkSpot(set, baseline.header);
-  checkBase(set, baseline);
-  if (lockGameStreet(set) === "turn") return nodelockTurnSpot(baseline, set);
+export function nodelockSpotOf(set: LockSet, baseline: FlopChunk | null, charts?: ChartSet): NodelockSpot {
+  checkSpot(set, nodelockBaseHeader(set, baseline));
+  if (baseline) checkBase(set, baseline);
+  if (lockGameStreet(set) === "turn") {
+    if (!baseline) throw new NodelockError("a turn lock is solved on a chunk");
+    return nodelockTurnSpot(baseline, set);
+  }
+  // A custom spot's game is its own (`set.custom`): no chart set.
+  if (set.custom) return { street: "flop", spot: nodelockFlopSpot(null, set) };
   if (!charts) throw new NodelockError("a flop lock needs its chart set");
   if (charts.id !== set.spot.set) throw new NodelockError(`the lock is on ${set.spot.set}, the charts are ${charts.id}`);
   return { street: "flop", spot: nodelockFlopSpot(charts, set) };
@@ -196,8 +223,12 @@ export interface NodelockProgressEvent {
 }
 
 export interface NodelockSolveOptions {
-  /** The chunk the lock is solved on: the library chunk of the lock's spot, or its base lock's result (`set.base`). */
-  baseline: FlopChunk;
+  /**
+   * The chunk the lock is solved on: the library chunk of the lock's spot, or
+   * its base lock's result (`set.base`); null for a custom spot's solve
+   * itself (`isCustomSolve`).
+   */
+  baseline: FlopChunk | null;
   maxIterations?: number;
   /** Default: `"i16"` for a flop lock (as the library), `"f32"` for a turn lock (as the live turn). */
   storage?: "f32" | "i16";
@@ -237,7 +268,9 @@ export interface NodelockSolve {
  * `nodelockSpotOf(set, baseline, charts)`.
  */
 export function solveNodelock(spot: NodelockSpot, set: LockSet, options: NodelockSolveOptions): NodelockSolve {
-  checkBase(set, options.baseline);
+  const baseHeader = nodelockBaseHeader(set, options.baseline);
+  if (options.baseline) checkBase(set, options.baseline);
+  const chunkOn = options.baseline;
   const now = options.now ?? Date.now;
   const started = now();
   let last: number | null = null;
@@ -256,7 +289,7 @@ export function solveNodelock(spot: NodelockSpot, set: LockSet, options: Nodeloc
   let run;
   if (spot.street === "flop") {
     built = buildFlopGame(spot.spot);
-    checkBaseline(built, options.baseline, set);
+    if (chunkOn) checkBaseline(built, chunkOn, set);
     const how = nodelockFlopRun(set, options.maxIterations);
     solver = options.warm?.solver ?? new Solver(built.game, how.dcfr, { storage: options.storage ?? "i16" });
     warmed = options.warm !== undefined;
@@ -264,7 +297,7 @@ export function solveNodelock(spot: NodelockSpot, set: LockSet, options: Nodeloc
       solver.unfreezeAll();
       solver.restartAverage(NODELOCK_WARM_ITERATION);
     }
-    applyNodelock(built, solver, set, { baseline: chunkBaseline(options.baseline, built) });
+    applyNodelock(built, solver, set, chunkOn ? { baseline: chunkBaseline(chunkOn, built) } : {});
     run = solver.run({ ...how, onIteration, onProgress });
     scope = "flop";
   } else {
@@ -297,7 +330,7 @@ export function solveNodelock(spot: NodelockSpot, set: LockSet, options: Nodeloc
     scope = "all";
   }
   const result = extract(built, solver, run, scope);
-  const header = nodelockHeader(options.baseline.header, set);
+  const header = nodelockHeader(baseHeader, set);
   return {
     result,
     chunk: encodeChunk(header, result),

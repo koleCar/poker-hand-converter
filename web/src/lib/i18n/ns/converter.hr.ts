@@ -217,14 +217,14 @@ export const converterHr: Dict["converter"] = {
   },
 
   library: {
-    heading: "Povijest ruku",
+    heading: "Ruke",
     noDatabase: "Baza podataka nije postavljena.",
     privateToAccount: "Vidljivo samo tvom računu.",
     count: (count: number) => `${num(count)} ${ruka(count)}`,
     loadHandFailed: "Učitavanje ove ruke nije uspjelo.",
     fromConverter: "Iz konvertera — nije spremljeno u tvoju biblioteku.",
     signInPrompt: "Prijavi se da vidiš ruke koje si spremio/la.",
-    signInReason: "Prijavi se da otvoriš svoju biblioteku ruku.",
+    signInReason: "Prijavi se da otvoriš svoje ruke.",
     signIn: "Prijavi se",
     syncing: (device: string | null) =>
       device ? `Ruke stižu s računala ${device}` : "Ruke stižu iz desktop aplikacije",
@@ -233,6 +233,21 @@ export const converterHr: Dict["converter"] = {
     loadingHand: "Učitavam ruku…",
     openInNewTab: "Otvori u novoj kartici",
     standardFormat: "Standardni format",
+    analysis: "Analiza",
+    analysisTitle: "Otvori ocjene ove ruke, odluku po odluku",
+    solver: "Solver",
+    solverTitle: "Otvori Solver na ovom spotu ruke",
+    solverLooking: "Tražim spot…",
+    solverNone: "Solver ovdje nema spot: flop su vidjela tri ili više igrača, ili ni stol ni linija ruke nisu u chartovima.",
+    exportText: {
+      action: (count: number) =>
+        count === 1 ? "Izvezi ruku u .txt" : `Izvezi ${num(count)} ${plural(count, "ruku", "ruke", "ruku")} u .txt`,
+      button: "Izvezi .txt",
+      exporting: (done: number, total: number) => `Izvozim… ${num(done)} / ${num(total)}`,
+      fileName: (date: string) => `Rail ruke ${date}.txt`,
+      missing: (count: number) => `${num(count)} ${ruka(count)} više nije na tvom računu, izostavljeno`,
+      failed: (reason: string) => `Ruke nisu spremljene: ${reason}`,
+    },
     delete: {
       menuLabel: (count: number) => `${num(count)} ${ruka(count)}`,
       action: (count: number) => (count === 1 ? "Obriši" : `Obriši ${num(count)} ${ruka(count)}`),

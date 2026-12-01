@@ -245,14 +245,15 @@ export const converterEn = {
 
   /** `library/LibraryHands`: the hand-history screen around the shared Hands screen (R4.5b). */
   library: {
-    heading: "Hand history",
+    /** The screen's name, the desktop app's (`screens.hands.title`): read by screen readers only. */
+    heading: "Hands",
     noDatabase: "No database configured.",
     privateToAccount: "Private to your account.",
     count: (count: number) => `${num(count)} ${hands(count)}`,
     loadHandFailed: "Could not load this hand.",
     fromConverter: "From the converter — not saved to your library.",
     signInPrompt: "Sign in to see the hands you have saved.",
-    signInReason: "Sign in to open your hand library.",
+    signInReason: "Sign in to open your hands.",
     signIn: "Sign in",
     /** A desktop app synced into this account in the last few minutes. */
     syncing: (device: string | null) =>
@@ -264,6 +265,23 @@ export const converterEn = {
     openInNewTab: "Open in a new tab",
     /** Rail's own re-import format, in the Room column. */
     standardFormat: "Standard format",
+    /** The open hand's header: the desktop app's words (`analysis.hand.open`, `hands.panel.openInSolver`). */
+    analysis: "Analysis",
+    analysisTitle: "Open this hand's decision-by-decision grades",
+    solver: "Solver",
+    solverTitle: "Open the Solver at this spot of the hand",
+    solverLooking: "Finding the spot…",
+    solverNone: "The Solver has no spot here: three or more saw the flop, or no table or line of the hand is in the charts.",
+    /** The chosen hands as one hand-history .txt: the desktop app's `hands.actions` words. */
+    exportText: {
+      action: (count: number) => (count === 1 ? "Export hand to .txt" : `Export ${num(count)} hands to .txt`),
+      button: "Export .txt",
+      exporting: (done: number, total: number) => `Exporting… ${num(done)} / ${num(total)}`,
+      /** The file's name, with today as YYYY-MM-DD. */
+      fileName: (date: string) => `Rail hands ${date}.txt`,
+      missing: (count: number) => `${num(count)} ${hands(count)} no longer in your account, left out`,
+      failed: (reason: string) => `The hands were not saved: ${reason}`,
+    },
     /** Deleting hands: a row's menu, the bar of chosen hands, the replayer, Settings (20271119200000). */
     delete: {
       menuLabel: (count: number) => `${num(count)} ${hands(count)}`,

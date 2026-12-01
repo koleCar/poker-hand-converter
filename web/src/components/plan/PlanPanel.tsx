@@ -182,7 +182,7 @@ export function PlanDetails({ entitlements: e }: { entitlements: Entitlements })
           )}
         </span>
         <span className={rows.actions}>
-          <Link href={paths.library()} className="btn btn--ghost btn--sm">
+          <Link href={paths.hands()} className="btn btn--ghost btn--sm">
             {t.open}
           </Link>
         </span>

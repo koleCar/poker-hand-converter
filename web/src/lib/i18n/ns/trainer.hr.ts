@@ -194,7 +194,6 @@ export const trainerHr = {
     duplicateMeta: (hands: number, score: string) => `${num(hands)} ruku · score ${score}`,
     continueIt: "Nastavi nju",
     changeSettings: "Promijeni postavke",
-    locked: "Postavke su zaključane za ovu sesiju",
     periods: { today: "Danas", all: "Sve" } as Record<string, string>,
     hands: "Ruke",
     score: "Score",
@@ -554,7 +553,7 @@ export const trainerHr = {
     examples: "Primjeri ruku",
   },
   zoom: {
-    combos: (n: number) => `kombinacija: ${num(n)}`,
+    combos: (n: number) => `kombinacija: ${num(n, n % 1 === 0 ? 0 : 1)}`,
     you: "ti",
     actions: { bet: "Bet", raise: "Raise", allin: "All-in", check: "Check", call: "Call", fold: "Fold" } as Record<string, string>,
   },

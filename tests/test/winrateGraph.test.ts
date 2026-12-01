@@ -143,7 +143,7 @@ describe("the graph's first render", () => {
       ),
     );
     expect(html).toContain("stats-chart__line--total");
-    expect(html).toContain(statsUiEn.graph.zoom.hint);
+    expect(html).toContain(statsUiEn.graph.zoom.reset);
     expect(html).toContain(`aria-label="${statsUiEn.graph.zoom.in}"`);
     // The legend carries the end value; the table's rows wait to be opened.
     expect(html).toContain("+117 bb");

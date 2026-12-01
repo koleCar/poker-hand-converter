@@ -32,7 +32,7 @@ const combos = (count: number) => `${num(count)} ${plural(count, "kombinacija", 
 const tableName = (players: number) => (players === 2 ? "Heads-up" : players === 9 ? "9-max" : "6-max");
 
 export const solverHr: Dict["solver"] = {
-  heading: "Solver library",
+  heading: "Solver",
   intro: "Railovi vlastiti solvovi: složi preflop liniju igrača po igrača, odaberi flop i prođi kroz odluke na flopu.",
   unavailable: "Solver library nije postavljen na ovom serveru.",
   loadingLibrary: "Učitavam solver library…",
@@ -232,9 +232,9 @@ export const solverHr: Dict["solver"] = {
     include: "Uključi",
     exclude: "Isključi",
     clear: "Očisti",
-    offsuit: "Offsuit",
+    single: "Single",
     suited: "Suited",
-    suit: (suit: string, suited: boolean) => (suited ? `Suited ${suit}${suit}` : `Offsuit s ${suit}`),
+    suit: (suit: string, suited: boolean) => (suited ? `Suited ${suit}${suit}` : `Barem jedan ${suit}`),
     andAbove: (label: string) => `${label} i sve iznad`,
     forPlayer: (position: string) => `Udjeli rangea igrača ${position} na ovoj odluci`,
     /** Compare with GTO: the rows' last figure. */

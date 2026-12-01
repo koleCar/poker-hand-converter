@@ -114,6 +114,8 @@ function unitsOf(payload: Row): Units {
     currency,
     symbol: currency ? unitForCode(currency).symbol : null,
     minorUnits: maybe(payload, "currencyMinorUnits"),
+    // Several currencies, each hand's money at its day's ECB rate (`report_fx`).
+    converted: payload.fxConverted === true,
   };
 }
 
@@ -146,7 +148,8 @@ function graphOf(payload: Row): Graph {
     hands: num(payload.hands),
     moneyHands: num(payload.moneyHands),
     mixedUnitKind: payload.mixedUnitKind === true,
-    mixedCurrency: payload.mixedCurrency === true,
+    // Converted money is shown: the graph has nothing to withhold (the app's rule).
+    mixedCurrency: payload.mixedCurrency === true && payload.fxConverted !== true,
     // The rebuild computes a hand's EV with its statistics; nothing waits in the background here.
     allInEv: { allInHands: allInEv ? num(allInEv.allInHands) : 0, pending: 0 },
     buckets: rows.map(
@@ -186,7 +189,7 @@ export function webReportSource(standardFormat: string): ReportSource {
         }),
       ]);
       const units = unitsOf(open);
-      const minorUnits = units.mixedCurrency || units.mixedKind ? null : units.minorUnits;
+      const minorUnits = units.mixedKind || (units.mixedCurrency && !units.converted) ? null : units.minorUnits;
       const total = open.total && typeof open.total === "object" ? (open.total as Row) : {};
       const sums = sumsOf(total);
       const groups = open.groups && typeof open.groups === "object" ? (open.groups as Row) : {};

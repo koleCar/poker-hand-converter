@@ -59,9 +59,10 @@ interface DoneEvent {
  * `baseline`: the deal's ranges and the earlier nodes come from it, and Rust
  * needs no change (its warm key holds the spot's ranges and the baseline).
  */
-export async function nativeRequest(lockSet: LockSet, baseline: Uint8Array, maxIterations?: number): Promise<NativeRequest> {
-  const chunk = decodeChunk(baseline);
-  const charts = lockSet.nodes.every((node) => node.street === "flop") ? await loadChartSet(lockSet.spot.set) : undefined;
+export async function nativeRequest(lockSet: LockSet, baseline: Uint8Array | null, maxIterations?: number): Promise<NativeRequest> {
+  const chunk = baseline ? decodeChunk(baseline) : null;
+  // A custom spot's flop is its own game (`LockSet.custom`): no chart set.
+  const charts = !lockSet.custom && lockSet.nodes.every((node) => node.street === "flop") ? await loadChartSet(lockSet.spot.set) : undefined;
   return nativeRequestOf(lockSet, baseline, chunk, nodelockSpotOf(lockSet, chunk, charts), maxIterations);
 }
 

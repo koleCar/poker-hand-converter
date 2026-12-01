@@ -33,23 +33,9 @@ export const statsEn = {
     unknownStakes: "Unknown stakes",
   },
 
-  /** Column headings and their tooltips, shared by the breakdown and opponents tables. */
-  columns: {
-    vpip: { head: "VPIP", title: "Voluntarily put money in pot" },
-    pfr: { head: "PFR", title: "Preflop raise" },
-    rfi: { head: "RFI", title: "Raised first in" },
-    threeBet: { head: "3-bet", title: "3-bet facing one raise" },
-    foldToThreeBet: { head: "F3B", title: "Fold to 3-bet after opening" },
-    steal: { head: "Steal", title: "Steal attempt from CO, BTN or SB" },
-    cbet: { head: "Cbet", title: "Flop continuation bet" },
-    foldToCbet: { head: "FvCb", title: "Fold to a flop continuation bet" },
-    af: { head: "AF", title: "Postflop (bets + raises) / calls" },
-    wtsd: { head: "WTSD", title: "Went to showdown, having seen a flop" },
-    wsd: { head: "W$SD", title: "Won money at showdown" },
-  },
-
   tab: {
-    heading: "Statistics",
+    /** Reports' name, the desktop app's (`app/src/i18n/en.ts` screens.reports.title). */
+    heading: "Reports",
     /** Next to the heading: "1,234 hands · v3". */
     sample: (count: number, version: string) => `${hands(count)} · ${version}`,
     signInHeading: "Sign in to see your statistics",
@@ -203,62 +189,11 @@ export const statsEn = {
     },
   },
 
-  sessions: {
-    heading: "Sessions",
-    loading: "Loading sessions…",
-    breakLongerThan: "A break longer than",
-    gap: (minutes: number) =>
-      minutes < 60 ? `${minutes} minutes` : `${minutes / 60} ${minutes === 60 ? "hour" : "hours"}`,
-    /** Followed by the total, in bold. */
-    bankrollCaption: (sessions: number) => `Bankroll over ${num(sessions)} sessions:`,
-    bankrollAria: (amount: string, sessions: number) => `Bankroll, ${amount} over ${sessions} sessions`,
-    session: "Session",
-    length: "Length",
-    tables: "Tables",
-    duration: (minutes: number) =>
-      minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`,
-    showLatest: "Show the latest only",
-    showAll: (sessions: number) => `Show all ${num(sessions)} sessions`,
-    /** R5.1: a session opens in its review. */
-    review: "Review",
-    reviewHead: "Review",
-    reviewLabel: (when: string) => `Review the session of ${when}: its worst decisions, deviations and biggest pots`,
-  },
-
   opponents: {
-    heading: "Opponents",
-    loading: "Loading opponents…",
-    offBody:
-      "A HUD on every regular you have played, and what you win or lose against each. It stores a row per opponent per hand — roughly six times the space your own statistics take — so it is off until you turn it on. Turning it off later deletes those rows; your hands and your own numbers are untouched either way.",
     turnOn: "Turn on opponent statistics",
-    storageRefused: "This browser would not save the setting (private mode?).",
     reading: "Reading opponents from your hands…",
     removing: "Removing opponent statistics…",
-    findPlayer: "Find a player",
-    screenName: "Screen name",
-    atLeast: "At least",
-    anySample: "any sample",
-    player: "Player",
-    youVsThem: { head: "You vs them", title: "Your result in the hands they were dealt into" },
-    addNote: "Add a private note",
-    noteButton: "+ note",
-    overHands: (count: number) => `over ${hands(count)}`,
-    nobodyByThatName: "Nobody by that name in this scope.",
-    noOpponents: "No opponents in this scope yet.",
-    opaque: (count: number) =>
-      `${num(count)} opponent-hands from rooms that hide names between sessions (GGPoker) are not listed — the same tag in two sessions may be two people.`,
-    positional: "Rooms that label seats by position (Ignition) never record opponents.",
-    scopeNote:
-      "This table follows the Room and Stakes chips when one of each is chosen, and one game format (the first of several), never cash and tournaments together; the dates, positions and the other chips do not narrow it.",
     turnOff: "Turn off and delete opponent statistics",
-    note: {
-      label: "Note (only you see it)",
-      tags: "Tags, comma-separated",
-      tagsPlaceholder: "nit, station, reg",
-      save: "Save",
-      delete: "Delete note",
-      cancel: "Cancel",
-    },
   },
 
   /** `/players` (R4.5c): the shared Players screen's page around it. */
@@ -268,7 +203,7 @@ export const statsEn = {
     signInBody: "Opponents are read from the hands in your library, so they need an account to belong to.",
     offHeading: "Opponent statistics are off",
     offBody:
-      "Players lists the opponents of your hands from rooms that show screen names, their statistics and your result against each. They come from opponent statistics: a row per opponent per hand, roughly six times the space your own statistics take, so they are off until you turn them on. You can turn them off again under Statistics, Opponents; your hands and your own numbers are untouched either way.",
+      "Players lists the opponents of your hands from rooms that show screen names, their statistics and your result against each. They come from opponent statistics: a row per opponent per hand, roughly six times the space your own statistics take, so they are off until you turn them on. You can turn them off again at the foot of this page; your hands and your own numbers are untouched either way.",
     empty:
       "No opponents yet. They appear here as your hands from rooms that show screen names get their opponent statistics.",
     notInstalledBefore: "Your hands are safe: this screen reads opponent summaries that arrive with their own migration. Apply ",

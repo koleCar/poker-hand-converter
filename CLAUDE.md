@@ -20,6 +20,28 @@ your work ──push, no CI──▶ prestaging ──batch PR, full CI──▶
   An approval given earlier does not carry over. `main` deploys to production
   on every push.
 
+## The web follows the app (owner, 2026-11-30)
+
+Four sections are the same on the desktop app and the web, with the app's
+names, tabs and layout:
+
+| App | Web (route) |
+| --- | --- |
+| Analysis | Analysis (`/analysis`) |
+| Reports | Reports (was "Statistics") |
+| Hands | Hands (was "Hand history") |
+| Solver: the Library tab (preflop charts + flop library) | Solver (`/solver`) |
+
+- A change to one of these **lands in the app first**; the same change then
+  goes into the web (same commit series or right after it). Never the other
+  way round: a web-only change to these sections is not made.
+- When the app drops, adds, renames or reorders a tab, the web does the same.
+- Where the web needs something the app does not (mobile layout, sign-in,
+  plan gates), it keeps it, but the tabs and what is in them follow the app.
+- Solver: the library follows the same rules on both. The web has no
+  nodelocks of any kind, so the app's My nodelocks and Custom tabs (solved on
+  the user's computer) stay app-only.
+
 ## Landing a change on prestaging
 
 1. Work in your own worktree cut from `origin/prestaging`. Other sessions use

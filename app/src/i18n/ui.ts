@@ -5,6 +5,8 @@ import { chartsUiEn } from "@rail/ui/strings/charts.en";
 import { chartsUiHr } from "@rail/ui/strings/charts.hr";
 import { feedbackUiEn } from "@rail/ui/strings/feedback.en";
 import { feedbackUiHr } from "@rail/ui/strings/feedback.hr";
+import { handAnalysisUiEn } from "@rail/ui/strings/handAnalysis.en";
+import { handAnalysisUiHr } from "@rail/ui/strings/handAnalysis.hr";
 import { potKindsUiEn } from "@rail/ui/strings/potKinds.en";
 import { potKindsUiHr } from "@rail/ui/strings/potKinds.hr";
 import { replayerEn } from "@rail/ui/strings/replayer.en";
@@ -14,6 +16,7 @@ import { reviewUiHr } from "@rail/ui/strings/review.hr";
 import { statsUiEn } from "@rail/ui/strings/stats.en";
 import { statsUiHr } from "@rail/ui/strings/stats.hr";
 
+import { analysisEn, analysisHr } from "../analysis/sheetWords";
 import { en } from "./en";
 import { hr } from "./hr";
 import { INTL_LOCALE, type Dict, type Locale } from "./types";
@@ -39,6 +42,7 @@ function uiStrings(
   feedback: UiStrings["feedback"],
   potKinds: UiStrings["potKinds"],
   analytics: UiStrings["analytics"],
+  handAnalysis: UiStrings["handAnalysis"],
 ): UiStrings {
   return {
     intlLocale: INTL_LOCALE[locale],
@@ -64,10 +68,18 @@ function uiStrings(
     feedback,
     potKinds,
     analytics,
+    // One hand's analysis: the package's words and the web's analysis sheet's (`analysis/sheetWords.ts`).
+    handAnalysis,
   };
 }
 
 export const UI_STRINGS: Record<Locale, UiStrings> = {
-  en: uiStrings("en", en, replayerEn, statsUiEn, reviewUiEn, chartsUiEn, feedbackUiEn, potKindsUiEn, analyticsUiEn),
-  hr: uiStrings("hr", hr, replayerHr, statsUiHr, reviewUiHr, chartsUiHr, feedbackUiHr, potKindsUiHr, analyticsUiHr),
+  en: uiStrings("en", en, replayerEn, statsUiEn, reviewUiEn, chartsUiEn, feedbackUiEn, potKindsUiEn, analyticsUiEn, {
+    ...handAnalysisUiEn,
+    words: analysisEn,
+  }),
+  hr: uiStrings("hr", hr, replayerHr, statsUiHr, reviewUiHr, chartsUiHr, feedbackUiHr, potKindsUiHr, analyticsUiHr, {
+    ...handAnalysisUiHr,
+    words: analysisHr,
+  }),
 };

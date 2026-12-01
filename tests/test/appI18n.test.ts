@@ -82,6 +82,8 @@ describe("dictionaries", () => {
       "AdKx", "AA, KK, AKs",
       // Nodelock's Ranges step (2026-11-19): hand classes and range syntax, said in English in Croatian too.
       "Offsuit", "Ax suited", "AA,KK,AKs,AQo:0.5,…",
+      // The Custom solver (docs/CUSTOM-SOLVER.md): the owner's own word for the tab, and rake, said in English in Croatian too.
+      "Custom", "Rake",
     ]);
     const english = new Map(leaves(en as unknown as Node));
     const untranslated = leaves(hr as unknown as Node).filter(([path, text]) => {

@@ -40,8 +40,8 @@ export interface NodelockEngine {
   kind: "workers" | "native";
   threads: number;
   solve(
-    /** `baseline`: the library chunk of the lock's spot, its bytes as served; `speed`: how hard it works the computer (`engine/speed.ts`). */
-    req: { lockSet: LockSet; baseline: Uint8Array; maxIterations?: number; speed?: SolveSpeed },
+    /** `baseline`: the library chunk of the lock's spot, its bytes as served (null: a custom spot's solve itself); `speed`: how hard it works the computer (`engine/speed.ts`). */
+    req: { lockSet: LockSet; baseline: Uint8Array | null; maxIterations?: number; speed?: SolveSpeed },
     onProgress: (p: NodelockProgress) => void,
     signal: AbortSignal,
   ): Promise<{ chunk: Uint8Array; stats: NodelockStats }>;

@@ -9,6 +9,8 @@ import { feedbackUiEn } from "@rail/ui/strings/feedback.en";
 import { feedbackUiHr } from "@rail/ui/strings/feedback.hr";
 import { handsUiEn } from "@rail/ui/strings/hands.en";
 import { handsUiHr } from "@rail/ui/strings/hands.hr";
+import { handAnalysisUiEn } from "@rail/ui/strings/handAnalysis.en";
+import { handAnalysisUiHr } from "@rail/ui/strings/handAnalysis.hr";
 import { playersUiEn } from "@rail/ui/strings/players.en";
 import { playersUiHr } from "@rail/ui/strings/players.hr";
 import { reportsUiEn } from "@rail/ui/strings/reports.en";
@@ -56,6 +58,8 @@ function uiStrings(locale: Locale): UiStrings {
     feedback: locale === "hr" ? feedbackUiHr : feedbackUiEn,
     potKinds: locale === "hr" ? potKindsUiHr : potKindsUiEn,
     analytics: locale === "hr" ? analyticsUiHr : analyticsUiEn,
+    // One hand's analysis: the package's words, and this site's analysis sheet's.
+    handAnalysis: { ...(locale === "hr" ? handAnalysisUiHr : handAnalysisUiEn), words: dict.analysis },
   };
 }
 

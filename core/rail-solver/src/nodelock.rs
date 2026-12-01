@@ -318,7 +318,20 @@ fn solve_on(
     };
 
     let mut warm = is_warm;
-    let applied = if flop {
+    let applied = if flop && request.baseline.is_none() {
+        // A custom spot's solve itself (`isCustomSolve`): its own game, no
+        // lock, so no earlier node needs a baseline. `apply_plan` refuses
+        // anything that does.
+        if !plan.earlier.is_empty() {
+            return Err("a flop lock needs the library chunk".into());
+        }
+        let prepared = &mut state.prepared;
+        if warm {
+            prepared.solver.unfreeze_all();
+            prepared.solver.restart_average(WARM_ITERATION);
+        }
+        apply_plan(&prepared.built, &mut prepared.solver, plan, None)?
+    } else if flop {
         let bytes = request
             .baseline
             .as_deref()

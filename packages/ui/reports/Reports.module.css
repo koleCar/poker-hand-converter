@@ -146,7 +146,6 @@
   font-size: var(--font-size-lg);
 }
 
-.toggle,
 .tabs,
 .matrixHead {
   display: flex;
@@ -157,6 +156,62 @@
 
 .tab {
   white-space: nowrap;
+}
+
+/* The Winnings head: the graph's zoom controls (portalled into the slot by
+   the plot) and the unit switch, on the title's row. */
+.graphTools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.zoomSlot {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* Big blinds | Money: one pill, the shown unit filled. */
+.unitSwitch {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+}
+
+.unitSwitch > button {
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.unitSwitch > button + button {
+  border-inline-start: 1px solid var(--border-default);
+}
+
+.unitSwitch > button:hover:not(:disabled, [aria-pressed="true"]) {
+  color: var(--text-primary);
+}
+
+.unitSwitch > button[aria-pressed="true"] {
+  background: var(--surface-selected);
+  color: var(--text-on-selected);
+  font-weight: var(--font-weight-semibold);
+}
+
+.unitSwitch > button:disabled {
+  cursor: default;
+  opacity: 0.4;
 }
 
 /* The report and its breakdowns: dimmed together while another filter's
@@ -391,9 +446,28 @@
     font-size: var(--font-size-lg);
   }
 
-  .toggle {
-    flex-wrap: nowrap;
-    gap: var(--space-2);
+  /* Zoomed, the zoom row takes a line of its own under the title and the
+     unit switch. */
+  .cardHead:has(.graphTools) {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .graphTools {
+    display: contents;
+  }
+
+  .zoomSlot {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .zoomSlot > * {
+    flex: 1;
+  }
+
+  .zoomSlot:has(:global(.stats-chart__toolbar--idle)) {
+    display: none;
   }
 
   .table {

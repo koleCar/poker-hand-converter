@@ -1,15 +1,13 @@
 /**
  * One kind of game on the web's Analysis screens (the owner's rule,
  * 2026-11-04: cash and tournament hands are never combined in a view): the
- * address's `kind`, the overview's older `fmt`, and the filters each screen
- * sends (`gameKind`, the server's `20271104090000_game_kind_filter.sql`).
+ * address's `kind`, Top leaks' address (the app's `?period=all`, plus the
+ * kind the web has no sidebar for) and the trainer's drills.
  */
 import { describe, expect, it } from "vitest";
 
 import { parseKind } from "../../web/src/components/analysis/analysisKind";
-import { listQuery, parseListState, scopeFilters } from "../../web/src/components/analysis/listState";
-import { leaksQuery, parseLeaksState } from "../../web/src/components/analysis/leaks/leaksState";
-import { parseReportsState, reportsFilters, reportsQuery } from "../../web/src/components/analysis/reports/reportsState";
+import { backFromTopLeaks, parseTopLeaksQuery, topLeaksQuery } from "../../web/src/components/analysis/leaks/topLeaksQuery";
 import { parseTrainState, trainQuery } from "../../web/src/components/analysis/train/trainState";
 
 describe("the address's kind", () => {
@@ -21,44 +19,25 @@ describe("the address's kind", () => {
   });
 });
 
-describe("the overview", () => {
-  it("keeps the kind in the address; none named leaves it to the screen", () => {
-    const state = parseListState({ kind: "tournament" });
-    expect(state.kind).toBe("tournament");
-    expect(listQuery(state)).toBe("kind=tournament");
-    expect(scopeFilters(state)).toEqual({ potKind: "hu", gameKind: "tournament" });
-    expect(parseListState({}).kind).toBeNull();
-    // analysis/45-46: heads-up pots only, always.
-    expect(scopeFilters(parseListState({}))).toEqual({ potKind: "hu" });
+describe("Top leaks", () => {
+  it("opens on the last 30 days; `period=all` is all time, as in the desktop app", () => {
+    expect(parseTopLeaksQuery({})).toEqual({ period: "30d", kind: null });
+    expect(parseTopLeaksQuery({ period: "all", kind: "tournament" })).toEqual({ period: "all", kind: "tournament" });
+    expect(parseTopLeaksQuery(new URLSearchParams("period=7d&kind=chips"))).toEqual({ period: "30d", kind: null });
   });
 
-  it("reads an older address's one format as its kind", () => {
-    expect(parseListState({ fmt: "sng" }).kind).toBe("tournament");
-    expect(parseListState({ fmt: "cash" }).kind).toBe("cash");
-    expect(parseListState({ fmt: "nope" }).kind).toBeNull();
+  it("writes the default view as no query, and round-trips", () => {
+    expect(topLeaksQuery({ period: "30d", kind: null })).toBe("");
+    const address = { period: "all", kind: "cash" } as const;
+    expect(topLeaksQuery(address)).toBe("period=all&kind=cash");
+    expect(parseTopLeaksQuery(new URLSearchParams(topLeaksQuery(address)))).toEqual(address);
   });
-});
 
-describe("Leaks, Progress and Reports", () => {
-  it("carry the kind with the Hands list's filter (2026-11-16: one filter row everywhere)", () => {
-    // A link from before the shared row: its seat becomes the filter's position group.
-    const state = parseReportsState({ kind: "cash", pos: "BTN" });
-    expect(state.kind).toBe("cash");
-    expect(state.filter.positions).toEqual(["BTN"]);
-    const filters = reportsFilters(state);
-    expect(filters.gameKind).toBe("cash");
-    expect(filters.hands).toMatchObject({ positions: ["BTN"], formats: [], statsVersion: expect.stringMatching(/^stats\//) });
-    // The address carries the shared filter's saved form, and reads it back.
-    const query = reportsQuery(state);
-    expect(query).toContain("kind=cash");
-    expect(parseReportsState(new URLSearchParams(query))).toEqual(state);
-    expect(leaksQuery(parseLeaksState({ kind: "tournament", sort: "count" }))).toContain("kind=tournament");
-    // No group set: no hand list, the readers' summaries answer.
-    expect(reportsFilters(parseReportsState({}))).toEqual({ potKind: "hu" });
-    // Old dates, room and stake become the same groups.
-    const old = parseReportsState({ from: "2026-01-02", to: "2026-01-09", room: "pokerstars", stake: "USD:200" });
-    expect(old.filter).toMatchObject({ date: "custom", dateFrom: "2026-01-02", dateTo: "2026-01-09", sites: ["pokerstars"], stakes: ["USD:200"] });
-    expect(reportsFilters(old).hands).toMatchObject({ sites: ["pokerstars"], stakes: ["USD:200"] });
+  it("a hand opened from it knows its way back", () => {
+    expect(backFromTopLeaks({ period: "30d", kind: null })).toBe("from=leaks");
+    const back = backFromTopLeaks({ period: "all", kind: "tournament" });
+    expect(back).toBe("from=leaks&period=all&kind=tournament");
+    expect(parseTopLeaksQuery(new URLSearchParams(`t=a4&${back}`))).toEqual({ period: "all", kind: "tournament" });
   });
 });
 

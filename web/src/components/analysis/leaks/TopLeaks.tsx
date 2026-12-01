@@ -1,13 +1,13 @@
 /**
- * The overview's "three biggest leaks" card (R5.2, `docs/RAIL-PLAN.md`): the
- * leak finder (A6) framed as the three most important leaks, each with
- * example hands.
+ * The three biggest leaks (R5.2, `docs/RAIL-PLAN.md`): Analysis' Top leaks
+ * tab (heads-up pots, `TopLeaksTab.tsx`, as the desktop app's
+ * `app/src/screens/analysis/TopLeaks.tsx`) and the Multiway tab's spots
+ * (`potKind: "mw"`).
  *
  * - **Which three** is `rankTopLeaks` (`lib/analysis/topLeaks.ts`): EV lost in
  *   total, the leaks the sample can vouch for (A6's medium or high
  *   confidence) first, a thinner one with two mistakes or more only to fill an
- *   empty place, marked tentative. The leaks are `groupLeaks`' own, so each
- *   links to its row in the full report (`/analysis/leaks?leak=`).
+ *   empty place, marked tentative. The leaks are `groupLeaks`' own.
  * - **Per leak**: what it is in words (the report's own title and spot), EV
  *   lost per 100 hands with the range the mistake rate's 95% interval gives,
  *   EV lost in all, how often (mistakes in the spot, with the interval),
@@ -16,8 +16,8 @@
  *   days of play against the 30 before, A6's words), and up to five example
  *   hands, each opening its analysis at the decision.
  * - **Period**: the last 30 days of play (the default; counted back from the
- *   last day played, as "what changed" counts) or all time. The overview's
- *   own filters (format, seat, pot type) apply to both, and to the examples.
+ *   last day played) or all time. The scope (the kind of game) applies to
+ *   both, and to the examples.
  *
  * The data are the stored leak sums (`analysis_top_leaks`,
  * `analysis_leak_examples`, `20270728090000_leak_summaries.sql`; a leak's
@@ -30,7 +30,7 @@
 
 import { RailLoader } from "@rail/ui/loader/RailLoader";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { CardRow } from "@rail/ui/cards/PlayingCard";
 import { encodePosition } from "@rail/ui/replayer/position";
 import { groupLeaks, handsPot, handsTable, leakKind } from "../../../lib/analysis/leaks";
@@ -55,8 +55,7 @@ import { GradeIcon } from "../GradeIcon";
 import analysisStyles from "../analysis.module.css";
 import reportStyles from "../reports/reports.module.css";
 import { ConfidenceTag } from "./ConfidenceTag";
-import { TrendTag } from "./WhatChanged";
-import { EMPTY_LEAKS_STATE, leaksQuery, scopeFilter } from "./leaksState";
+import { TrendTag } from "./TrendTag";
 import styles from "./topLeaks.module.css";
 import { Dismissible } from "@rail/ui/notice/Dismissible";
 
@@ -89,21 +88,40 @@ export function topOf(report: TopLeaksReport): TopLeakView[] {
 }
 
 interface TopLeaksProps {
-  /** The overview's filters (format, seat, pot type), as JSON. */
+  /** The scope (the kind of game), as JSON. */
   scopeKey: string;
-  /** Bumped by the overview after a run or an upload. */
+  /** Bumped after an upload: read again. */
   generation: number;
-  /** The overview's own address query, so a hand's Back link returns to it. */
+  /** The page's own address query, so a hand's Back link returns to it. */
   backQuery: string;
   /** The period to open on (tests; the card's toggle changes it). */
   initialPeriod?: TopPeriod;
+  /** The period, when the page keeps it (Top leaks: in its address); else the card's own. */
+  period?: TopPeriod;
+  onPeriod?: (period: TopPeriod) => void;
   /** analysis/45: heads-up spots (default) or the Multiway page's (`mw`). */
   potKind?: "hu" | "mw";
+  /** The card's heading is shown (the Multiway page's section); Top leaks is the tab's name already. */
+  heading?: boolean;
+  /** Shown when nothing is graded at all (Top leaks); the Multiway page shows nothing. */
+  empty?: ReactNode;
 }
 
-export function TopLeaks({ scopeKey, generation, backQuery, initialPeriod = "30d", potKind = "hu" }: TopLeaksProps) {
+export function TopLeaks({
+  scopeKey,
+  generation,
+  backQuery,
+  initialPeriod = "30d",
+  period: asked,
+  onPeriod,
+  potKind = "hu",
+  heading = true,
+  empty = null,
+}: TopLeaksProps) {
   const t = useDict().analysis.topLeaks;
-  const [period, setPeriod] = useState<TopPeriod>(initialPeriod);
+  const [own, setOwn] = useState<TopPeriod>(initialPeriod);
+  const period = asked ?? own;
+  const setPeriod = onPeriod ?? setOwn;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [examples, setExamples] = useState<Examples | null>(null);
   const [error, setError] = useState<{ key: string; message: string; missing: boolean } | null>(null);
@@ -155,15 +173,23 @@ export function TopLeaks({ scopeKey, generation, backQuery, initialPeriod = "30d
   const shown = current ?? (failed ? null : loaded);
   const shownExamples = examples && shown && examples.key === shown.key ? examples : null;
 
-  // Nothing graded at all: the overview already says so.
-  if (shown && !shown.report && !loading) return null;
+  // Nothing graded at all.
+  if (shown && !shown.report && !loading) return <>{empty}</>;
 
   return (
-    <section className={`card stats-group ${styles.card}`} aria-labelledby="top-leaks" aria-busy={loading}>
+    <section
+      data-card="top-leaks"
+      className={`card stats-group ${styles.card}`}
+      aria-labelledby={heading ? "top-leaks" : undefined}
+      aria-label={heading ? undefined : t.heading}
+      aria-busy={loading}
+    >
       <div className={styles.head}>
-        <h3 id="top-leaks" className={styles.heading}>
-          {t.heading}
-        </h3>
+        {heading ? (
+          <h3 id="top-leaks" className={styles.heading}>
+            {t.heading}
+          </h3>
+        ) : null}
         <div className={styles.periods} role="group" aria-label={t.period}>
           {TOP_PERIODS.map((value) => (
             <button
@@ -198,7 +224,6 @@ export function TopLeaks({ scopeKey, generation, backQuery, initialPeriod = "30d
             report={shown.report}
             top={shown.top}
             examples={shownExamples}
-            scope={JSON.parse(scopeKey) as AnalysisFilters}
             backQuery={backQuery}
           />
         </div>
@@ -212,24 +237,16 @@ export function TopLeaksBody({
   report,
   top,
   examples,
-  scope,
   backQuery,
 }: {
   report: TopLeaksReport;
   top: readonly TopLeakView[];
   examples: ExamplesAnswer | null;
-  scope: AnalysisFilters;
   backQuery: string;
 }) {
   const t = useDict().analysis.topLeaks;
   const sample = report.sample;
   const window = report.period === "30d" ? report.current : null;
-  const allHref = paths.analysisLeaks(
-    leaksQuery({
-      ...EMPTY_LEAKS_STATE,
-      filter: scopeFilter(window, scope.position),
-    }),
-  );
   return (
     <>
       <p className={styles.sample}>
@@ -247,21 +264,11 @@ export function TopLeaksBody({
               examples={examples?.byLeak?.get(entry.leak.id) ?? null}
               examplesError={examples?.error ?? null}
               examplesLoading={!examples}
-              leakHref={paths.analysisLeaks(
-                leaksQuery({
-                  ...EMPTY_LEAKS_STATE,
-                  filter: scopeFilter(window, scope.position),
-                  leak: entry.leak.id,
-                }),
-              )}
               backQuery={backQuery}
             />
           ))}
         </ol>
       ) : null}
-      <p className={styles.links}>
-        <Link href={allHref}>{t.allLeaks}</Link>
-      </p>
     </>
   );
 }
@@ -271,14 +278,12 @@ function TopLeakItem({
   examples,
   examplesError,
   examplesLoading,
-  leakHref,
   backQuery,
 }: {
   entry: TopLeakView;
   examples: LeakExampleRow[] | null;
   examplesError: string | null;
   examplesLoading: boolean;
-  leakHref: string;
   backQuery: string;
 }) {
   const en = useDict().analysis;
@@ -342,12 +347,6 @@ function TopLeakItem({
         loading={examplesLoading}
         backQuery={backQuery}
       />
-
-      <p className={styles.links}>
-        <Link href={leakHref} aria-label={t.openLeakLabel(name)}>
-          {t.openLeak}
-        </Link>
-      </p>
     </li>
   );
 }

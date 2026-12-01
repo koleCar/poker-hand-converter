@@ -15,6 +15,9 @@
  * - **Done when**: two clicks from a red stat reach a spot's hand classes
  *   (open the row, then the way in: the costliest spot is open with its
  *   classes), and the third opens a hand (each hand row is a link).
+ * - **A spot row's hands**: where the surface has the hands, a spot row in
+ *   a finding, an All stats row or a Streets block is a button that opens
+ *   to them; without, it stays a plain row.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +27,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { StatSpots } from "@rail/ui/analytics/AllStats";
-import { Drill, DrillHandRows, DrillNavContext, type DrillNav } from "@rail/ui/analytics/Drill";
+import { Drill, DrillHandRows, DrillNavContext, SpotHandsContext, type DrillNav, type SpotHands } from "@rail/ui/analytics/Drill";
 import { statName } from "@rail/ui/analytics/findings";
 import type { CheckerExample } from "@rail/ui/analytics/model";
 import { spotName } from "@rail/ui/analytics/spot";
@@ -430,5 +433,28 @@ describe("done when: two clicks to a spot's classes, three to a hand", () => {
     expect(html).toContain("Middle pair");
     expect(html.match(new RegExp(analyticsUiEn.screen.drill.playIt, "g"))?.length).toBe(2);
     expect(html).toContain("hand=hand-2&ord=4&action=12");
+  });
+});
+
+describe("a spot row opens to its hands", () => {
+  const res = result("overfolder");
+  const stat = ANALYTICS.get("flop_fold_vs_bet");
+  if (!stat) throw new Error("stat");
+  const hands: SpotHands = { examples: () => Promise.resolve([EXAMPLE]), examplesKey: "k" };
+  const spots = () => createElement(StatSpots, { catalogue: ANALYTICS, result: res, stat });
+
+  it("with the surface's hands each analysed spot is a closed toggle named for its spot", () => {
+    const lines = spotLines(ANALYTICS, res, stat.id).filter((line) => line.row.n > 0);
+    expect(lines.length).toBeGreaterThan(0);
+    const html = text(render("en", createElement(SpotHandsContext.Provider, { value: hands }, spots())));
+    expect(html.match(/aria-expanded="false"/g)?.length ?? 0).toBeGreaterThanOrEqual(lines.length);
+    for (const line of lines) {
+      expect(html).toMatch(new RegExp(`<button[^>]*aria-expanded="false"[^>]*>${spotName(line.row.key, analyticsUiEn.spot).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</button>`));
+    }
+  });
+
+  it("without them the spots are plain rows", () => {
+    const html = text(render("en", spots()));
+    expect(html).not.toMatch(/<button[^>]*aria-expanded/);
   });
 });

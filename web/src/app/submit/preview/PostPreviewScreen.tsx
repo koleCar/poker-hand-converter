@@ -166,7 +166,7 @@ function PostPreview({ handId, draftId }: { handId: string | null; draftId: stri
   function back() {
     window.close();
     // A tab the browser will not let a script close: go to the library instead.
-    window.setTimeout(() => router.push(paths.library()), 150);
+    window.setTimeout(() => router.push(paths.hands()), 150);
   }
 
   async function submit(event?: FormEvent) {

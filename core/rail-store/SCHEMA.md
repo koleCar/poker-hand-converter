@@ -1277,6 +1277,7 @@ Index `node_locks_updated` (`updated_at` DESC) for the history,
 | `parent_id` | TEXT NULL | the folder it sits in (FK, `ON DELETE CASCADE`); NULL: the top level |
 | `sort` | REAL | its place in its list, ascending |
 | `created_at`, `updated_at` | INTEGER | ms; `updated_at` the last save or move |
+| `scope` | TEXT | (31) the tree it belongs to: `locks` (My nodelocks, every older folder) or `custom` (the Custom solver); a new subfolder takes its parent's, a save keeps it |
 
 Index `node_lock_folders_parent` (`parent_id`).
 
@@ -1307,6 +1308,30 @@ exit: `Store::open` makes it `cancelled` (`node_locks::cancel_solving`,
 | `WriterHandle::delete_node_lock_folders(ids)` (25) | the folders, their subfolders, every lock in them and their branches, in one transaction; returns `{ folders, locks }` |
 | `Reader::node_lock_delete_preview(locks, folders)` (25) | what the two deletes would take: `{ folders, locks, descendants }` (`descendants`: deleted locks whose parent is deleted too) |
 
+
+### The Custom solver (version 31, docs/CUSTOM-SOLVER.md)
+
+A custom spot's solve is a `node_locks` row with `set_id = 'custom'`
+(`line` its `c-<hash>`, `flop` its canonical flop, `lock_json` a v3 lock set
+carrying the spot); the locks made on it are its children, as locks on
+locks. Its folders are `node_lock_folders` rows with `scope = 'custom'`.
+
+#### `range_presets` (31)
+
+| Column | Type | |
+| --- | --- | --- |
+| `id` | TEXT | PK; a uuid v4 (the app makes it) |
+| `name` | TEXT | 1 - 200 characters, trimmed |
+| `weights` | TEXT | a JSON array of 1,326 weights in [0, 1] (`combos.ts` order) |
+| `created_at`, `updated_at` | INTEGER | ms |
+
+Index `range_presets_name` (`name`). Never synced.
+
+| Call | What |
+| --- | --- |
+| `Reader::range_presets()` | every saved range, by name |
+| `WriterHandle::save_range_preset(id, name, weights, now)` | insert or replace by id; refuses a bad id or name, or weights that are not 1,326 numbers in [0, 1] |
+| `WriterHandle::delete_range_presets(ids)` | how many went; unknown ids skipped |
 
 ## Deleted hands (version 26, 2026-11-19)
 

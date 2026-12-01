@@ -25,6 +25,7 @@
 import type { Solver } from "./cfr";
 import { combosToHands, comboRowsToHands, NUM_COMBOS, parseCards } from "./combos";
 import type { FlopChunk, FlopChunkHeader } from "./flopLibrary";
+import { isCustomSet, readCustomSpot, type CustomSpot } from "./customSpot";
 import { utf8Encode } from "./format";
 import { boardSymmetries, permuteCard, permuteCombo } from "./isomorphism";
 import type { BuiltSubgame } from "./subgame";
@@ -79,8 +80,11 @@ export interface RangeLock {
 }
 
 export interface LockSet {
-  /** 1, or 2 exactly when `ranges` is there (an older reader refuses a set it cannot apply). */
-  version: 1 | 2;
+  /**
+   * 1; 2 exactly when `ranges` is there; 3 exactly when `custom` is there (an
+   * older reader refuses a set it cannot apply).
+   */
+  version: 1 | 2 | 3;
   spot: { set: string; line: string; flop: string; turn?: string; river?: string };
   /** One or more nodes, either player. */
   nodes: NodeLockSpec[];
@@ -101,10 +105,18 @@ export interface LockSet {
    * on the flop.
    */
   ranges?: RangeLock[];
+  /**
+   * A custom spot (`customSpot.ts`): the game is the user's own flop, ranges
+   * and sizes, not a chart set's line (`spot.set` is `custom`). With no
+   * nodes and no `base` the set is the custom solve itself, solved with no
+   * baseline; a lock on it is based on that solve (`base`). Absent: a
+   * library spot, and the hash is exactly v1's or v2's.
+   */
+  custom?: CustomSpot;
 }
 
 /** The newest `LockSet.version` this code reads. */
-export const LOCK_SET_VERSION = 2;
+export const LOCK_SET_VERSION = 3;
 
 /**
  * A stored lock set (a row's `lock_json`), checked: v1 as it is, v2 with its
@@ -115,14 +127,20 @@ export const LOCK_SET_VERSION = 2;
 export function readLockSet(json: unknown): LockSet | null {
   if (!json || typeof json !== "object") return null;
   const set = json as Partial<LockSet> & { version?: unknown };
-  if (set.version !== 1 && set.version !== 2) return null;
+  if (set.version !== 1 && set.version !== 2 && set.version !== 3) return null;
   if (!set.spot || typeof set.spot.set !== "string" || typeof set.spot.line !== "string" || typeof set.spot.flop !== "string") return null;
   if (!Array.isArray(set.nodes)) return null;
   const ranges = set.ranges;
   if (set.version === 1) {
-    if (ranges !== undefined) return null;
+    if (ranges !== undefined || set.custom !== undefined) return null;
     return set.nodes.length ? (set as LockSet) : null;
   }
+  if (set.version === 3) {
+    // A custom spot's set: the custom solve itself (no nodes, no base), or a lock on it; range locks as v2's.
+    if (!readCustomSpot(set.custom) || !isCustomSet(set.spot.set)) return null;
+    if (!set.nodes.length && !set.base && ranges !== undefined) return null;
+    if (ranges === undefined) return set as LockSet;
+  } else if (set.custom !== undefined) return null;
   if (!Array.isArray(ranges) || !ranges.length) return null;
   const ok = ranges.every((r, k) => (r?.player === 0 || r?.player === 1) && Array.isArray(r.weights) && r.weights.length === NUM_COMBOS && (k === 0 || ranges[k - 1].player < r.player));
   if (!ok || set.nodes.some((n) => n.street !== "flop")) return null;
@@ -137,8 +155,13 @@ export function readLockSet(json: unknown): LockSet | null {
 export function withLockRanges(set: LockSet, ranges: readonly RangeLock[] | null | undefined): LockSet {
   const { ranges: _old, ...rest } = set;
   void _old;
-  if (!ranges?.length) return { ...rest, version: 1 };
-  return { ...rest, version: 2, ranges: [...ranges].sort((a, b) => a.player - b.player) };
+  if (!ranges?.length) return { ...rest, version: rest.custom ? 3 : 1 };
+  return { ...rest, version: rest.custom ? 3 : 2, ranges: [...ranges].sort((a, b) => a.player - b.player) };
+}
+
+/** `set` on a custom spot (`custom`), its version 3; null or undefined: `set` as it is. */
+export function withCustomSpot(set: LockSet, custom: CustomSpot | null | undefined): LockSet {
+  return custom ? { ...set, version: 3, custom } : set;
 }
 
 /**
@@ -268,7 +291,8 @@ export function lockPathOf(flopDeal: string, turn: string, turnPath: string): st
 export function lockGameStreet(set: LockSet): "flop" | "turn" {
   const ranged = Boolean(set.ranges?.length);
   if (!set.nodes.length) {
-    if (ranged) return "flop";
+    // A ranges-only lock, or a custom spot's solve itself (`customSpot.ts`): the flop game.
+    if (ranged || set.custom) return "flop";
     throw new NodelockError("a lock set locks at least one node, or the ranges");
   }
   if (ranged && set.nodes.some((n) => n.street !== "flop")) throw new NodelockError("ranges are the flop game's: a set with ranges locks flop nodes only");

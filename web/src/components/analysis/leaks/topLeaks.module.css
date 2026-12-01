@@ -155,13 +155,6 @@
   font-size: var(--font-size-sm);
 }
 
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  font-size: var(--font-size-sm);
-}
-
 /* A finger: the period buttons a full 44 px target. */
 @media (pointer: coarse) {
   .periods button {

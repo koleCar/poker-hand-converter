@@ -37,8 +37,8 @@ export interface SolverRoute extends SolverStart {
   path: string | null;
   walk: string | null;
   hero: StrategyHero | null;
-  /** The link stands in for the hand's spot (`handSpot.ts`): what it shows instead. */
-  approx: "flop" | "preflop" | null;
+  /** The link stands in for the hand's spot (`handSpot.ts`): what it shows instead (`board`: the spot on a similar flop). */
+  approx: "board" | "flop" | "preflop" | null;
   /** The hand's own stack depth in bb, when the set's is not it. */
   handDepth: number | null;
 }
@@ -61,7 +61,7 @@ export function parseSolverParam(param: string | null): SolverRoute {
     path: valid("path", PATH_RE),
     walk: valid("walk", WALK_RE),
     hero: cards && position ? { cards, position } : null,
-    approx: valid("approx", /^(flop|preflop)$/) as SolverRoute["approx"],
+    approx: valid("approx", /^(board|flop|preflop)$/) as SolverRoute["approx"],
     handDepth: (() => {
       const eff = valid("eff", /^\d{1,4}$/);
       return eff ? Number(eff) : null;

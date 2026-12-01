@@ -2,7 +2,7 @@
  * The Reports screen's data, as both surfaces hand it over (R4.5c).
  *
  * The screen (`ReportsScreen.tsx`) was the desktop app's (R2.7b); since
- * R4.5c the web's `/stats` renders it too. Each surface keeps its own data
+ * R4.5c the web's `/reports` renders it too. Each surface keeps its own data
  * layer and implements `ReportSource` over it: the app over its store's
  * commands (`report`, `report_breakdowns`, `hands_facets`;
  * `app/src/lib/reportSource.ts`), the web over the server summaries
@@ -26,6 +26,11 @@ export interface Units {
   symbol: string | null;
   /** Minor units per unit (100 for cents). */
   minorUnits: number | null;
+  /**
+   * The hands span more than one currency and the money is converted into
+   * `currency` at each day's ECB rate (the app; the web withholds it).
+   */
+  converted?: boolean;
 }
 
 /** A group of the hero's hands (a position, a stake, a pot type...). */
