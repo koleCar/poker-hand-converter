@@ -64,7 +64,7 @@ const ROUTES: Array<{ prefix: string; route: RouteChrome }> = [
   { prefix: "/trainer", route: { chrome: "shell", tab: "trainer", word: "trainer" } },
   { prefix: "/learn", route: { chrome: "shell", tab: "learn", word: "learn" } },
   { prefix: "/settings", route: { chrome: "shell", tab: null, word: "settings" } },
-  { prefix: "/saved", route: { chrome: "shell", tab: null, word: "saved" } },
+  { prefix: "/saved", route: { chrome: "shell", tab: "forum", word: "saved" } },
   { prefix: "/notifications", route: { chrome: "shell", tab: null, word: "notifications" } },
   { prefix: "/mod", route: { chrome: "shell", tab: null, word: "mod" } },
   { prefix: "/u", route: { chrome: "shell", tab: null, word: "profile" } },
