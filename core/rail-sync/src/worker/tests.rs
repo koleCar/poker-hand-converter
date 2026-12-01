@@ -72,6 +72,41 @@ struct Server {
     tombstones: Mutex<Vec<ServerTombstone>>,
     /// (Hand deletion) The `before` a `delete_all_hands` answers with.
     wipe_before: Mutex<String>,
+    /// (S1) `hand_tags` and `hand_notes`.
+    marks: Mutex<Vec<ServerMark>>,
+    /// (S1) `saved_filters`.
+    filters: Mutex<Vec<ServerFilter>>,
+    /// (S1) The account's cap on tag and note rows (tombstones count).
+    mark_cap: Mutex<Option<usize>>,
+    /// (S1) Hand keys `put_hand_annotations` refuses (`22023`, the whole
+    /// call).
+    mark_refuse: Mutex<Vec<String>>,
+}
+
+/// (S1) A tag or note row: as `hand_tags` / `hand_notes` keep it.
+#[derive(Debug, Clone, PartialEq)]
+struct ServerMark {
+    user: String,
+    kind: String,
+    key: String,
+    tag: Option<String>,
+    note: Option<String>,
+    deleted: bool,
+    updated_at: i64,
+    seq: u64,
+}
+
+/// (S1) A saved filter: as `saved_filters` keeps it.
+#[derive(Debug, Clone, PartialEq)]
+struct ServerFilter {
+    user: String,
+    id: String,
+    screen: String,
+    name: String,
+    filter: Value,
+    deleted: bool,
+    updated_at: i64,
+    seq: u64,
 }
 
 /// (Hand deletion) A tombstone: (user, seq, key, all_before).
@@ -256,6 +291,185 @@ impl Server {
                     .collect();
                 (200, Value::Array(page).to_string())
             }
+            ("POST", "/rest/v1/rpc/put_hand_annotations") => {
+                // As `put_hand_annotations`: validated whole, the cap
+                // counted first, then last writer wins row by row.
+                let rows = body["p_rows"].as_array().cloned().unwrap_or_default();
+                let refuse = self.mark_refuse.lock().unwrap().clone();
+                if rows
+                    .iter()
+                    .any(|r| refuse.iter().any(|k| r["handKey"] == k.as_str()))
+                {
+                    let answer = r#"{"code":"22023","message":"A handKey is 1-200 characters."}"#;
+                    self.calls.lock().unwrap().push(call);
+                    return (400, answer.into());
+                }
+                let mut marks = self.marks.lock().unwrap();
+                let slot_of = |row: &Value| {
+                    (
+                        row["kind"].as_str().unwrap_or("").to_owned(),
+                        row["handKey"].as_str().unwrap_or("").to_owned(),
+                        row["tag"].as_str().map(str::to_owned),
+                    )
+                };
+                let find =
+                    |marks: &[ServerMark], (kind, key, tag): &(String, String, Option<String>)| {
+                        marks.iter().position(|m| {
+                            m.user == user && &m.kind == kind && &m.key == key && &m.tag == tag
+                        })
+                    };
+                if let Some(cap) = *self.mark_cap.lock().unwrap() {
+                    let held = marks.iter().filter(|m| m.user == user).count();
+                    let new = rows
+                        .iter()
+                        .filter(|r| find(&marks, &slot_of(r)).is_none())
+                        .count();
+                    if held + new > cap {
+                        self.calls.lock().unwrap().push(call);
+                        return (
+                            503,
+                            r#"{"code":"53400","message":"Too many tagged hands."}"#.into(),
+                        );
+                    }
+                }
+                let out: Vec<Value> = rows
+                    .iter()
+                    .map(|row| {
+                        let slot = slot_of(row);
+                        call.keys.push(format!("{}/{}/{}", slot.0, slot.1, slot.2.clone().unwrap_or_default()));
+                        let at = row["updatedAt"].as_i64().unwrap();
+                        let deleted = row["deleted"].as_bool().unwrap_or(false);
+                        let seq = u64::from(self.seq.fetch_add(1, Ordering::SeqCst));
+                        let mark = ServerMark {
+                            user: user.clone(),
+                            kind: slot.0.clone(),
+                            key: slot.1.clone(),
+                            tag: slot.2.clone(),
+                            note: if deleted { None } else { row["note"].as_str().map(str::to_owned) },
+                            deleted,
+                            updated_at: at,
+                            seq,
+                        };
+                        let applied = match find(&marks, &slot) {
+                            Some(i) if marks[i].updated_at >= at => false,
+                            Some(i) => {
+                                marks[i] = mark;
+                                true
+                            }
+                            None => {
+                                marks.push(mark);
+                                true
+                            }
+                        };
+                        json!({"kind": slot.0, "handKey": slot.1, "tag": slot.2, "applied": applied})
+                    })
+                    .collect();
+                (200, Value::Array(out).to_string())
+            }
+            ("POST", "/rest/v1/rpc/hand_annotations_since") => {
+                let after = body["p_after_seq"].as_u64();
+                let limit = usize::try_from(body["p_limit"].as_u64().unwrap_or(1000)).unwrap();
+                let mut rows: Vec<ServerMark> = self
+                    .marks
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|m| m.user == user && after.is_none_or(|a| m.seq > a))
+                    .cloned()
+                    .collect();
+                rows.sort_by_key(|m| m.seq);
+                let page: Vec<Value> = rows
+                    .into_iter()
+                    .take(limit)
+                    .map(|m| {
+                        json!({"kind": m.kind, "seq": m.seq, "synced_at": format!("t{}", m.seq),
+                               "hand_key": m.key, "tag": m.tag, "note": m.note,
+                               "deleted": m.deleted, "updated_at": m.updated_at})
+                    })
+                    .collect();
+                (200, Value::Array(page).to_string())
+            }
+            ("POST", "/rest/v1/rpc/put_saved_filters") => {
+                // As `put_saved_filters`: by id, last writer wins; of two
+                // live filters of one screen and name the newer stays.
+                let rows = body["p_rows"].as_array().cloned().unwrap_or_default();
+                let mut filters = self.filters.lock().unwrap();
+                let mut out = Vec::new();
+                for row in rows {
+                    let id = row["id"].as_str().unwrap().to_owned();
+                    call.keys.push(id.clone());
+                    let at = row["updatedAt"].as_i64().unwrap();
+                    let screen = row["screen"].as_str().unwrap().to_owned();
+                    let name = row["name"].as_str().unwrap().to_owned();
+                    let mut deleted = row["deleted"].as_bool().unwrap_or(false);
+                    let stored = filters.iter().position(|f| f.user == user && f.id == id);
+                    if stored.is_some_and(|i| filters[i].updated_at >= at) {
+                        let deleted = filters[stored.unwrap()].deleted;
+                        out.push(json!({"id": id, "applied": false, "deleted": deleted}));
+                        continue;
+                    }
+                    if !deleted
+                        && let Some(other) = filters.iter().position(|f| {
+                            f.user == user
+                                && f.screen == screen
+                                && f.name == name
+                                && !f.deleted
+                                && f.id != id
+                        })
+                    {
+                        if filters[other].updated_at < at {
+                            let seq = u64::from(self.seq.fetch_add(1, Ordering::SeqCst));
+                            let f = &mut filters[other];
+                            (f.deleted, f.filter, f.updated_at, f.seq) =
+                                (true, Value::Null, at, seq);
+                        } else {
+                            deleted = true;
+                        }
+                    }
+                    let seq = u64::from(self.seq.fetch_add(1, Ordering::SeqCst));
+                    let filter = ServerFilter {
+                        user: user.clone(),
+                        id: id.clone(),
+                        screen,
+                        name,
+                        filter: if deleted {
+                            Value::Null
+                        } else {
+                            row["filter"].clone()
+                        },
+                        deleted,
+                        updated_at: at,
+                        seq,
+                    };
+                    match stored {
+                        Some(i) => filters[i] = filter,
+                        None => filters.push(filter),
+                    }
+                    out.push(json!({"id": id, "applied": true, "deleted": deleted}));
+                }
+                (200, Value::Array(out).to_string())
+            }
+            ("POST", "/rest/v1/rpc/saved_filters_since") => {
+                let after = body["p_after_seq"].as_u64();
+                let mut rows: Vec<ServerFilter> = self
+                    .filters
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|f| f.user == user && after.is_none_or(|a| f.seq > a))
+                    .cloned()
+                    .collect();
+                rows.sort_by_key(|f| f.seq);
+                let page: Vec<Value> = rows
+                    .into_iter()
+                    .map(|f| {
+                        json!({"id": f.id, "screen": f.screen, "name": f.name, "filter": f.filter,
+                               "deleted": f.deleted, "updated_at": f.updated_at,
+                               "synced_at": format!("t{}", f.seq), "seq": f.seq})
+                    })
+                    .collect();
+                (200, Value::Array(page).to_string())
+            }
             ("POST", "/rest/v1/rpc/put_hud_layouts") => {
                 // Last writer wins, as `put_hud_layouts` does.
                 let rows = body["p_rows"].as_array().cloned().unwrap_or_default();
@@ -335,6 +549,58 @@ impl Server {
         };
         self.calls.lock().unwrap().push(call);
         answer
+    }
+
+    /// (S1) A tag or note written on the web (`mark_hands`, `set_hand_note`).
+    fn web_mark(&self, mark: ServerMark) {
+        let seq = u64::from(self.seq.fetch_add(1, Ordering::SeqCst));
+        let mut marks = self.marks.lock().unwrap();
+        marks.retain(|m| {
+            !(m.user == mark.user && m.kind == mark.kind && m.key == mark.key && m.tag == mark.tag)
+        });
+        marks.push(ServerMark { seq, ..mark });
+    }
+
+    /// (S1) A tag put on (`on`) or taken off on the web.
+    fn web_tag(&self, user: &str, key: &str, tag: &str, on: bool, at: i64) {
+        self.web_mark(ServerMark {
+            user: user.into(),
+            kind: "tag".into(),
+            key: key.into(),
+            tag: Some(tag.into()),
+            note: None,
+            deleted: !on,
+            updated_at: at,
+            seq: 0,
+        });
+    }
+
+    /// (S1) A note written on the web.
+    fn web_note(&self, user: &str, key: &str, note: &str, at: i64) {
+        self.web_mark(ServerMark {
+            user: user.into(),
+            kind: "note".into(),
+            key: key.into(),
+            tag: None,
+            note: Some(note.into()),
+            deleted: false,
+            updated_at: at,
+            seq: 0,
+        });
+    }
+
+    /// (S1) The account's live tags of `key`.
+    fn tags_of(&self, user: &str, key: &str) -> Vec<String> {
+        let mut tags: Vec<String> = self
+            .marks
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|m| m.user == user && m.kind == "tag" && m.key == key && !m.deleted)
+            .filter_map(|m| m.tag.clone())
+            .collect();
+        tags.sort();
+        tags
     }
 
     /// (Hand deletion) Record a deletion, as `hand_tombstones` does.
@@ -2191,4 +2457,240 @@ fn no_sync_code_names_the_nodelocks() {
             );
         }
     }
+}
+
+// ------------------------------------------- tags, notes, saved filters --
+
+/// The rig with no hands and a fast pull of the marks.
+async fn marks_rig(name: &str, account: Arc<FakeAccount>) -> Rig {
+    Rig::new(
+        name,
+        account,
+        &[],
+        SyncConfig {
+            marks_pull_every: Duration::from_millis(100),
+            ..config()
+        },
+    )
+    .await
+}
+
+fn tag_on(store: &Store, key: &str, tag: &str, on: bool) {
+    let (key, tag) = (key.to_owned(), tag.to_owned());
+    store
+        .writer()
+        .unwrap()
+        .write(move |tx| {
+            if on {
+                rail_store::hand_list::add_tag(tx, &key, &tag, now_ms())?;
+            } else {
+                rail_store::hand_list::remove_tag(tx, &key, &tag)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+}
+
+fn calls_to(server: &Server, function: &str) -> usize {
+    server
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.path.ends_with(function))
+        .count()
+}
+
+/// (S1) Tags, notes and saved filters made here reach the account; the
+/// web's newer marks come back (a newer local one stays); a removal travels
+/// as a tombstone both ways; the hook hears the pull.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tags_notes_and_filters_travel_both_ways() {
+    let rig = marks_rig("marks", FakeAccount::signed_in("a")).await;
+    let heard = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&heard);
+    rig.worker.on_hand_marks(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    let server = Arc::clone(&rig.server);
+    let store = rig.store();
+    tag_on(store, "k1", "Review", true);
+    tag_on(store, "k2", "bluff", true);
+    store
+        .writer()
+        .unwrap()
+        .write(|tx| {
+            rail_store::hand_list::set_note(tx, "k2", "fold the river", now_ms())?;
+            rail_store::hand_list::save_filter(
+                tx,
+                "hands",
+                "BTN",
+                r#"{"tags":["Review"]}"#,
+                now_ms(),
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    rig.worker.wake();
+    rig.until("the marks on the server", |_| {
+        server.tags_of("a", "k1") == ["Review"]
+            && server
+                .marks
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|m| m.kind == "note" && m.key == "k2")
+            && server.filters.lock().unwrap().len() == 1
+            && store.reader().marks_sync_dirty(10).unwrap().is_empty()
+            && store.reader().filters_sync_dirty(10).unwrap().is_empty()
+    })
+    .await;
+    let note = server
+        .marks
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|m| m.kind == "note")
+        .cloned()
+        .unwrap();
+    assert_eq!(note.note.as_deref(), Some("fold the river"));
+    let filter = server.filters.lock().unwrap()[0].clone();
+    assert_eq!(filter.filter, json!({"tags": ["Review"]}));
+
+    // Taken off here: a tombstone on the server, gone from the store.
+    tag_on(store, "k2", "bluff", false);
+    rig.worker.wake();
+    rig.until("the removal on the server", |_| {
+        server.tags_of("a", "k2").is_empty()
+    })
+    .await;
+    rig.until("the tombstone sent and dropped", |_| {
+        store.reader().marks_sync_dirty(10).unwrap().is_empty()
+    })
+    .await;
+
+    // The web: Review taken off k1 later, a tag on k3, a note on k2 older
+    // than this computer's, the filter renamed.
+    let later = now_ms() + 1000;
+    server.web_tag("a", "k1", "Review", false, later);
+    server.web_tag("a", "k3", "Review", true, later);
+    server.web_note("a", "k2", "older", 1_600_000_000_000);
+    {
+        let mut filters = server.filters.lock().unwrap();
+        let seq = u64::from(server.seq.fetch_add(1, Ordering::SeqCst));
+        let f = &mut filters[0];
+        (f.name, f.updated_at, f.seq) = ("BTN open".into(), later, seq);
+    }
+    rig.until("the web's marks here", |_| {
+        let reader = store.reader();
+        reader.hand_annotations("k1").unwrap().tags.is_empty()
+            && reader.hand_annotations("k3").unwrap().tags == ["Review"]
+            && reader
+                .saved_filters("hands")
+                .unwrap()
+                .first()
+                .map(|f| f.name.as_str())
+                == Some("BTN open")
+    })
+    .await;
+    assert_eq!(
+        store
+            .reader()
+            .hand_annotations("k2")
+            .unwrap()
+            .note
+            .as_deref(),
+        Some("fold the river"),
+        "the newer note here stays"
+    );
+    assert!(heard.load(Ordering::SeqCst) > 0, "the hook heard the pull");
+    assert!(store.reader().kv("sync.marks.a").unwrap().is_some());
+    assert!(store.reader().kv("sync.filters.a").unwrap().is_some());
+    rig.stop().await;
+}
+
+/// (S1) Signed out, nothing about the marks is sent or read.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn signed_out_the_marks_wait() {
+    let account = Arc::new(FakeAccount::default());
+    let rig = marks_rig("marks-out", Arc::clone(&account)).await;
+    tag_on(rig.store(), "k1", "Review", true);
+    rig.worker.wake();
+    rig.until("signed out", |s| s.phase == SyncPhase::SignedOut)
+        .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(calls_to(&rig.server, "/put_hand_annotations"), 0);
+    assert_eq!(calls_to(&rig.server, "/hand_annotations_since"), 0);
+    account.sign_in("a");
+    rig.worker.account_changed();
+    let server = Arc::clone(&rig.server);
+    rig.until("sent once signed in", |_| {
+        server.tags_of("a", "k1") == ["Review"]
+    })
+    .await;
+    rig.stop().await;
+}
+
+/// (S1) The server refusing rows never wedges the queue: a row out of its
+/// bounds is found by halving the batch and parked, the rest go; at the
+/// account's cap the new marks are parked and the removals still go; "Sync
+/// now" sends the parked rows again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn refused_marks_are_parked_and_the_rest_go() {
+    let rig = marks_rig("marks-refused", FakeAccount::signed_in("a")).await;
+    let server = Arc::clone(&rig.server);
+    let store = rig.store();
+    server.mark_refuse.lock().unwrap().push("bad".into());
+    for key in ["k1", "k2", "bad", "k3", "k4"] {
+        tag_on(store, key, "Review", true);
+    }
+    rig.worker.wake();
+    rig.until("the good rows sent, the bad one parked", |_| {
+        ["k1", "k2", "k3", "k4"]
+            .iter()
+            .all(|k| server.tags_of("a", k) == ["Review"])
+            && store.reader().sync_parked().unwrap() == 1
+    })
+    .await;
+    assert!(server.tags_of("a", "bad").is_empty());
+    assert!(
+        calls_to(&server, "/put_hand_annotations") <= 8,
+        "halving, not a call per row"
+    );
+
+    // The cap: one row of room (5 held, tombstones count).
+    *server.mark_cap.lock().unwrap() = Some(5);
+    // In one transaction: one batch.
+    store
+        .writer()
+        .unwrap()
+        .write(|tx| {
+            let now = now_ms();
+            rail_store::hand_list::remove_tag(tx, "k1", "Review")?;
+            rail_store::hand_list::add_tag(tx, "k5", "Review", now)?;
+            rail_store::hand_list::add_tag(tx, "k6", "Review", now)?;
+            Ok(())
+        })
+        .unwrap();
+    rig.worker.wake();
+    rig.until("the removal sent, the new tags parked", |_| {
+        server.tags_of("a", "k1").is_empty() && store.reader().sync_parked().unwrap() == 3
+    })
+    .await;
+    assert!(!matches!(
+        rig.worker.status().phase,
+        SyncPhase::Failed { .. }
+    ));
+
+    // Room again, and "Sync now": the parked rows go (the bad one parks
+    // again).
+    *server.mark_cap.lock().unwrap() = None;
+    rig.worker.sync_now();
+    rig.until("the parked tags sent", |_| {
+        server.tags_of("a", "k5") == ["Review"]
+            && server.tags_of("a", "k6") == ["Review"]
+            && store.reader().sync_parked().unwrap() == 1
+    })
+    .await;
+    rig.stop().await;
 }

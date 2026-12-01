@@ -12,14 +12,18 @@
 --     every order, one, two and three at a time - across ties of value, of
 --     time, and a hand without a time;
 --   * the existing orders are unchanged (and their cursor keeps its shape);
---   * a filter and an order together.
+--   * a filter and an order together;
+--   * the pot's and the result's orders in big blinds with sortUnit 'bb'
+--     (`20271130230000_library_page_sort_unit.sql`, the app's SORTS): the
+--     amount over the big blind, ties newest first, no result last; and in
+--     money ('money', or absent) as before.
 
 begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(26);
+select plan(33);
 
 insert into auth.users (id, email, email_confirmed_at, created_at) values
   ('00000000-0000-0000-0000-0000000050a1', 'sorts.a@example.com', now(), now());
@@ -88,7 +92,18 @@ create function pg_temp.walks(p_sort text) returns text language sql as $$
               else pg_temp.walk(jsonb_build_object('sort', p_sort), 1) || '/' || pg_temp.walk(jsonb_build_object('sort', p_sort), 2)
                    || '/' || pg_temp.walk(jsonb_build_object('sort', p_sort), 3) end;
 $$;
-grant execute on function pg_temp.walk(jsonb, integer), pg_temp.walks(text) to authenticated;
+-- The same in big blinds, or what differs.
+create function pg_temp.walks_bb(p_sort text) returns text language sql as $$
+  select case when pg_temp.walk(jsonb_build_object('sort', p_sort, 'sortUnit', 'bb'), 1)
+                   = pg_temp.walk(jsonb_build_object('sort', p_sort, 'sortUnit', 'bb'), 2)
+               and pg_temp.walk(jsonb_build_object('sort', p_sort, 'sortUnit', 'bb'), 2)
+                   = pg_temp.walk(jsonb_build_object('sort', p_sort, 'sortUnit', 'bb'), 3)
+              then pg_temp.walk(jsonb_build_object('sort', p_sort, 'sortUnit', 'bb'), 1)
+              else pg_temp.walk(jsonb_build_object('sort', p_sort, 'sortUnit', 'bb'), 1) || '/'
+                   || pg_temp.walk(jsonb_build_object('sort', p_sort, 'sortUnit', 'bb'), 2) || '/'
+                   || pg_temp.walk(jsonb_build_object('sort', p_sort, 'sortUnit', 'bb'), 3) end;
+$$;
+grant execute on function pg_temp.walk(jsonb, integer), pg_temp.walks(text), pg_temp.walks_bb(text) to authenticated;
 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000050a1');
 
@@ -129,6 +144,19 @@ select is(public.library_page('{"sort":"position"}', '{"value":null,"id":"000000
 select is(pg_temp.walk('{"sort":"position","positions":["UTG","BB","SB"]}', 1), '2657', 'a filter and an order, walked');
 select is(pg_temp.walk('{"sort":"stakesAsc","from":"2026-10-03T00:00:00Z"}', 2), '37412', '... and a range');
 select is(pg_temp.walk('{"sort":"potAsc","stakes":["USD:200"]}', 1), '521', '... and a stake');
+
+-- In big blinds (pot / bb: 1 7.5, 2 4.5, 3 2, 4 40, 5 3, 6 30, 7 3, 8 2;
+-- result / bb: 1 2.5, 2 -1.5, 3 none, 4 -10, 5 0.5, 6 5, 7 0, 8 0.4).
+select is(pg_temp.walks_bb('pot'), '46127538', 'pot in bb: the biggest first, ties newest first, no time last');
+select is(pg_temp.walks_bb('potAsc'), '38752164', 'potAsc in bb: the smallest first, ties newest first');
+select is(pg_temp.walks_bb('won'), '61587243', 'won in bb: the best first, no result last');
+select is(pg_temp.walks_bb('lost'), '42785163', 'lost in bb: the worst first, no result last');
+select is(pg_temp.walk('{"sort":"pot","sortUnit":"money"}', 2), '41257683', 'pot in money: the column, as before');
+select is((select array_agg(k order by k) from jsonb_object_keys(
+            public.library_page('{"sort":"won","sortUnit":"bb"}', null, 2) -> 'next') k),
+          array['at', 'id', 'value'], 'a bb order''s cursor carries the row''s time');
+select is(pg_temp.walk('{"sort":"lost","sortUnit":"bb","stakes":["USD:200"]}', 1), '251',
+          '... and a filter with it');
 
 select throws_ok($$ select public.library_page('{"sort":"position; drop table public.hands"}') $$, '22023', null,
                  'an unknown order is refused, never spliced in');

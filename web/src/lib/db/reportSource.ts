@@ -237,5 +237,7 @@ export function webReportSource(standardFormat: string): ReportSource {
     graphPoints: WEB_GRAPH_POINTS,
     // The Hands list's filter: `report_hand_ids` reads a report over any of it.
     filters: WEB_HANDS_FEATURES,
+    // The Hands screen's saved filters' source (`screen` "reports"), as the app's.
+    savedFilters: hands.savedFilters,
   };
 }

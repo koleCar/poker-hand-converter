@@ -161,3 +161,31 @@
     padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
   }
 }
+
+/* The bar's Tag: the shared tag panel as a dropdown over the bar (the app's
+   `HandActions` bar). */
+.tagBox {
+  position: relative;
+}
+
+.barAction.barOpen {
+  background: var(--surface-hover);
+}
+
+.caret {
+  margin-inline-start: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.dropdown {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  min-width: 14rem;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-4);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-2);
+}

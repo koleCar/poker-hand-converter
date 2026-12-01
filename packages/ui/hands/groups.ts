@@ -891,7 +891,7 @@ export const QUICK_FILTERS: QuickFilter[] = [
   listQuick("lost", "result", "results", ["lost"]),
   flagQuick("noted", "notes", "hasNote"),
   // The hands tagged for review (the desktop's "Review" tag, stored by that
-  // name whatever the language: `app/src/components/markers.ts`).
+  // name whatever the language: `markers.ts`).
   listQuick("review", "tags", "tags", ["Review"]),
 ];
 

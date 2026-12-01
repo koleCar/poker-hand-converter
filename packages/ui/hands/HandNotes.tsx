@@ -3,19 +3,22 @@
  * right) instead of a block under the table. The button shows how many tags
  * the hand has (a dot for a note alone); it opens a small panel where a tag
  * is picked - the hand lists' ready-made ones first (Review, Mistake, ...;
- * `components/markers.ts`, as their right-click "Tag" menu offers), then
+ * `markers.ts`, as their right-click "Tag" menu offers), then
  * the ones already in use - or typed as a new one, and the note is free
  * text, saved as it is typed.
+ *
+ * Both surfaces' (W1, 2026-11-30): the app's replayer window and the web's
+ * open hand, each over its own `AnnotationsSource` (the app's store, the
+ * web's account).
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Icon } from "@rail/ui/icon/Icon";
-import { Popover } from "@rail/ui/hands/Popover";
-
-import { offeredMarkers, REVIEW, sameMarker, typedMarker } from "../../components/markers";
-import { useT } from "../../i18n";
-import { errorText, ipc, onHandAnnotated, type HandAnnotations } from "../../lib/ipc";
+import { useUiStrings } from "../i18n";
+import { Icon } from "../icon/Icon";
+import { Dismissible } from "../notice/Dismissible";
 import styles from "./HandNotes.module.css";
-import { Dismissible } from "@rail/ui/notice/Dismissible";
+import { offeredMarkers, REVIEW, sameMarker, typedMarker } from "./markers";
+import { errorText, type AnnotationsSource, type HandAnnotations } from "./model";
+import { Popover } from "./Popover";
 
 /** How long typing pauses before the note is saved. */
 const NOTE_DEBOUNCE_MS = 700;
@@ -24,17 +27,21 @@ const NOTE_DEBOUNCE_MS = 700;
 const OFFERED = 24;
 
 interface HandNotesProps {
+  /** Where the hand's tags and note are kept. */
+  source: AnnotationsSource;
   handKey: string;
   /** Every tag in use, offered to pick from. */
   knownTags: string[];
   /** The note or tags changed: the list row shows it. */
   onAnnotated: (handKey: string, annotations: HandAnnotations) => void;
+  /** A line under the panel, in the surface's words (the app's "on this computer for now"). */
+  footnote?: string;
 }
 
-export function HandNotes({ handKey, knownTags, onAnnotated }: HandNotesProps) {
-  const dict = useT().hands;
-  const t = dict.panel;
-  const markers = dict.actions.markers;
+export function HandNotes({ source, handKey, knownTags, onAnnotated, footnote }: HandNotesProps) {
+  const dict = useUiStrings().hands;
+  const t = dict.notes;
+  const markers = dict.markers;
   const anchor = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
@@ -49,8 +56,8 @@ export function HandNotes({ handKey, knownTags, onAnnotated }: HandNotesProps) {
 
   useEffect(() => {
     let current = true;
-    ipc
-      .handAnnotations(handKey)
+    source
+      .get(handKey)
       .then((value) => {
         if (!current) return;
         setTags(value.tags);
@@ -63,15 +70,15 @@ export function HandNotes({ handKey, knownTags, onAnnotated }: HandNotesProps) {
     return () => {
       current = false;
     };
-  }, [handKey]);
+  }, [source, handKey]);
 
   // Marked from a hand list's menu while open here: the tags follow.
   useEffect(
     () =>
-      onHandAnnotated((change) => {
+      source.onAnnotated((change) => {
         if (change.handKey === handKey) setTags(change.annotations.tags);
       }),
-    [handKey],
+    [source, handKey],
   );
 
   // A note being typed when the hand changes or the window closes is saved,
@@ -80,10 +87,10 @@ export function HandNotes({ handKey, knownTags, onAnnotated }: HandNotesProps) {
     () => () => {
       window.clearTimeout(timer.current);
       if (pending.current !== null && pending.current !== savedNote.current) {
-        ipc.handSetNote(handKey, pending.current).catch(() => undefined);
+        source.setNote(handKey, pending.current).catch(() => undefined);
       }
     },
-    [handKey],
+    [source, handKey],
   );
 
   const applied = (value: HandAnnotations) => {
@@ -97,8 +104,8 @@ export function HandNotes({ handKey, knownTags, onAnnotated }: HandNotesProps) {
     timer.current = undefined;
     if (text === savedNote.current) return;
     setNoteState("saving");
-    ipc
-      .handSetNote(handKey, text)
+    source
+      .setNote(handKey, text)
       .then((value) => {
         savedNote.current = text;
         setNoteState("saved");
@@ -116,8 +123,8 @@ export function HandNotes({ handKey, knownTags, onAnnotated }: HandNotesProps) {
       setDraft("");
       return;
     }
-    ipc
-      .handAddTag(handKey, value)
+    source
+      .addTag(handKey, value)
       .then((result) => {
         setDraft("");
         applied(result);
@@ -126,8 +133,8 @@ export function HandNotes({ handKey, knownTags, onAnnotated }: HandNotesProps) {
   };
 
   const removeTag = (name: string) => {
-    ipc
-      .handRemoveTag(handKey, name)
+    source
+      .removeTag(handKey, name)
       .then(applied)
       .catch((reason: unknown) => setError(t.tagFailed(errorText(reason))));
   };
@@ -256,7 +263,7 @@ export function HandNotes({ handKey, knownTags, onAnnotated }: HandNotesProps) {
                 onBlur={() => saveNote(note)}
               />
             </label>
-            <p className={styles.footnote}>{t.localOnly}</p>
+            {footnote ? <p className={styles.footnote}>{footnote}</p> : null}
             {error ? (
               <Dismissible className={styles.error} role="alert">
                 {error}

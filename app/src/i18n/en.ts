@@ -1088,22 +1088,6 @@ export const en = {
         done: (count: number) => (count === 1 ? "Hand deleted" : `${hands(count)} deleted`),
         failed: (reason: string) => `The hands were not deleted: ${reason}`,
       },
-      markers: {
-        label: "Tags",
-        /** The ready-made tags, by the name stored (`components/markers.ts`). */
-        presets: {
-          Review: "Review",
-          Mistake: "Mistake",
-          Cooler: "Cooler",
-          Bluff: "Bluff",
-          "Hero call": "Hero call",
-        } as Record<string, string>,
-        reviewTitle: "Solved first in the next solver run, unless the spot is solved already",
-        placeholder: "Custom tag",
-        add: (tag: string) => `Add “${tag}”`,
-        loading: "Loading…",
-        failed: (reason: string) => `The tag was not saved: ${reason}`,
-      },
       /** The suggested file name, without ".txt". */
       fileName: (date: string) => `Rail hands ${date}`,
       exported: (count: number, path: string) => `Saved ${hands(count)} to ${path}`,
@@ -1149,24 +1133,6 @@ export const en = {
         depth: (set: number, hand: number) => `≈ ${set}bb (hand ${hand}bb)`,
         depthTitle: "No chart set at the hand's stack depth: the nearest one is shown.",
       },
-      /** The header button that opens the hand's tags and note. */
-      notes: "Tags and note",
-      notesSummary: (tags: number, note: boolean) =>
-        [tags === 1 ? "1 tag" : tags > 1 ? `${tags} tags` : null, note ? "a note" : null]
-          .filter(Boolean)
-          .join(" and ") || "No tags or note yet",
-      tags: "Tags",
-      addTag: "Add a tag",
-      tagPlaceholder: "New tag, or pick one below",
-      knownTags: "Your tags",
-      newTag: (tag: string) => `Add “${tag}”`,
-      removeTag: (tag: string) => `Remove tag “${tag}”`,
-      tagFailed: (reason: string) => `The tag was not saved: ${reason}`,
-      note: "Note",
-      notePlaceholder: "What happened, what to review…",
-      noteSaved: "Saved",
-      noteSaving: "Saving…",
-      noteFailed: (reason: string) => `The note was not saved: ${reason}`,
       localOnly: "Tags and notes stay on this computer for now.",
       potOddsHidden: "Pot odds are hidden while a poker table is open: Rail gives no help during play.",
       /** The share button beside full screen: the web's share link. */

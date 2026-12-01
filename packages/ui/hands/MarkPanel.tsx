@@ -3,21 +3,24 @@
  * check that puts it on every chosen hand or takes it off them all (a dash
  * when only some have it), and a field for a marker of the user's own. The
  * menu stays open, so several markers go on in one go. Each change is told
- * to the windows (`hand-annotated`): the list rows and the replayer show it.
+ * to the source's listeners (`AnnotationsSource.onAnnotated`; the app's
+ * `hand-annotated` event): the list rows and the open hand show it.
+ *
+ * Both surfaces' (W1, 2026-11-30): the app's hand lists and the web's Hands.
  */
 import { useEffect, useState, type KeyboardEvent } from "react";
 
-import { useT } from "../i18n";
-import { emitHandAnnotated, errorText, ipc } from "../lib/ipc";
+import { useUiStrings } from "../i18n";
+import { Dismissible } from "../notice/Dismissible";
 import styles from "./MarkPanel.module.css";
 import { offeredMarkers, REVIEW, sameMarker, typedMarker } from "./markers";
-import { Dismissible } from "@rail/ui/notice/Dismissible";
+import { errorText, type AnnotationsSource } from "./model";
 
 /** The most markers listed at once (the field narrows them). */
 const LISTED = 30;
 
-export function MarkPanel({ handKeys }: { handKeys: readonly string[] }) {
-  const t = useT().hands.actions.markers;
+export function MarkPanel({ source, handKeys }: { source: AnnotationsSource; handKeys: readonly string[] }) {
+  const t = useUiStrings().hands.markers;
   const [known, setKnown] = useState<string[] | null>(null);
   const [tags, setTags] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
   const [draft, setDraft] = useState("");
@@ -26,8 +29,8 @@ export function MarkPanel({ handKeys }: { handKeys: readonly string[] }) {
 
   useEffect(() => {
     let current = true;
-    ipc
-      .handsMarks([...handKeys])
+    source
+      .marks([...handKeys])
       .then((marks) => {
         if (!current) return;
         setKnown(marks.known);
@@ -39,7 +42,7 @@ export function MarkPanel({ handKeys }: { handKeys: readonly string[] }) {
     return () => {
       current = false;
     };
-  }, [handKeys]);
+  }, [source, handKeys]);
 
   /** The spelling of `marker` a hand has (its tags may say "review" for "Review"), if any. */
   const onHand = (key: string, marker: string) => tags.get(key)?.find((tag) => sameMarker(tag, marker));
@@ -57,9 +60,8 @@ export function MarkPanel({ handKeys }: { handKeys: readonly string[] }) {
       }
       const next = new Map(tags);
       for (const [tag, keys] of jobs) {
-        for (const hand of await ipc.handsMark(keys, tag, on)) {
+        for (const hand of await source.mark(keys, tag, on)) {
           next.set(hand.handKey, hand.annotations.tags);
-          emitHandAnnotated(hand);
         }
       }
       setTags(next);

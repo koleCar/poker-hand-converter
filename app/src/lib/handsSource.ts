@@ -5,14 +5,33 @@
  * store's saved filters. Tags and notes are the store's; the web's searches,
  * orders and other filters are not (yet).
  */
-import type { HandCursor as AnyCursor, HandsSource, SavedFiltersSource } from "@rail/ui/hands/model";
+import type { AnnotationsSource, HandCursor as AnyCursor, HandsSource, SavedFiltersSource } from "@rail/ui/hands/model";
 
-import { ipc, onStatsDataChanged, type HandCursor } from "./ipc";
+import { emitHandAnnotated, ipc, onHandAnnotated, onStatsDataChanged, type HandCursor } from "./ipc";
 
 const savedFilters: SavedFiltersSource = {
   list: (screen) => ipc.savedFilters(screen),
   save: (name, filter, screen) => ipc.saveFilter(name, filter, screen),
   remove: (id, screen) => ipc.deleteSavedFilter(Number(id), screen),
+};
+
+/**
+ * The store's tags and notes (`HandNotes`, `MarkPanel` in `@rail/ui/hands`).
+ * A mark is told to every window (`hand-annotated`): the lists and the
+ * replayer show it.
+ */
+export const storeAnnotations: AnnotationsSource = {
+  get: (handKey) => ipc.handAnnotations(handKey),
+  setNote: (handKey, note) => ipc.handSetNote(handKey, note),
+  addTag: (handKey, tag) => ipc.handAddTag(handKey, tag),
+  removeTag: (handKey, tag) => ipc.handRemoveTag(handKey, tag),
+  marks: (handKeys) => ipc.handsMarks(handKeys),
+  mark: async (handKeys, tag, on) => {
+    const changed = await ipc.handsMark(handKeys, tag, on);
+    for (const hand of changed) emitHandAnnotated(hand);
+    return changed;
+  },
+  onAnnotated: (listener) => onHandAnnotated(listener),
 };
 
 export const storeHandsSource: HandsSource = {
@@ -33,6 +52,7 @@ export const storeHandsSource: HandsSource = {
     builder: true,
   },
   savedFilters,
+  annotations: storeAnnotations,
   // The date's session picker: the latest 50, a 30-minute break apart.
   sessions: (kind) => ipc.reviewSessions(30, null, 50, kind),
 };

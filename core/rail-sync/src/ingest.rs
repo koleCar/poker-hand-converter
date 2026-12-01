@@ -425,12 +425,14 @@ impl CapRefusal {
 /// Which budget a `53400` spent: what to wait for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateWindow {
-    /// `desktop_ingest:<uid>` (150 000 rows), `hand_source:<uid>` or
-    /// (R3.9) `hud_layouts:<uid>`: a window of 10 minutes.
+    /// `desktop_ingest:<uid>` (150 000 rows), `hand_source:<uid>`, (R3.9)
+    /// `hud_layouts:<uid>` or (S1) `hand_annotations:<uid>`,
+    /// `saved_filters:<uid>`: a window of 10 minutes.
     Minutes,
     /// `desktop_ingest_day:<uid>` (2 000 000 rows a day).
     Day,
-    /// Another refusal with the same code (200 sources per account).
+    /// Another refusal with the same code (200 sources per account; (S1)
+    /// an account's tags, notes or saved filters at their cap).
     Unknown,
 }
 
@@ -441,6 +443,8 @@ impl RateWindow {
         } else if message.contains("desktop_ingest:")
             || message.contains("hand_source:")
             || message.contains("hud_layouts:")
+            || message.contains("hand_annotations:")
+            || message.contains("saved_filters:")
         {
             Self::Minutes
         } else {
@@ -759,6 +763,7 @@ fn is_uuid(text: &str) -> bool {
 
 mod delete;
 mod hud;
+mod marks;
 mod plan;
 mod profile;
 mod pull;
@@ -767,6 +772,10 @@ mod trainer;
 
 pub use delete::{DELETE_KEYS_PER_CALL, KeysDeleted, Tombstone, WipeStep};
 pub use hud::{HUD_ROWS_PER_PAGE, HUD_ROWS_PER_PUT, PutOutcome};
+pub use marks::{
+    FILTER_MAX_BYTES, FILTER_ROWS_PER_PUT, FILTER_SCREENS, FilterPut, MARK_ROWS_PER_PAGE,
+    MARK_ROWS_PER_PUT, RemoteFilter, RemoteMark, filter_body, jsonb_text_len, mark_fits,
+};
 pub use plan::FlopOpen;
 pub use profile::{AccountProfile, SetUsernameError};
 pub use pull::{PHF_IDS_PER_CALL, RemoteHand, RemoteKey};
