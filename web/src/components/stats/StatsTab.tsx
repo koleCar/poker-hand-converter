@@ -1,6 +1,7 @@
 /**
- * The statistics screens: Reports at `/stats` (`mode: "reports"`, as it was
- * in 0.12.0) and Analytics at `/analysis/stats` (`mode: "analytics"`,
+ * The statistics screens: Reports at `/reports` (`mode: "reports"`, the
+ * desktop app's Reports; "Statistics" at `/stats` until 2026-11-30) and
+ * Analytics at `/analysis/stats` (`mode: "analytics"`,
  * docs/ANALYTICS.md, a section of Analysis since 2026-11-23). Both read the
  * same report source and share this page's states, the "still being
  * processed" line and live arrivals; Analytics draws the shared Analytics
@@ -12,12 +13,15 @@
  * summary, the win-rate graph (with its all-in EV line, in big blinds or
  * money), every statistic by group and the breakdowns - by position, stake,
  * table size, room and game, and by pot type, stack depth, starting hand
- * (the 13 x 13 grid), players dealt in and street. It is laid out as the
- * desktop's Reports: no visible title (the bar already says Statistics), one
- * header row with the hand count on the left and Cash | Tournaments on the
- * right. Around it, this page's own: the four ways of having nothing to show,
- * the "still being processed" line, live arrivals, and its panels over the
- * same filter - the sessions and the opponents after the breakdowns.
+ * (the 13 x 13 grid), players dealt in and street. It is the desktop's
+ * Reports and nothing more (CLAUDE.md "The web follows the app"): no visible
+ * title (the bar already says Reports), one header row with the hand count
+ * on the left and Cash | Tournaments on the right (the web has no sidebar to
+ * choose the kind in), the breakdown tab in the address (`?tab=`, the app's
+ * `#/reports/<tab>`). Around it, only what the web needs: the four ways of
+ * having nothing to show, the "still being processed" line, live arrivals
+ * and the Pro lock on the situation tabs. (The sessions and opponents panels
+ * under it went on 2026-11-30: the app has neither; Players is its own tab.)
  *
  * **This page never derives or counts** (docs/POOL.md P1). Hands are worked
  * out on the server when they arrive (`derive_queue`); while some are still
@@ -72,10 +76,7 @@ import { paths } from "../../lib/routes";
 import { ProLock, ProLockLine } from "../plan/ProLock";
 import type { ArrivalBatch } from "../../lib/live/arrivals";
 import { AnalysisNav } from "../analysis/AnalysisNav";
-import { OpponentsPanel } from "./OpponentsPanel";
-import { opponentsScope } from "./opponentsScope";
-import { SessionsPanel } from "./SessionsPanel";
-import { StatsNav } from "./StatsNav";
+import { useAnalysisRunGeneration } from "../analysis/AnalysisRun";
 import "../../styles/stats.css";
 import { Dismissible } from "@rail/ui/notice/Dismissible";
 
@@ -84,8 +85,10 @@ interface StatsTabProps {
   refreshToken?: number;
   /** The latest live batch from the shell (`AppFrame`, R1.10); null until one arrives. */
   arrival?: ArrivalBatch | null;
-  /** Reports (`/stats`, the default) or Analytics (`/analysis/stats`). */
+  /** Reports (`/reports`, the default) or Analytics (`/analysis/stats`). */
   mode?: "reports" | "analytics";
+  /** Reports' breakdown tab from the address (`?tab=`); Position when none. */
+  initialTab?: Tab;
 }
 
 type Status = "ready" | "not-installed" | "error";
@@ -136,7 +139,7 @@ const webDrillNav: DrillNav = {
 };
 
 
-export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }: StatsTabProps) {
+export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports", initialTab = "position" }: StatsTabProps) {
   const dict = useDict();
   const ui = useUiStrings();
   const t = dict.stats;
@@ -144,8 +147,7 @@ export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }:
   const auth = useAuth();
   // Pool's types come from the opponents' statistics; off, it links to the setting (Players).
   const opponentsOn = useOpponentStats(auth.isSignedIn ? (auth.user?.id ?? null) : null) ?? true;
-  const { locked, status: planStatus } = useEntitlements();
-  const planPending = planStatus === "loading";
+  const { locked } = useEntitlements();
   const [status, setStatus] = useState<Status>("ready");
   const [message, setMessage] = useState<string | null>(null);
   /** The caller's hands still being processed (`derive_pending`); null until read. */
@@ -154,7 +156,13 @@ export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }:
   const [generation, setGeneration] = useState(0);
   const [chosen, setChosen] = useState<FilterState | null>(null);
   const [view, setView] = useState<AnalyticsView>("overview");
-  const [tab, setTab] = useState<Tab>("position");
+  const [tab, setTab] = useState<Tab>(initialTab);
+  // The tab in the address, as the app's `#/reports/<tab>`: replaced, not
+  // pushed (a tab is not a page), and left out for the default.
+  const chooseTab = useCallback((next: Tab) => {
+    setTab(next);
+    window.history.replaceState(null, "", paths.reports(next === "position" ? undefined : next));
+  }, []);
   // `/analysis/stats/<id>`: that stat's drill-down (Step 8), over the tab it was opened from.
   const pathname = usePathname();
   const drill = mode === "analytics" ? drillOfPath(pathname) : null;
@@ -173,7 +181,7 @@ export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }:
   );
 
   const base = useMemo(() => webReportSource(dict.converter.library.standardFormat), [dict]);
-  // Full reports (situations, sessions, opponents) are Pro (R6.2); basic
+  // Full reports (the situation tabs, Players) are Pro (R6.2); basic
   // statistics - the report, the graph, the chips - are not. Locked only
   // while enforcement is on and the plan lacks them; the server refuses
   // them on its own (PT402) either way.
@@ -216,10 +224,12 @@ export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }:
     [],
   );
 
-  // On sign-in, an upload (`refreshToken`) or a live batch: the numbers
+  // On sign-in, an upload (`refreshToken`), a live batch or the end of an
+  // analysis run (Analytics' targets read the grades): the numbers
   // (`reloadKey`) and the count are read again. Nothing is derived here.
   const arrivalSeq = arrival?.seq ?? 0;
-  const reloadKey = `${generation}|${refreshToken}|${arrivalSeq}`;
+  const ran = useAnalysisRunGeneration();
+  const reloadKey = `${generation}|${refreshToken}|${arrivalSeq}|${ran}`;
   useEffect(() => {
     if (!isDatabaseConfigured || !auth.isSignedIn) {
       return;
@@ -372,7 +382,7 @@ export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }:
           pool={webPool}
           poolOff={opponentsOn ? undefined : <Link href={paths.players()}>{ui.analytics.screen.pool.offLink}</Link>}
           checkerLock={analysisLocked ? lockLine : undefined}
-          practiseHref={paths.analysisTrain}
+          practiseHref={paths.trainer}
           drill={drill}
           drillNav={webDrillNav}
           renderHandLink={renderHandLink}
@@ -383,7 +393,6 @@ export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }:
 
   return (
     <div className="stats">
-      <StatsNav current="reports" />
       <ReportsScreen
         key={auth.user?.id ?? ""}
         source={source}
@@ -391,7 +400,7 @@ export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }:
         chosen={chosen}
         onChoose={setChosen}
         tab={tab}
-        onTab={setTab}
+        onTab={chooseTab}
         title={en.heading}
         titleTag="h2"
         hideTitle
@@ -414,24 +423,8 @@ export function StatsTab({ refreshToken = 0, arrival = null, mode = "reports" }:
             )
           )
         }
-        // (R6.4) The situation tabs and the footer (sessions, opponents)
-        // show the Pro teaser instead of an error.
+        // (R6.4) The situation tabs show the Pro teaser instead of an error.
         situationsLock={fullLocked ? <ProLock feature="reports_full" compact /> : undefined}
-        footer={(query) => {
-          if (fullLocked) {
-            return <ProLock feature="reports_full" compact />;
-          }
-          if (planPending) {
-            return null;
-          }
-          const opponents = opponentsScope(query);
-          return (
-            <>
-              <SessionsPanel filter={query} refreshToken={reloadKey} />
-              <OpponentsPanel filters={opponents.filters} partial={opponents.partial} refreshToken={reloadKey} />
-            </>
-          );
-        }}
       />
     </div>
   );

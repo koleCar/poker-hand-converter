@@ -21,23 +21,38 @@ import { PlanBarLink } from "../plan/PlanBarLink";
  * The bar, the tabs and the dialog — everything a signed-in screen has above
  * the content.
  *
- * The tab ids are the route names now (`convert`, `library`, `stats`) rather
+ * The tab ids are the route names now (`convert`, `hands`, `reports`) rather
  * than the old `converter` / `replayer`, so there is one vocabulary for "which
  * screen is this" instead of two that have to be mapped onto each other. The
  * navigation itself is `next/link`: the hand-rolled `<Link>`/`navigate()` pair
  * that used to live in `routes/router.tsx` is gone, and with it the click
  * handler that re-implemented modifier-key and middle-click semantics.
  */
-export type ShellTab = "forum" | "convert" | "library" | "stats" | "analysis" | "solver" | "learn" | "download";
+export type ShellTab =
+  | "forum"
+  | "convert"
+  | "hands"
+  | "reports"
+  | "players"
+  | "analysis"
+  | "solver"
+  | "trainer"
+  | "learn"
+  | "download";
 
 /**
  * The Solver library (`/solver`) is a tab for everyone, like the forum and the
  * converter: it reads the flop library, nothing of anyone's account. It goes
  * last and took Learn's place in the bar; the course's pages (`/learn/**`)
  * still work from a link and keep the `learn` tab id, but the bar no longer
- * offers them. A signed-out visitor sees three tabs (forum, convert, solver)
- * and a signed-in player with hands six. The strip never scrolls: on a
- * narrow window the tabs wrap onto a second line (`.shell__tabs`).
+ * offers them. The Trainer follows it, as in the desktop app's sidebar
+ * (2026-11-30: it was a section of Analysis), behind the same gate as
+ * Analysis. Reports and Players are the desktop app's two screens of the
+ * same names, side by side as in its sidebar (2026-11-30: Players was a
+ * switch under "Statistics"). A signed-out visitor sees three tabs (forum,
+ * convert, solver) and a signed-in player with hands eight. The strip never
+ * scrolls: on a narrow window the tabs wrap onto a second line
+ * (`.shell__tabs`).
  *
  * "Get the app" (`/download`, the desktop app's page) is the strip's last
  * entry, for everyone, marked with the download arrow. It used to be a pill
@@ -47,10 +62,13 @@ export type ShellTab = "forum" | "convert" | "library" | "stats" | "analysis" | 
 const TABS: Array<{ id: ShellTab; label: (en: Dict) => string; path: string; download?: true }> = [
   { id: "forum", label: (en) => en.nav.forum, path: paths.home() },
   { id: "convert", label: (en) => en.nav.convert, path: paths.convert() },
-  { id: "library", label: (en) => en.nav.library, path: paths.library() },
-  { id: "stats", label: (en) => en.nav.stats, path: paths.stats() },
-  { id: "analysis", label: (en) => en.nav.analysis, path: paths.analysis() },
+  { id: "hands", label: (en) => en.nav.hands, path: paths.hands() },
+  { id: "reports", label: (en) => en.nav.reports, path: paths.reports() },
+  { id: "players", label: (en) => en.nav.players, path: paths.players() },
+  // Analytics is Analysis' first tab and its default (`/analysis` redirects there).
+  { id: "analysis", label: (en) => en.nav.analysis, path: paths.analysisStats() },
   { id: "solver", label: (en) => en.nav.solver, path: paths.solver() },
+  { id: "trainer", label: (en) => en.nav.trainer, path: paths.trainer() },
   { id: "download", label: (en) => en.download.getApp, path: paths.download(), download: true },
 ];
 
@@ -61,16 +79,16 @@ interface AppShellProps {
   /** Null on routes with no tab (e.g. 404). */
   tab: ShellTab | null;
   /**
-   * Whether the hand-history and statistics tabs are offered at all.
+   * Whether the hand-history, Reports and Players tabs are offered at all.
    *
    * False for a visitor with nothing in them — signed out, or signed in with an
    * empty library. A tab that can only lead to "you have no hands" is an
    * invitation to a dead end, so it stays out of the bar until there is
    * something behind it, and the bar collapses to the one thing the app does
-   * for a first-time visitor. Statistics sit behind the same gate for the same
-   * reason, and a stronger one: a HUD over zero hands is not an empty screen,
-   * it is a screen of dashes that looks broken. Analysis is the same case as
-   * statistics.
+   * for a first-time visitor. Reports and Players sit behind the same gate for
+   * the same reason, and a stronger one: a HUD over zero hands is not an empty
+   * screen, it is a screen of dashes that looks broken. Analysis is the same
+   * case as Reports.
    */
   showHistoryTab: boolean;
   dbConfigured: boolean;
@@ -91,7 +109,7 @@ export function AppShell({
 }: AppShellProps) {
   const en = useDict();
   // The forum, the converter and the Solver library are for everyone; the
-  // library and statistics wait until there is something in them.
+  // library, Reports and the rest wait until there is something in them.
   const tabs = TABS.filter((entry) => OPEN_TABS.includes(entry.id) || showHistoryTab);
   // A press on a tab (or the logo) waits for the server; the bar says so.
   const navPending = useNavPendingState();

@@ -11,12 +11,34 @@ export const manualHr: Dict["manual"] = {
   back: "Natrag na konverter",
   reset: "Nova ruka",
   resetConfirm: "Obrisati ovu ruku i početi novu?",
+  restart: "Ispočetka",
+  restartConfirm: "Obrisati akcije i board i ponovno unijeti ovu ruku?",
   restored: "Tvoja nedovršena ruka vraćena je iz ovog preglednika.",
 
   bar: {
     game: "Igra",
     stakes: (sb: string, bb: string) => `${sb}/${bb}`,
     effective: (amount: string) => `${amount} efektivno`,
+    players: "Igrača",
+    tableSize: (seats: number) => (seats === 2 ? "HU" : String(seats)),
+  },
+
+  stakes: {
+    label: "Ulozi",
+    search: "Traži ili upiši big blind",
+    none: "Nema takvih uloga.",
+    custom: (stakes: string) => `Koristi ${stakes}`,
+  },
+
+  streets: { preflop: "Preflop", flop: "Flop", turn: "Turn", river: "River" },
+
+  side: {
+    yourCards: "Tvoje karte",
+    pickYourCards: "Odaberi svoje dvije karte",
+    log: "Ruka",
+    logEmpty: "Ovdje se pojavljuju akcije koje uneseš.",
+    logHint: "Klikni akciju da vidiš stol kakav je bio prije nje.",
+    you: "Ti",
   },
 
   table: {
@@ -181,6 +203,7 @@ export const manualHr: Dict["manual"] = {
 
   output: {
     heading: "Tvoja ruka",
+    heroCards: (position: string) => `Najprije odaberi svoje karte${position ? ` (ti si ${position})` : ""}, onda se ruka može spremiti.`,
     notReady: "Završi akciju i rezultat, i ruka će se pojaviti ovdje.",
     refused: "Ruku nije bilo moguće izgraditi:",
     warnings: "Izgrađena s upozorenjima:",

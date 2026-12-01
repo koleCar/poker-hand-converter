@@ -30,18 +30,24 @@ export interface MobileNavTab {
 const ICONS: Record<ShellTab, IconName> = {
   forum: "home",
   convert: "upload",
-  library: "cards",
-  stats: "barChart",
+  hands: "cards",
+  reports: "barChart",
+  players: "users",
   analysis: "trend",
   solver: "grid",
+  trainer: "star",
   learn: "star",
   // No download on a phone (there is no mobile app): the entry leads to the
   // page that shows what the desktop app does.
   download: "monitor",
 };
 
-/** Which screens earn a place in the bar; everything else goes under More. */
-const PRIMARY_WITH_HISTORY: readonly ShellTab[] = ["forum", "library", "stats", "analysis"];
+/**
+ * Which screens earn a place in the bar; everything else goes under More
+ * (Players, the Solver, the Trainer, the converter and the app's page for a
+ * player with hands).
+ */
+const PRIMARY_WITH_HISTORY: readonly ShellTab[] = ["forum", "hands", "reports", "analysis"];
 const PRIMARY_WITHOUT: readonly ShellTab[] = ["forum", "convert", "solver"];
 
 export function MobileNav({ tabs, active, hasHistory }: { tabs: MobileNavTab[]; active: ShellTab | null; hasHistory: boolean }) {

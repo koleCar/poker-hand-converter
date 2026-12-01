@@ -496,6 +496,19 @@ pub struct NodeLockFolder {
     pub created_at: i64,
     /// ms; the last save or move.
     pub updated_at: i64,
+    /// The tree it belongs to (migration 31): `locks` (My nodelocks) or
+    /// `custom` (the Custom solver's solves).
+    #[serde(default = "locks_scope")]
+    pub scope: String,
+}
+
+fn locks_scope() -> String {
+    "locks".to_owned()
+}
+
+/// A folder scope the store takes (`node_lock_folders.scope`).
+fn scope_ok(scope: &str) -> bool {
+    matches!(scope, "locks" | "custom")
 }
 
 /// What [`WriterHandle::save_node_lock_folder`] takes.
@@ -510,6 +523,9 @@ pub struct NodeLockFolderInput {
     /// Its place; `None`: the top of its list for a new folder or one that
     /// changes folder, else where it was.
     pub sort: Option<f64>,
+    /// A new folder's tree (`locks` or `custom`); `None`: `locks`, or the
+    /// parent's. An existing folder keeps its own.
+    pub scope: Option<String>,
 }
 
 /// A tree item's kind.
@@ -810,10 +826,11 @@ fn folder_row(r: &Row<'_>) -> rusqlite::Result<NodeLockFolder> {
         sort: r.get(3)?,
         created_at: r.get(4)?,
         updated_at: r.get(5)?,
+        scope: r.get(6)?,
     })
 }
 
-const FOLDER_COLUMNS: &str = "id, name, parent_id, sort, created_at, updated_at";
+const FOLDER_COLUMNS: &str = "id, name, parent_id, sort, created_at, updated_at, scope";
 
 impl WriterHandle {
     /// Insert or update the folder `folder.id` (name, place). A new one
@@ -833,6 +850,10 @@ impl WriterHandle {
         check(
             folder.sort.is_none_or(f64::is_finite),
             "a nodelock folder's sort",
+        )?;
+        check(
+            folder.scope.as_deref().is_none_or(scope_ok),
+            "a nodelock folder's scope",
         )?;
         self.write(move |tx| {
             if let Some(parent) = &folder.parent_id {
@@ -854,9 +875,25 @@ impl WriterHandle {
                 (None, Some((parent, sort))) if parent == folder.parent_id => sort,
                 (None, _) => top_of(tx, &NodeLockParent::Folder(folder.parent_id.clone()))?,
             };
+            // A new folder's tree: the one asked for, else its parent's, else My nodelocks'.
+            let parent_scope: Option<String> = match &folder.parent_id {
+                Some(parent) => tx
+                    .query_row(
+                        "SELECT scope FROM node_lock_folders WHERE id = ?1",
+                        [parent],
+                        |r| r.get(0),
+                    )
+                    .optional()?,
+                None => None,
+            };
+            let scope = folder
+                .scope
+                .clone()
+                .or(parent_scope)
+                .unwrap_or_else(locks_scope);
             tx.execute(
-                "INSERT INTO node_lock_folders (id, name, parent_id, sort, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+                "INSERT INTO node_lock_folders (id, name, parent_id, sort, created_at, updated_at, scope)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)
                  ON CONFLICT (id) DO UPDATE SET
                    name = excluded.name, parent_id = excluded.parent_id,
                    sort = excluded.sort, updated_at = excluded.updated_at",
@@ -865,7 +902,8 @@ impl WriterHandle {
                     folder.name.trim(),
                     folder.parent_id,
                     sort,
-                    now_ms
+                    now_ms,
+                    scope
                 ],
             )?;
             Ok(tx.query_row(
@@ -1029,6 +1067,109 @@ impl Reader {
                 locks: count(locks.len() - descendants),
                 descendants: count(descendants),
             })
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Saved ranges (docs/CUSTOM-SOLVER.md, migration 31)
+// ---------------------------------------------------------------------------
+
+/// A range's combos (`combos.ts`' 1,326).
+pub const RANGE_COMBOS: usize = 1326;
+
+/// A range the user saved to set up a custom spot with (`range_presets`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RangePreset {
+    /// A uuid v4 (the caller's).
+    pub id: String,
+    /// 1 - 200 characters, trimmed.
+    pub name: String,
+    /// 1,326 weights in [0, 1], `combos.ts` order.
+    pub weights: Vec<f64>,
+    /// ms.
+    pub created_at: i64,
+    /// ms; the last save.
+    pub updated_at: i64,
+}
+
+fn range_preset_row(r: &Row<'_>) -> rusqlite::Result<RangePreset> {
+    let text: String = r.get(2)?;
+    // A row that does not read as a range is shown empty rather than failing the list.
+    let weights = serde_json::from_str::<Vec<f64>>(&text).unwrap_or_default();
+    Ok(RangePreset {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        weights,
+        created_at: r.get(3)?,
+        updated_at: r.get(4)?,
+    })
+}
+
+const PRESET_COLUMNS: &str = "id, name, weights, created_at, updated_at";
+
+impl WriterHandle {
+    /// Insert or replace the saved range `id` (name and weights). A new one
+    /// gets `created_at` = `now_ms`. Refused (`OutOfRange`): a bad id or
+    /// name, or weights that are not 1,326 numbers in [0, 1]. Returns the
+    /// stored row.
+    pub fn save_range_preset(
+        &self,
+        id: String,
+        name: String,
+        weights: Vec<f64>,
+        now_ms: i64,
+    ) -> Result<RangePreset> {
+        check(!id.is_empty() && id.len() <= MAX_ID, "a saved range's id")?;
+        check(
+            !name.trim().is_empty() && name.chars().count() <= MAX_NAME_CHARS,
+            "a saved range's name",
+        )?;
+        check(
+            weights.len() == RANGE_COMBOS && weights.iter().all(|w| (0.0..=1.0).contains(w)),
+            "a saved range's weights",
+        )?;
+        let text = serde_json::to_string(&weights)
+            .map_err(|_| Error::OutOfRange("a saved range's weights"))?;
+        self.write(move |tx| {
+            tx.execute(
+                "INSERT INTO range_presets (id, name, weights, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?4)
+                 ON CONFLICT (id) DO UPDATE SET
+                   name = excluded.name, weights = excluded.weights, updated_at = excluded.updated_at",
+                params![id, name.trim(), text, now_ms],
+            )?;
+            Ok(tx.query_row(
+                &format!("SELECT {PRESET_COLUMNS} FROM range_presets WHERE id = ?1"),
+                [&id],
+                range_preset_row,
+            )?)
+        })
+    }
+
+    /// Delete saved ranges; how many went (unknown ids are skipped).
+    pub fn delete_range_presets(&self, ids: Vec<String>) -> Result<u64> {
+        self.write(move |tx| {
+            let mut stmt = tx.prepare_cached("DELETE FROM range_presets WHERE id = ?1")?;
+            let mut gone = 0_u64;
+            for id in &ids {
+                gone += u64::try_from(stmt.execute([id])?).unwrap_or(0);
+            }
+            Ok(gone)
+        })
+    }
+}
+
+impl Reader {
+    /// Every saved range, by name.
+    pub fn range_presets(&self) -> Result<Vec<RangePreset>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(&format!(
+                "SELECT {PRESET_COLUMNS} FROM range_presets ORDER BY name COLLATE NOCASE, id"
+            ))?;
+            Ok(stmt
+                .query_map([], range_preset_row)?
+                .collect::<rusqlite::Result<Vec<_>>>()?)
         })
     }
 }
@@ -1364,6 +1505,7 @@ mod tests {
             name: format!("Folder {id}"),
             parent_id: parent.map(str::to_owned),
             sort: None,
+            scope: None,
         }
     }
 
@@ -2011,6 +2153,115 @@ mod tests {
             writer.delete_node_lock_folders(Vec::new()).expect("none"),
             NodeLockDeleted::default()
         );
+        drop(writer);
+        store.close();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Migration 31: a folder's tree is My nodelocks' unless it is asked to
+    /// be the Custom solver's; a subfolder takes its parent's; a save keeps
+    /// it; a bad scope is refused.
+    #[test]
+    fn folder_scopes() {
+        let dir = scratch("folder-scopes");
+        let store = Store::open(dir.join(crate::FILE_NAME)).expect("store");
+        let writer = store.writer().expect("writer");
+        let mine = writer
+            .save_node_lock_folder(folder("m", None), 1)
+            .expect("m");
+        assert_eq!(mine.scope, "locks");
+        let custom = writer
+            .save_node_lock_folder(
+                NodeLockFolderInput {
+                    scope: Some("custom".to_owned()),
+                    ..folder("c", None)
+                },
+                2,
+            )
+            .expect("c");
+        assert_eq!(custom.scope, "custom");
+        let sub = writer
+            .save_node_lock_folder(folder("s", Some("c")), 3)
+            .expect("s");
+        assert_eq!(sub.scope, "custom", "a subfolder is its parent's tree");
+        let renamed = writer
+            .save_node_lock_folder(
+                NodeLockFolderInput {
+                    name: "Renamed".to_owned(),
+                    scope: Some("locks".to_owned()),
+                    ..folder("c", None)
+                },
+                4,
+            )
+            .expect("rename");
+        assert_eq!(renamed.scope, "custom", "a save keeps the folder's tree");
+        assert!(matches!(
+            writer.save_node_lock_folder(
+                NodeLockFolderInput {
+                    scope: Some("other".to_owned()),
+                    ..folder("x", None)
+                },
+                5,
+            ),
+            Err(Error::OutOfRange(_))
+        ));
+        drop(writer);
+        store.close();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Saved ranges: saved, listed by name, replaced by id, deleted; a range
+    /// that is not 1,326 weights in [0, 1] is refused.
+    #[test]
+    fn range_presets_round_trip() {
+        let dir = scratch("range-presets");
+        let store = Store::open(dir.join(crate::FILE_NAME)).expect("store");
+        let writer = store.writer().expect("writer");
+        let reader = store.reader();
+        assert!(reader.range_presets().expect("empty").is_empty());
+        let mut weights = vec![0.0; RANGE_COMBOS];
+        weights[0] = 1.0;
+        weights[7] = 0.25;
+        let saved = writer
+            .save_range_preset("b".into(), "  UTG open  ".into(), weights.clone(), 10)
+            .expect("save");
+        assert_eq!(saved.name, "UTG open");
+        assert_eq!(saved.weights, weights);
+        writer
+            .save_range_preset("a".into(), "BB defend".into(), vec![0.5; RANGE_COMBOS], 20)
+            .expect("save");
+        let again = writer
+            .save_range_preset("b".into(), "UTG open 2".into(), vec![1.0; RANGE_COMBOS], 30)
+            .expect("replace");
+        assert_eq!((again.created_at, again.updated_at), (10, 30));
+        let names: Vec<String> = reader
+            .range_presets()
+            .expect("list")
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
+        assert_eq!(names, ["BB defend", "UTG open 2"]);
+        for bad in [
+            vec![0.0; 3],
+            vec![1.5; RANGE_COMBOS],
+            vec![f64::NAN; RANGE_COMBOS],
+        ] {
+            assert!(matches!(
+                writer.save_range_preset("z".into(), "Bad".into(), bad, 40),
+                Err(Error::OutOfRange(_))
+            ));
+        }
+        assert!(matches!(
+            writer.save_range_preset("z".into(), "  ".into(), vec![0.0; RANGE_COMBOS], 40),
+            Err(Error::OutOfRange(_))
+        ));
+        assert_eq!(
+            writer
+                .delete_range_presets(vec!["a".into(), "nope".into()])
+                .expect("delete"),
+            1
+        );
+        assert_eq!(reader.range_presets().expect("left").len(), 1);
         drop(writer);
         store.close();
         let _ = std::fs::remove_dir_all(&dir);

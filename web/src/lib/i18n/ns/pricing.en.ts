@@ -34,7 +34,7 @@ export const pricingEn = {
   rows: {
     upload: { label: "Upload, convert and replay", note: "Every supported room, manual entry too" },
     perDay: { label: "Hands saved per day", note: "Web upload and desktop sync together" },
-    library: { label: "Hand library" },
+    library: { label: "Hands stored" },
     deleteHands: { label: "Delete hands", note: "One, a selection or all of them" },
     share: { label: "Share hands, forum, polls" },
     graph: { label: "Results graph and basic statistics" },

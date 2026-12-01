@@ -81,6 +81,35 @@ describe("handSpotOf", () => {
     expect(handSpotOf(all, undefined, { kind: "start" })?.approx).toBe("exact");
   });
 
+  it("carries a turn decision on a representative flop onto it, the hero's cards too", () => {
+    const hand = {
+      game: { bigBlind: 2 },
+      actions: [
+        { index: 0, street: "preflop", seat: 1, type: "raise", amount: 6, allIn: false },
+        { index: 1, street: "preflop", seat: 2, type: "call", amount: 6, allIn: false },
+        { index: 2, street: "flop", seat: 2, type: "check", amount: 0, allIn: false },
+        { index: 3, street: "flop", seat: 1, type: "bet", amount: 4, allIn: false },
+        { index: 4, street: "flop", seat: 2, type: "call", amount: 4, allIn: false },
+        { index: 5, street: "turn", seat: 2, type: "bet", amount: 15, allIn: false },
+      ],
+    };
+    const pre = decision(0, 0, "preflop", { chart: { set: SET, line: "fffr" }, holeCards: ["8c", "7c"] });
+    const flop = decision(1, 3, "flop", {
+      board: ["As", "Kh", "7d"],
+      holeCards: ["8c", "7c"],
+      flop: { line: "btn-bb", flop: "AsKh8d", mapped: true },
+    });
+    const turnBet = decision(2, 6, "turn", { board: ["As", "Kh", "7d", "2c"], holeCards: ["8c", "7c"] });
+    const spot = handSpotOf([pre, flop, turnBet], hand, { kind: "action", actionIndex: 6 });
+    expect(spot?.approx).toBe("board");
+    expect(parseSolverParam(spot?.param ?? null)).toMatchObject({
+      flop: "AsKh8d",
+      walk: "x-b33-c-2c-b75",
+      hero: { cards: "7c8c", position: "BTN" },
+      approx: "board",
+    });
+  });
+
   it("names the hand's depth when the set is another", () => {
     const short = decision(0, 3, "preflop", { chart: { set: SET, line: "f" }, effStackBb: 62.4 });
     const spot = handSpotOf([short], undefined, null);

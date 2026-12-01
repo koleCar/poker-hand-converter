@@ -375,18 +375,21 @@
 }
 
 .actionHead {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
 
 /*
- * Graded (#417): every button takes the colour of the grade it would have
- * had as the answer, says how often the reference plays it and for what EV,
- * and draws that frequency as a bar in the action's own colour.
+ * Graded (#417): every button's edge takes the colour of the grade it would
+ * have had as the answer, it says how often the reference plays it and for
+ * what EV, and that frequency fills the button from the start edge with a
+ * soft wash of the action's own colour.
  */
 .action[data-grade] {
-  background: color-mix(in srgb, var(--grade-color) 22%, var(--surface-raised));
+  background: var(--surface-raised);
   box-shadow: inset 0 0 0 2px var(--grade-color);
   color: var(--text-primary);
 }
@@ -416,6 +419,8 @@
 }
 
 .actionInfo {
+  position: relative;
+  z-index: 1;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
@@ -423,10 +428,33 @@
 
 .actionFreq {
   position: absolute;
-  inset-block-end: 0;
+  inset-block: 0;
   inset-inline-start: 0;
-  block-size: 4px;
-  background: var(--tone);
+  background: color-mix(in srgb, var(--tone) 30%, transparent);
+  pointer-events: none;
+  transform-origin: left center;
+  animation: rail-trainer-fill 550ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* The fold tone is a grey close to the surface: it needs more of itself to show. */
+.action[data-action="fold"] .actionFreq {
+  background: color-mix(in srgb, var(--tone) 75%, transparent);
+}
+
+.actionFreq:dir(rtl) {
+  transform-origin: right center;
+}
+
+@keyframes rail-trainer-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actionFreq {
+    animation: none;
+  }
 }
 
 /* ------------------------------------------------------------- feedback */
@@ -1051,6 +1079,7 @@
 }
 
 .spot[data-compact] {
+  container-type: inline-size;
   padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2);
@@ -1135,8 +1164,23 @@
   border-radius: var(--radius-3);
 }
 
+/* Two to four tables: each box takes its height from its own width (the
+   spot is the container), so the felt keeps one wide shape at every window
+   size instead of a short strip (a low window) or a square token. Still one
+   height per table for every spot and state, since the width does not change
+   on an answer. The floor is what the replayer's cards need: it sizes them
+   from the felt's height less about 10.5rem of plates, so a lower box draws
+   the hand at a few pixels. */
 .table[data-compact] {
-  --trainer-table-block: clamp(11rem, 30svh, 17rem);
+  --trainer-table-block: clamp(15.5rem, 100cqi / 2.2, 22rem);
+}
+
+/* Edge to edge: the felt takes the stage's whole width at every size instead
+   of stopping at the shape's widest ratio. Sizes are in `u` (the felt's
+   shorter side), so a wider felt only spreads the seats apart. `cqi` here
+   measures the stage, the container this box is sized by. */
+.table [class~="rp__fit"] {
+  inline-size: 100cqi;
 }
 
 /* Positions name the seats; the trainer's screen names are left empty. */
@@ -1497,16 +1541,6 @@
 }
 
 .chevron {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-xs);
-}
-
-.locked {
-  display: inline-flex;
-  flex: 1 1 16rem;
-  align-items: center;
-  gap: var(--space-1);
-  min-inline-size: 0;
   color: var(--text-tertiary);
   font-size: var(--font-size-xs);
 }
@@ -2439,26 +2473,11 @@
     display: none;
   }
 
-  /* The session's name and the settings on one line, its fixed settings
-     as one quiet line under them. */
+  /* The session's name and the settings on one line. */
   .top {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-2);
-  }
-
-  .top > .locked {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .top > .locked svg {
-    margin-inline-end: var(--space-1);
-    vertical-align: -1px;
   }
 
   .sessionName {
@@ -2589,15 +2608,6 @@
 .goal {
   display: grid;
   gap: var(--space-1);
-  padding-block-end: var(--space-2);
-  border-block-end: 1px solid var(--border-subtle);
-}
-
-.goalHead {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-xs);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
 }
 
 .goalRows {

@@ -167,6 +167,41 @@ fn nodelock_matches_the_reference() {
     }
 }
 
+/// A custom spot's solve (docs/CUSTOM-SOLVER.md): the user's own flop
+/// solved with no lock and no baseline. Same chunk bytes as the TypeScript
+/// reference, at 1 and 3 threads; a lock that would need a baseline is
+/// refused without one.
+#[test]
+fn custom_solve_matches_the_reference() {
+    use std::sync::atomic::AtomicBool;
+
+    use rail_solver::nodelock::{NodelockRequest, run_nodelock};
+
+    let fx = load("custom");
+    for threads in [1, 3] {
+        let mut request: NodelockRequest = serde_json::from_value(fx["request"].clone()).unwrap();
+        assert!(request.baseline.is_none());
+        request.threads = Some(threads);
+        let out = run_nodelock(&request, &AtomicBool::new(false), |_| {}).unwrap();
+        let want = bytes(&fx["expect"]["chunk"]);
+        let pct = f64s(&fx["expect"]["exploitabilityPct"])[0];
+        eprintln!(
+            "custom solve ({threads} threads): exploitability {} vs {pct}, bytes identical {}",
+            out.stats.exploitability_pct,
+            out.chunk == want
+        );
+        assert!((out.stats.exploitability_pct - pct).abs() <= 1e-3);
+        assert_eq!(out.chunk, want, "the custom solve's chunk");
+    }
+
+    // A flop lock with earlier nodes needs the chunk they freeze at.
+    let lock = load("nodelock");
+    let mut request: NodelockRequest =
+        serde_json::from_value(lock["flop"]["request"].clone()).unwrap();
+    request.baseline = None;
+    assert!(run_nodelock(&request, &AtomicBool::new(false), |_| {}).is_err());
+}
+
 /// Warm starts (§2.5): a lock, then another on the same spot, solved on one
 /// kept solver. Each step must give the TypeScript reference's chunk (its
 /// FNV hash) and the worker engine's strategies, and go

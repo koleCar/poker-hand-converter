@@ -96,12 +96,24 @@ describe("a hand's walk to a decision", () => {
     const link = solverLinkOf([preflop, flop, river], river, hand);
     expect(link).toEqual({ set: "nlhe-cash-6max-100bb", line: "fffrfc", flop: "AsKh7d", walk: "x-b33-c-2c-x-b75-c-9s-x", exact: true });
 
-    // Read from a representative flop: the hand's turn and river are not on it, so the walk stops at the turn's deal.
+    // Read from a representative flop: the hand is carried onto it - A♠K♥7♦ onto A♠K♥8♦, 7 → 8 and 8 → 7 by rank, suits kept.
     const mapped = { ...flop, facts: { ...flop.facts, flop: { ...flopFacts, flop: "AsKh8d", mapped: true } } } as unknown as DecisionAnalysis;
-    expect(solverLinkOf([preflop, mapped, river], river, hand)).toEqual({
+    const withCards = { ...river, facts: { ...river.facts, holeCards: ["8c", "7c"] } } as unknown as DecisionAnalysis;
+    expect(solverLinkOf([preflop, mapped, withCards], withCards, hand)).toEqual({
       set: "nlhe-cash-6max-100bb",
       line: "fffrfc",
       flop: "AsKh8d",
+      walk: "x-b33-c-2c-x-b75-c-9s-x",
+      exact: true,
+      carried: { cards: "7c8c" },
+    });
+
+    // Flops of different patterns (never in one class): the walk stops at the turn's deal.
+    const unmatched = { ...flop, facts: { ...flop.facts, flop: { ...flopFacts, flop: "AsKs8d", mapped: true } } } as unknown as DecisionAnalysis;
+    expect(solverLinkOf([preflop, unmatched, river], river, hand)).toEqual({
+      set: "nlhe-cash-6max-100bb",
+      line: "fffrfc",
+      flop: "AsKs8d",
       walk: "x-b33-c",
       exact: false,
     });

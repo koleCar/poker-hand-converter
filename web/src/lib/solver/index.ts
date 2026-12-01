@@ -24,6 +24,7 @@
  * split.ts        a flop solve split over turn cards, bit-identical (nodelock, docs/NODELOCK.md §2.2)
  * nodelock.ts     the nodelock model (LockSet, lockHash) and the locked solve (§1, §2.3-2.4)
  * rangeLock.ts    range locks: the ranges a nodelock solves the flop from (§9)
+ * customSpot.ts   a custom spot: the user's own flop, ranges and sizes, solved as a nodelock with no locks
  * ```
  *
  * **Import rule: this module may import only `lib/phf/types`, `lib/cards` and
@@ -75,6 +76,7 @@ export {
   readLockSet,
   sha256Hex,
   splitLockPath,
+  withCustomSpot,
   withLockRanges,
   type AppliedLocks,
   type BaselineStrategy,
@@ -235,6 +237,26 @@ export {
   type FlopFeatures,
   type FlopMapping,
 } from "./flopSet";
+export {
+  CUSTOM_MAX_RAISES,
+  CUSTOM_MAX_SIZES,
+  CUSTOM_SET,
+  CUSTOM_SPOT_VERSION,
+  CUSTOM_TREE,
+  customBoard,
+  customFlopKey,
+  customFlopSpot,
+  customHeader,
+  customLine,
+  customRanges,
+  customSpotProblems,
+  isCustomSet,
+  readCustomSpot,
+  type CustomSpot,
+  type CustomSpotProblem,
+  type CustomStreet,
+  type CustomTree,
+} from "./customSpot";
 export {
   chunkHeader,
   chunkPath,

@@ -13,7 +13,7 @@
  * rollups); targets, gaps, costs and the spots are held back behind the
  * surface's one-line lock.
  */
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useContext, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 
 import { countIn } from "../hands/format";
 import { useUiStrings, type AnalyticsStrings } from "../i18n";
@@ -23,7 +23,7 @@ import { fixedIn } from "../stats/format";
 import { gapText, statName } from "./findings";
 import { spotName } from "./spot";
 import styles from "./Analytics.module.css";
-import { DrillWayIn } from "./Drill";
+import { DrillWayIn, HandList, SpotHandsContext } from "./Drill";
 import { PendingLine, pendingOf } from "./States";
 import {
   allStatsItems,
@@ -32,6 +32,7 @@ import {
   spotLines,
   trackOf,
   drillQuery,
+  drillSide,
   type AllStatsOrder,
   type AllStatsRow,
   type AllStatsShow,
@@ -274,7 +275,12 @@ function StatRow({
  * the band track, the target band, the cost and "Practise ▸", which opens
  * the Trainer on that spot alone (`drillQuery`). The fold / call / raise
  * split of each spot is the drill-down's ("All spots, sizes and hands").
- * A share or a coded stat says what it counts instead.
+ * Where the surface has the hands (`SpotHandsContext`), a click on a spot
+ * opens its costliest decisions under it, one spot at a time, each hand
+ * opening in the surface's replayer. A spot with too few decisions to say
+ * anything on its own (the checker's `enough`) waits behind "N more spots
+ * with too few hands", grey and without "Practise ▸". A share or a coded
+ * stat says what it counts instead.
  */
 export function StatSpots({
   catalogue,
@@ -299,6 +305,8 @@ export function StatSpots({
   const s = words.screen.stats;
   const lines = useMemo(() => spotLines(catalogue, result, stat.id), [catalogue, result, stat.id]);
   const [all, setAll] = useState(false);
+  const [fewOpen, setFewOpen] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   const box = className ?? styles.detail;
   if (stat.kind !== "rate") {
     return (
@@ -309,6 +317,21 @@ export function StatSpots({
   }
   const checked = result?.stats.find((entry) => entry.id === stat.id);
   const source = checked?.source ? (words.checker.source[checked.source] ?? s.target) : s.target;
+  const enough = lines.filter((line) => line.row.enough);
+  const few = lines.filter((line) => !line.row.enough);
+  const row = (line: (typeof lines)[number], thin: boolean) => (
+    <SpotRow
+      key={line.row.key}
+      catalogue={catalogue}
+      stat={stat}
+      row={line.row}
+      thin={thin}
+      side={line.row.direction ?? drillSide(checked ?? null)}
+      open={open === line.row.key}
+      onToggle={() => setOpen(open === line.row.key ? null : line.row.key)}
+      practiseHref={thin ? undefined : practiseHref}
+    />
+  );
   return (
     <div className={box}>
       {lines.length === 0 ? (
@@ -324,16 +347,21 @@ export function StatSpots({
             <span className={styles.end}>{words.screen.figures.per100(words.screen.figures.bb)}</span>
             <span />
           </div>
-          {(limit === undefined || all ? lines : lines.slice(0, limit)).map((line) => (
-            <SpotRow key={line.row.key} stat={stat} row={line.row} practiseHref={practiseHref} />
-          ))}
+          {enough.length === 0 ? <p className={`${styles.how} ${styles.noneEnough}`}>{s.noneEnough}</p> : null}
+          {(limit === undefined || all ? enough : enough.slice(0, limit)).map((line) => row(line, false))}
+          {fewOpen ? few.map((line) => row(line, true)) : null}
         </>
       )}
       <div className={styles.links}>
         {lines.length > 0 ? <DrillWayIn stat={stat} /> : null}
-        {limit !== undefined && lines.length > limit ? (
+        {limit !== undefined && enough.length > limit ? (
           <button type="button" className={styles.link} aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? s.fewerSpots : s.allSpots(countIn(ui.intlLocale, lines.length))}
+            {all ? s.fewerSpots : s.allSpots(countIn(ui.intlLocale, enough.length))}
+          </button>
+        ) : null}
+        {few.length > 0 ? (
+          <button type="button" className={`${styles.link} ${styles.fewLink}`} aria-expanded={fewOpen} onClick={() => setFewOpen(!fewOpen)}>
+            {fewOpen ? s.hideFewSpots : s.fewSpots(countIn(ui.intlLocale, few.length), few.length)}
           </button>
         ) : null}
       </div>
@@ -341,22 +369,60 @@ export function StatSpots({
   );
 }
 
-function SpotRow({ stat, row, practiseHref }: { stat: CatalogueStat; row: CheckerRow; practiseHref?: ((query: string) => string) | undefined }) {
+function SpotRow({
+  catalogue,
+  stat,
+  row,
+  thin,
+  side,
+  open,
+  onToggle,
+  practiseHref,
+}: {
+  catalogue: Catalogue;
+  stat: CatalogueStat;
+  row: CheckerRow;
+  /** Too few decisions to say anything on its own: grey, listed apart. */
+  thin: boolean;
+  /** Which decisions are the leak's: too many of the stat's action (`high`) or too few. */
+  side: "high" | "low";
+  open: boolean;
+  onToggle: () => void;
+  practiseHref?: ((query: string) => string) | undefined;
+}) {
   const ui = useUiStrings();
   const words = ui.analytics;
   const s = words.screen.stats;
   const locale = ui.intlLocale;
+  const hands = useContext(SpotHandsContext);
   const name = spotName(row.key, words.spot);
   const uncovered = isUncovered(row);
-  const tone = TONE[row.tone] ?? styles.none;
+  const tone = thin ? styles.few : (TONE[row.tone] ?? styles.none);
   const track = trackOf(row.bandLow, row.bandHigh, row.player);
-  const cost = isOff(row.tone) || row.tone === "few" ? costIn(row.cost, locale) : null;
-  const query = drillQuery(stat.id, row.key, null, [], { player: row.player, target: row.target, cost: row.cost, tone: row.tone });
-  return (
-    <div className={styles.spot}>
-      <span className={styles.spotName} title={name}>
-        {name}
-      </span>
+  const cost = !thin && (isOff(row.tone) || row.tone === "few") ? costIn(row.cost, locale) : null;
+  const figures = { player: row.player, target: row.target, cost: row.cost, tone: row.tone };
+  const query = drillQuery(stat.id, row.key, null, [], figures);
+  // The row opens to its hands where the surface has them (only a rate's decisions have a reference).
+  const opens = hands !== null && stat.kind === "rate" && row.n > 0;
+  // A click anywhere on the row but its links opens it; the name is the row's button for the keyboard.
+  const onRow = (event: MouseEvent<HTMLDivElement>) => {
+    if (!opens || (event.target as Element).closest("a")) return;
+    if ((event.target as Element).closest("button") === null) onToggle();
+  };
+  const spotRow = (
+    <div
+      className={`${styles.spot}${thin ? ` ${styles.thin}` : ""}${opens ? ` ${styles.opens}` : ""}${open ? ` ${styles.isOpen}` : ""}`}
+      onClick={onRow}
+    >
+      {opens ? (
+        <button type="button" className={`${styles.spotName} ${styles.spotToggle}`} title={name} aria-expanded={open} onClick={onToggle}>
+          {name}
+        </button>
+      ) : (
+        <span className={styles.spotName} title={name}>
+          {name}
+        </span>
+      )}
       <span className={styles.n}>{countIn(locale, uncovered ? row.opps : row.n)}</span>
       <span className={`${styles.you} ${tone}`}>{row.player === null ? "—" : rateIn(row.player, words, locale)}</span>
       <span className={styles.track}>
@@ -383,6 +449,27 @@ function SpotRow({ stat, row, practiseHref }: { stat: CatalogueStat; row: Checke
         ) : null}
       </span>
     </div>
+  );
+  if (!open || !hands) return spotRow;
+  return (
+    <>
+      {spotRow}
+      <div className={styles.spotHands}>
+        <HandList
+          stat={stat}
+          spot={row.key}
+          size={null}
+          side={side}
+          catalogue={catalogue}
+          examples={hands.examples}
+          examplesKey={hands.examplesKey}
+          renderHandLink={hands.renderHandLink}
+          wrapHands={hands.wrapHands}
+          practiseHref={practiseHref}
+          figures={figures}
+        />
+      </div>
+    </>
   );
 }
 

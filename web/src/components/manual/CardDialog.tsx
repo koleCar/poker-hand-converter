@@ -37,7 +37,10 @@ export function CardDialog({ target, state, update, engine, onClose }: CardDialo
   const status = engine.status;
   const boardMax = status.kind === "needs-board" && !status.runout ? Math.max(BOARD_SIZE[status.street], state.board.length) : 5;
   const max = target.kind === "board" ? boardMax : HOLE_CARDS[state.variant];
-  const title = target.kind === "board" ? t.actions.board : t.players.pickCards(seat?.name ?? "");
+  // A street that needs its cards says which one: the flop is picked, never dealt at random.
+  const boardTitle =
+    status.kind === "needs-board" ? (status.runout ? t.actions.runout : t.actions.dealStreet[status.street]) : t.actions.board;
+  const title = target.kind === "board" ? boardTitle : t.players.pickCards(seat?.name ?? "");
 
   const onChange = (next: string[]) => {
     // Picking the last card a street (or a hand) needs is the end of the job.

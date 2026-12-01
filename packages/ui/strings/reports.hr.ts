@@ -27,6 +27,7 @@ export const reportsUiHr: typeof reportsUiEn = {
       "Ove ruke miješaju turnirske žetone i cash, pa nema rezultata za zbrojiti ni grafa za nacrtati. Filtriraj na jedan format igre.",
     mixedCurrency:
       "Ove ruke obuhvaćaju više valuta, pa su iznosi u novcu izostavljeni; big blindovi se zbrajaju ispravno.",
+    converted: (currency) => `Više valuta: novac preračunat u ${currency} po dnevnom tečaju ECB-a.`,
   },
   evPending: (count) =>
     `Za ${num(count)} all-in ${plural(count, "ruku", "ruke", "ruku")} equity se još računa u pozadini; dotad ${plural(count, "je", "ih", "ih")} EV linija broji po rezultatu.`,

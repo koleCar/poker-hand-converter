@@ -422,4 +422,38 @@ export const handsUiHr: typeof handsUiEn = {
   sortable: (column) => `Poredaj po: ${column.toLowerCase()}`,
   ascending: "uzlazno",
   descending: "silazno",
+  notes: {
+    notes: "Oznake i bilješka",
+    notesSummary: (tags, note) =>
+      [tags === 0 ? null : `${num(tags)} ${plural(tags, "oznaka", "oznake", "oznaka")}`, note ? "bilješka" : null]
+        .filter(Boolean)
+        .join(" i ") || "Još nema oznaka ni bilješke",
+    tags: "Oznake",
+    addTag: "Dodaj oznaku",
+    tagPlaceholder: "Nova oznaka ili odaberi ispod",
+    knownTags: "Tvoje oznake",
+    newTag: (tag) => `Dodaj „${tag}”`,
+    removeTag: (tag) => `Ukloni oznaku „${tag}”`,
+    tagFailed: (reason) => `Oznaka nije spremljena: ${reason}`,
+    note: "Bilješka",
+    notePlaceholder: "Što se dogodilo, što pregledati…",
+    noteSaved: "Spremljeno",
+    noteSaving: "Spremam…",
+    noteFailed: (reason) => `Bilješka nije spremljena: ${reason}`,
+  },
+  markers: {
+    label: "Oznake",
+    presets: {
+      Review: "Za pregled",
+      Mistake: "Greška",
+      Cooler: "Cooler",
+      Bluff: "Blef",
+      "Hero call": "Hero call",
+    },
+    reviewTitle: "Solva se prva u sljedećem krugu solvera, osim ako je spot već solvan",
+    placeholder: "Vlastita oznaka",
+    add: (tag) => `Dodaj „${tag}”`,
+    loading: "Učitavanje…",
+    failed: (reason) => `Oznaka nije spremljena: ${reason}`,
+  },
 };

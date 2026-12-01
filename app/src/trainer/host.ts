@@ -176,7 +176,7 @@ async function openSolver(spot: TrainerSpot): Promise<boolean> {
   const query = new URLSearchParams(
     spotParam(
       { set: link.set, line: link.line, flop: link.flop, node: null, turn: null, path: link.path, walk: link.walk },
-      { cards: spot.cards.join(""), position: spot.hero },
+      { cards: link.cards ?? spot.cards.join(""), position: spot.hero },
     ),
   );
   if (link.approx) query.set("approx", link.approx);

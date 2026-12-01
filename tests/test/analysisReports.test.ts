@@ -48,8 +48,6 @@ import {
 import { actionTotals, GRID_CELLS } from "../../web/src/components/analysis/chartSpots.js";
 import { wilson } from "../../web/src/lib/stats/reliability.js";
 import { chartLibrary, handClassOf, loadCharts, type ChartNode, type ChartSet } from "../../web/src/lib/charts/index.js";
-import { en } from "../../web/src/lib/i18n/en.js";
-import { hr } from "../../web/src/lib/i18n/hr.js";
 import { fileOf as chartFile, fixtureSet, SIX_MAX_100 } from "./charts/support.js";
 
 const FILE = chartFile(SIX_MAX_100);
@@ -413,32 +411,6 @@ describe("postflop roles", () => {
     const callerOop = roles.find((r) => r.role === "caller-oop")!;
     expect(callerOop.vsBet).toEqual({ decisions: 5, fold: 3, call: 2, raise: 0 });
     expect(roles.find((r) => r.role === "caller-ip")!.first.decisions).toBe(0);
-  });
-});
-
-describe("the words", () => {
-  it("names, defines and gives a tip for every stat and verdict in both languages", () => {
-    for (const dict of [en, hr]) {
-      const t = dict.analysis.reports;
-      for (const id of REPORT_STATS) {
-        expect(t.stats.names[id], id).toBeTruthy();
-        expect(t.stats.definitions[id], id).toBeTruthy();
-        expect(t.stats.tips[id], id).toBeTruthy();
-      }
-      for (const verdict of ["in-line", "deviates", "too-few"]) expect(t.verdicts[verdict]).toBeTruthy();
-      for (const action of CHART_ACTIONS) expect(t.actions[action]).toBeTruthy();
-    }
-  });
-
-  it("formats shares and signed gaps the way each language writes them", () => {
-    expect(en.analysis.reports.pct(0.2345)).toBe("23%");
-    expect(en.analysis.reports.pct(0.061)).toBe("6.1%");
-    expect(en.analysis.reports.points(0.041)).toBe("+4.1 pts");
-    expect(en.analysis.reports.points(-0.17)).toBe("−17 pts");
-    expect(hr.analysis.reports.pct(0.061)).toBe("6,1 %");
-    expect(hr.analysis.reports.points(-0.053)).toBe("−5,3 p. b.");
-    expect(hr.analysis.reports.sample(1274, 1232)).toBe("Ocijenjenih odluka: 1.274, u 1.232 ruke");
-    expect(hr.analysis.reports.sample(5, 1)).toBe("Ocijenjenih odluka: 5, u 1 ruci");
   });
 });
 

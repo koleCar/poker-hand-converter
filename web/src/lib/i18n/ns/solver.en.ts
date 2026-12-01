@@ -32,7 +32,7 @@ const size = (value: number) => {
 const tableName = (players: number) => (players === 2 ? "Heads-up" : players === 9 ? "9-max" : "6-max");
 
 export const solverEn = {
-  heading: "Solver library",
+  heading: "Solver",
   intro: "Rail's own solves: build the preflop line seat by seat, pick a flop, and walk the flop's decisions.",
   unavailable: "The solver library is not set up on this server.",
   /** The loader while the table's charts and the library's list of flops arrive. */
@@ -236,9 +236,9 @@ export const solverEn = {
     include: "Include",
     exclude: "Exclude",
     clear: "Clear",
-    offsuit: "Offsuit",
+    single: "Single",
     suited: "Suited",
-    suit: (suit: string, suited: boolean) => (suited ? `Suited ${suit}${suit}` : `Offsuit with a ${suit}`),
+    suit: (suit: string, suited: boolean) => (suited ? `Suited ${suit}${suit}` : `At least one ${suit}`),
     andAbove: (label: string) => `${label} and everything above it`,
     forPlayer: (position: string) => `Shares of ${position}'s range at this decision`,
     /** Compare with GTO: the rows' last figure. */

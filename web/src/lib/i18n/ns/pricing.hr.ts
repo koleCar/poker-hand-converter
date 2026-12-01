@@ -30,7 +30,7 @@ export const pricingHr: Dict["pricing"] = {
   rows: {
     upload: { label: "Učitavanje, konverzija i replay", note: "Sve podržane sobe, i ručni unos" },
     perDay: { label: "Spremljenih ruku dnevno", note: "Web učitavanje i desktop sinkronizacija zajedno" },
-    library: { label: "Biblioteka ruku" },
+    library: { label: "Spremljene ruke" },
     deleteHands: { label: "Brisanje ruku", note: "Jedne, odabranih ili svih" },
     share: { label: "Dijeljenje ruku, forum, ankete" },
     graph: { label: "Graf rezultata i osnovna statistika" },

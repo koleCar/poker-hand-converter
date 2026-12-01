@@ -70,6 +70,19 @@
 //! something here, [`SyncWorker::on_hud_layouts`]' hook runs (the app tells
 //! the HUD `layout_changed`). A failure there backs the HUD part off on its
 //! own and never holds up the hands.
+//!
+//! **Tags, notes and saved filters** (web parity S1, `rail_store::marks_sync`),
+//! the same way: every pass sends the rows written here since the last sync
+//! (`put_hand_annotations`, `put_saved_filters`; tombstones included, in
+//! batches of the server's size), and every [`SyncConfig::marks_pull_every`]
+//! (and with each hands pull) takes the account's rows changed since the
+//! stored cursor (`hand_annotations_since`, `saved_filters_since`; `kv`
+//! `sync.marks.<user>`, `sync.filters.<user>`) - **last writer wins by
+//! `updated_at`**. A row the server would refuse (out of its bounds, the
+//! account at its cap) is parked and never holds up the rest; parked rows
+//! go again on "Sync now" (and so at every start). When a pull changed
+//! something here, [`SyncWorker::on_hand_marks`]' hook runs. Its own backoff,
+//! as the HUD's.
 
 use std::collections::VecDeque;
 use std::future::Future;
@@ -78,7 +91,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use rail_store::sync::OWNER_KEY;
-use rail_store::{OutboxEntry, PreparedHand, Reader, Rejection, WriterHandle};
+use rail_store::{
+    FilterRow, MarkRow, MarkSent, OutboxEntry, PreparedHand, Reader, Rejection, WriterHandle,
+};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use tokio::time::Instant;
@@ -113,6 +128,10 @@ pub struct SyncConfig {
     /// hands pull): another computer's edit arrives within this, with no
     /// other event here. One small read of a few hundred rows at most.
     pub hud_pull_every: Duration,
+    /// (S1) Take the account's tags, notes and saved filters back this often
+    /// (and with every hands pull). The server holds back rows younger than
+    /// a minute.
+    pub marks_pull_every: Duration,
     /// Keys per `hands_since` page.
     pub pull_page: u32,
     /// The first wait after a transient failure; doubles to `backoff_max`.
@@ -136,6 +155,7 @@ impl Default for SyncConfig {
             idle_poll: Duration::from_secs(60),
             pull_every: Duration::from_secs(5 * 60),
             hud_pull_every: Duration::from_secs(60),
+            marks_pull_every: Duration::from_secs(60),
             pull_page: 1000,
             backoff_first: Duration::from_secs(5),
             backoff_max: Duration::from_secs(10 * 60),
@@ -471,6 +491,8 @@ struct Shared {
     on_change: Box<dyn Fn() + Send + Sync>,
     /// (R3.9) Called when a pull changed the HUD's layouts here.
     on_hud: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// (S1) Called when a pull changed tags, notes or saved filters here.
+    on_marks: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl Shared {
@@ -545,6 +567,7 @@ impl SyncWorker {
             room: Mutex::new(None),
             on_change,
             on_hud: Mutex::new(None),
+            on_marks: Mutex::new(None),
         });
         let store = Arc::new(store);
         let task = SyncTask {
@@ -565,6 +588,9 @@ impl SyncWorker {
             hud_at: None,
             hud_failures: 0,
             hud_pull_at: None,
+            marks_at: None,
+            marks_failures: 0,
+            marks_pull_at: None,
             plan_refused: None,
             pacer: Pacer::default(),
             meter: Meter::default(),
@@ -597,6 +623,16 @@ impl SyncWorker {
         *self
             .shared
             .on_hud
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(hook));
+    }
+
+    /// (S1) Run `hook` whenever a pull changed tags, notes or saved filters
+    /// here (another computer's, or the web's).
+    pub fn on_hand_marks(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self
+            .shared
+            .on_marks
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(hook));
     }
@@ -741,6 +777,12 @@ pub struct SyncTask<A> {
     hud_failures: u32,
     /// (R3.9) The next pull of the HUD's layouts (`None`: at the next pass).
     hud_pull_at: Option<Instant>,
+    /// (S1) The tags, notes and saved filters wait until then after a
+    /// failure (`Some(now)`: more to send at once), and how many in a row.
+    marks_at: Option<Instant>,
+    marks_failures: u32,
+    /// (S1) Their next pull (`None`: at the next pass).
+    marks_pull_at: Option<Instant>,
     /// (R6.4) The server refused this account with `PT402`: (user id,
     /// feature). Nothing is sent for that account until the plan is checked
     /// again, "Sync now", or another account signs in.
@@ -935,6 +977,15 @@ impl<A: SyncAccount> SyncTask<A> {
         if self.shared.now.swap(false, Ordering::SeqCst) {
             self.retry_at = None;
             self.pull_at = None;
+            // (S1) The rows the server refused go once more (a cap may have
+            // room again, a newer server may take them).
+            self.marks_at = None;
+            self.marks_pull_at = None;
+            match blocking(&self.store, |s| s.writer()?.sync_unpark()).await {
+                Ok(0) => {}
+                Ok(n) => log::info!("sync: {n} refused tags, notes or filters sent again"),
+                Err(error) => log::warn!("sync: sending refused marks again: {error}"),
+            }
             self.probe = false;
             self.plan_refused = None;
             // A full library is tried once more (hands may have been
@@ -1016,6 +1067,8 @@ impl<A: SyncAccount> SyncTask<A> {
         }
         let hud_pull_due = pull_due || self.hud_pull_at.is_none_or(|at| at <= Instant::now());
         self.sync_hud(&user, hud_pull_due).await;
+        let marks_pull_due = pull_due || self.marks_pull_at.is_none_or(|at| at <= Instant::now());
+        self.sync_marks(&user, marks_pull_due).await;
         let outbox = self.refresh_counts().await.unwrap_or(0);
         if matches!(
             self.status().phase,
@@ -1035,6 +1088,15 @@ impl<A: SyncAccount> SyncTask<A> {
         }
         if let Some(hud_pull_at) = self.hud_pull_at {
             next = next.min(hud_pull_at.max(self.hud_at.unwrap_or(hud_pull_at)));
+        }
+        if let Some(marks_pull_at) = self.marks_pull_at {
+            next = next.min(marks_pull_at.max(self.marks_at.unwrap_or(marks_pull_at)));
+        }
+        // (S1) More rows to send than one pass sends: the next pass now.
+        if self.marks_failures == 0
+            && let Some(marks_at) = self.marks_at
+        {
+            next = next.min(marks_at);
         }
         Halt::Until(next)
     }
@@ -1688,6 +1750,381 @@ impl<A: SyncAccount> SyncTask<A> {
         Ok(applied.applied > 0)
     }
 
+    /// (S1) Tags, notes and saved filters: send what changed here; with a
+    /// pull, take the account's rows back. A failure backs this part off on
+    /// its own.
+    async fn sync_marks(&mut self, user: &SyncUser, pull: bool) {
+        if self.halted() || self.marks_at.is_some_and(|at| at > Instant::now()) {
+            return;
+        }
+        match self.marks_rounds(user, pull).await {
+            Ok((more, changed)) => {
+                self.marks_failures = 0;
+                self.marks_at = more.then(Instant::now);
+                if pull {
+                    self.marks_pull_at = Some(Instant::now() + self.config.marks_pull_every);
+                }
+                if changed {
+                    let hook = self
+                        .shared
+                        .on_marks
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .clone();
+                    if let Some(hook) = hook {
+                        hook();
+                    }
+                }
+            }
+            Err(error) => {
+                log::info!("sync: tags, notes and filters: {error}");
+                self.marks_failures = self.marks_failures.saturating_add(1);
+                let first = match error {
+                    IngestError::RateLimited { .. } => self.config.rate_limit_first,
+                    _ => self.config.backoff_first,
+                };
+                let wait = backoff(first, self.config.backoff_max, self.marks_failures);
+                self.marks_at = Some(Instant::now() + wait);
+            }
+        }
+    }
+
+    /// One send (and pull): whether more rows wait to be sent, and whether
+    /// a pulled row changed something here.
+    async fn marks_rounds(
+        &mut self,
+        user: &SyncUser,
+        pull: bool,
+    ) -> Result<(bool, bool), IngestError> {
+        let mut more = false;
+        for _ in 0..MARK_PUTS_PER_PASS {
+            if self.halted() {
+                return Ok((true, false));
+            }
+            let sent = self.push_marks(user).await?;
+            if sent == 0 {
+                break;
+            }
+            more = sent >= crate::ingest::MARK_ROWS_PER_PUT;
+            if !more {
+                break;
+            }
+        }
+        let mut more_filters = false;
+        for _ in 0..MARK_PUTS_PER_PASS {
+            let sent = self.push_filters(user).await?;
+            more_filters = sent >= crate::ingest::FILTER_ROWS_PER_PUT;
+            if !more_filters {
+                break;
+            }
+        }
+        if !pull {
+            return Ok((more || more_filters, false));
+        }
+        let marks = self.pull_marks(user).await?;
+        let filters = self.pull_filters(user).await?;
+        Ok((more || more_filters, marks + filters > 0))
+    }
+
+    /// Send one batch of the tag and note rows written here. Returns how
+    /// many were read (0: none left).
+    async fn push_marks(&mut self, user: &SyncUser) -> Result<usize, IngestError> {
+        let limit = u32::try_from(crate::ingest::MARK_ROWS_PER_PUT).unwrap_or(u32::MAX);
+        let dirty = blocking(&self.store, move |s| s.reader.marks_sync_dirty(limit))
+            .await
+            .map_err(store_error)?;
+        let read = dirty.len();
+        let now = now_ms();
+        let (rows, out): (Vec<_>, Vec<_>) = dirty
+            .into_iter()
+            .partition(|row| crate::ingest::mark_fits(row, now));
+        if !out.is_empty() {
+            log::warn!(
+                "sync: {} tags or notes are out of the server's bounds; kept here only",
+                out.len()
+            );
+            let sent = out.iter().map(MarkRow::sent).collect();
+            blocking(&self.store, move |s| s.writer()?.marks_sync_park(sent))
+                .await
+                .map_err(store_error)?;
+        }
+        // A batch the server refuses whole (a row out of its bounds after
+        // all) is halved until the row is found and parked; at the
+        // account's cap the new rows are parked and the tombstones go alone.
+        let mut stack = vec![rows];
+        while let Some(rows) = stack.pop() {
+            if rows.is_empty() {
+                continue;
+            }
+            let as_user = AsUser {
+                account: &self.account,
+                user_id: &user.user_id,
+            };
+            let outcome = self.client.put_hand_annotations_as(&as_user, &rows).await;
+            let sent: Vec<MarkSent> = rows.iter().map(MarkRow::sent).collect();
+            match outcome {
+                Ok(older) => {
+                    log::info!(
+                        "sync: {} tags and notes sent ({older} older than the server's)",
+                        rows.len()
+                    );
+                    blocking(&self.store, move |s| s.writer()?.marks_sync_pushed(sent))
+                        .await
+                        .map_err(store_error)?;
+                }
+                // A row out of bounds: halve. (At the cap, halving would
+                // spend a call per row: the next arm parks the new rows.)
+                Err(error @ IngestError::Refused { .. })
+                    if refuses_rows(&error) && rows.len() > 1 =>
+                {
+                    let mut rows = rows;
+                    let half = rows.split_off(rows.len() / 2);
+                    stack.push(half);
+                    stack.push(rows);
+                }
+                Err(error) if refuses_rows(&error) => {
+                    let (tombstones, live): (Vec<_>, Vec<_>) =
+                        rows.into_iter().partition(|row| row.deleted);
+                    let capped = !live.is_empty() && !tombstones.is_empty();
+                    log::warn!(
+                        "sync: the server refused {} tags or notes (the account's cap, or out of its bounds); kept here only",
+                        live.len() + if capped { 0 } else { tombstones.len() }
+                    );
+                    let parked: Vec<MarkSent> = if capped {
+                        stack.push(tombstones);
+                        live.iter().map(MarkRow::sent).collect()
+                    } else {
+                        live.iter().chain(&tombstones).map(MarkRow::sent).collect()
+                    };
+                    blocking(&self.store, move |s| s.writer()?.marks_sync_park(parked))
+                        .await
+                        .map_err(store_error)?;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(read)
+    }
+
+    /// Send one batch of the saved filters written here. Returns how many
+    /// were read (0: none left).
+    async fn push_filters(&mut self, user: &SyncUser) -> Result<usize, IngestError> {
+        let limit = u32::try_from(crate::ingest::FILTER_ROWS_PER_PUT).unwrap_or(u32::MAX);
+        let dirty = blocking(&self.store, move |s| s.reader.filters_sync_dirty(limit))
+            .await
+            .map_err(store_error)?;
+        let read = dirty.len();
+        let now = now_ms();
+        let mut rows = Vec::with_capacity(read);
+        let mut out = Vec::new();
+        for row in dirty {
+            match crate::ingest::filter_body(&row, now) {
+                Some(body) => rows.push((row, body)),
+                None => out.push((row.id, row.updated_at)),
+            }
+        }
+        if !out.is_empty() {
+            log::warn!(
+                "sync: {} saved filters are out of the server's bounds; kept here only",
+                out.len()
+            );
+            blocking(&self.store, move |s| s.writer()?.filters_sync_park(out))
+                .await
+                .map_err(store_error)?;
+        }
+        let mut stack = vec![rows];
+        while let Some(rows) = stack.pop() {
+            if rows.is_empty() {
+                continue;
+            }
+            let as_user = AsUser {
+                account: &self.account,
+                user_id: &user.user_id,
+            };
+            match self.client.put_saved_filters_as(&as_user, &rows).await {
+                Ok(answer) => {
+                    let replaced = answer.iter().filter(|a| a.deleted).count();
+                    log::info!(
+                        "sync: {} saved filters sent ({replaced} tombstones now)",
+                        rows.len()
+                    );
+                    // The answer is in the order sent; a row it lacks keeps
+                    // its mark and goes again.
+                    let pushed: Vec<(String, i64, bool)> = rows
+                        .iter()
+                        .filter_map(|(row, _)| {
+                            let a = answer.iter().find(|a| a.id == row.id)?;
+                            Some((row.id.clone(), row.updated_at, a.deleted))
+                        })
+                        .collect();
+                    blocking(&self.store, move |s| {
+                        s.writer()?.filters_sync_pushed(pushed)
+                    })
+                    .await
+                    .map_err(store_error)?;
+                }
+                // A row out of bounds: halve. (At the cap, halving would
+                // spend a call per row: the next arm parks the new rows.)
+                Err(error @ IngestError::Refused { .. })
+                    if refuses_rows(&error) && rows.len() > 1 =>
+                {
+                    let mut rows = rows;
+                    let half = rows.split_off(rows.len() / 2);
+                    stack.push(half);
+                    stack.push(rows);
+                }
+                Err(error) if refuses_rows(&error) => {
+                    let (tombstones, live): (Vec<_>, Vec<_>) =
+                        rows.into_iter().partition(|(row, _)| row.deleted);
+                    let capped = !live.is_empty() && !tombstones.is_empty();
+                    log::warn!(
+                        "sync: the server refused {} saved filters (the account's cap, or out of its bounds); kept here only",
+                        live.len() + if capped { 0 } else { tombstones.len() }
+                    );
+                    let parked: Vec<(String, i64)> = if capped {
+                        let parked = live
+                            .iter()
+                            .map(|(row, _)| (row.id.clone(), row.updated_at))
+                            .collect();
+                        stack.push(tombstones);
+                        parked
+                    } else {
+                        live.iter()
+                            .chain(&tombstones)
+                            .map(|(row, _)| (row.id.clone(), row.updated_at))
+                            .collect()
+                    };
+                    blocking(&self.store, move |s| s.writer()?.filters_sync_park(parked))
+                        .await
+                        .map_err(store_error)?;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(read)
+    }
+
+    /// Take the account's tag and note rows changed since the cursor
+    /// (`kv` `sync.marks.<user>`), page by page, each page with the cursor
+    /// in one transaction. Returns how many changed something here.
+    async fn pull_marks(&mut self, user: &SyncUser) -> Result<u64, IngestError> {
+        let cursor_key = format!("sync.marks.{}", user.user_id);
+        let lookup = cursor_key.clone();
+        let mut cursor: Option<MarkCursor> = blocking(&self.store, move |s| s.reader.kv(&lookup))
+            .await
+            .map_err(store_error)?
+            .and_then(|text| serde_json::from_str(&text).ok());
+        let mut changed = 0;
+        for _ in 0..MARK_PAGES_PER_PASS {
+            if self.halted() || self.account.user().as_ref() != Some(user) {
+                break;
+            }
+            let as_user = AsUser {
+                account: &self.account,
+                user_id: &user.user_id,
+            };
+            let after = cursor.as_ref().map(|c| (c.synced_at.as_str(), c.seq));
+            let page = self
+                .client
+                .hand_annotations_since_as(&as_user, after, crate::ingest::MARK_ROWS_PER_PAGE)
+                .await?;
+            let Some(last) = page.last() else {
+                break;
+            };
+            let next = MarkCursor {
+                synced_at: last.synced_at.clone(),
+                seq: last.seq,
+            };
+            let full = page.len() >= crate::ingest::MARK_ROWS_PER_PAGE as usize;
+            let total = page.len();
+            let rows: Vec<MarkRow> = page
+                .into_iter()
+                .filter_map(crate::ingest::RemoteMark::into_row)
+                .collect();
+            let unknown = total - rows.len();
+            let value = serde_json::to_string(&next).unwrap_or_default();
+            let key = cursor_key.clone();
+            let merge = blocking(&self.store, move |s| {
+                s.writer()?.marks_sync_apply(rows, Some((key, value)))
+            })
+            .await
+            .map_err(store_error)?;
+            if merge.applied > 0 || merge.refused > 0 || unknown > 0 {
+                log::info!(
+                    "sync: tags and notes pulled: {} taken, {} kept, {} unreadable",
+                    merge.applied,
+                    merge.kept,
+                    merge.refused + unknown as u64
+                );
+            }
+            changed += merge.applied;
+            cursor = Some(next);
+            if !full {
+                break;
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Take the account's saved filters changed since the cursor (`kv`
+    /// `sync.filters.<user>`), as [`SyncTask::pull_marks`].
+    async fn pull_filters(&mut self, user: &SyncUser) -> Result<u64, IngestError> {
+        let cursor_key = format!("sync.filters.{}", user.user_id);
+        let lookup = cursor_key.clone();
+        let mut cursor: Option<MarkCursor> = blocking(&self.store, move |s| s.reader.kv(&lookup))
+            .await
+            .map_err(store_error)?
+            .and_then(|text| serde_json::from_str(&text).ok());
+        let mut changed = 0;
+        for _ in 0..MARK_PAGES_PER_PASS {
+            if self.halted() || self.account.user().as_ref() != Some(user) {
+                break;
+            }
+            let as_user = AsUser {
+                account: &self.account,
+                user_id: &user.user_id,
+            };
+            let after = cursor.as_ref().map(|c| (c.synced_at.as_str(), c.seq));
+            let page = self
+                .client
+                .saved_filters_since_as(&as_user, after, crate::ingest::MARK_ROWS_PER_PAGE)
+                .await?;
+            let Some(last) = page.last() else {
+                break;
+            };
+            let next = MarkCursor {
+                synced_at: last.synced_at.clone(),
+                seq: last.seq,
+            };
+            let full = page.len() >= crate::ingest::MARK_ROWS_PER_PAGE as usize;
+            let rows: Vec<FilterRow> = page
+                .into_iter()
+                .map(crate::ingest::RemoteFilter::into_row)
+                .collect();
+            let value = serde_json::to_string(&next).unwrap_or_default();
+            let key = cursor_key.clone();
+            let merge = blocking(&self.store, move |s| {
+                s.writer()?.filters_sync_apply(rows, Some((key, value)))
+            })
+            .await
+            .map_err(store_error)?;
+            if merge.applied > 0 || merge.refused > 0 {
+                log::info!(
+                    "sync: saved filters pulled: {} taken, {} kept, {} unreadable",
+                    merge.applied,
+                    merge.kept,
+                    merge.refused
+                );
+            }
+            changed += merge.applied;
+            cursor = Some(next);
+            if !full {
+                break;
+            }
+        }
+        Ok(changed)
+    }
+
     /// (Hand deletion) Send what was deleted here: a "delete every hand"
     /// (called until the server is done), then the keys deleted one by one
     /// ([`DELETE_KEYS_PER_CALL`] a call). `Some`: stop the pass.
@@ -2052,6 +2489,44 @@ fn server_ms(text: &str) -> Option<i64> {
     let minutes: i64 = offset.get(4..6)?.parse().ok()?;
     let local = rail_store::time::ms_from_iso(&format!("{at}Z"))?;
     Some(local - sign * (hours * 60 + minutes) * 60_000)
+}
+
+/// (S1) Where a pull of tags and notes, or of saved filters, stopped.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MarkCursor {
+    synced_at: String,
+    seq: i64,
+}
+
+/// (S1) Calls of each `put_*` a pass makes at most (the rest go next
+/// pass, at once): the hands' own sync is not held up behind a first
+/// upload of many tags.
+const MARK_PUTS_PER_PASS: usize = 20;
+/// (S1) Pages of each pull a pass reads at most.
+const MARK_PAGES_PER_PASS: usize = 20;
+
+/// (S1) The server refused the rows themselves - one out of its bounds
+/// (`22023` and kin, HTTP 400) or the account at its cap (`53400` that is
+/// no rate limit) - not the call: halving the batch finds them. Anything
+/// else (a missing function, a 403, the network) is the call's, and waits.
+fn refuses_rows(error: &IngestError) -> bool {
+    match error {
+        IngestError::RateLimited { window } => *window == RateWindow::Unknown,
+        IngestError::Refused { status, code } => {
+            *status == 400
+                && matches!(
+                    code.as_str(),
+                    "22023" | "22P02" | "22001" | "23502" | "23514"
+                )
+        }
+        _ => false,
+    }
+}
+
+/// A store failure as the sync's (transient: tried again).
+fn store_error(error: rail_store::Error) -> IngestError {
+    IngestError::Transient(format!("the local store: {error}"))
 }
 
 /// Where the pull stopped: the last row's `(created_at, id)`.

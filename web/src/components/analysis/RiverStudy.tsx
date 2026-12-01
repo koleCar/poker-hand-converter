@@ -28,7 +28,7 @@
 
 "use client";
 
-import { GridZoom, aggressiveFirst, zoomAnchor, type ZoomAction, type ZoomAnchor } from "@rail/ui/charts/ComboZoom";
+import { GridZoom, aggressiveFirst, weightedCount, zoomAnchor, type ZoomAction, type ZoomAnchor } from "@rail/ui/charts/ComboZoom";
 import { RailLoader } from "@rail/ui/loader/RailLoader";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -442,12 +442,12 @@ function RiverGrid({ study, labels, classes }: { study: Study; labels: string[];
           <GridZoom
             anchor={zoom}
             name={GRID_CELLS[zoom.cell].name}
-            count={study.combos.filter((c) => c.cell === zoom.cell && c.weight > 0).length}
+            count={weightedCount(study.cells[zoom.cell].combos)}
             freq={study.cells[zoom.cell].freq}
             combos={study.combos
               .filter((c) => c.cell === zoom.cell && c.weight > 0)
               .sort((x, y) => SUIT_ORDER.indexOf(x.cards[1]) - SUIT_ORDER.indexOf(y.cards[1]) || SUIT_ORDER.indexOf(x.cards[3]) - SUIT_ORDER.indexOf(y.cards[3]))
-              .map((c) => ({ cards: c.cards, freq: c.freq, you: c.cards === study.heroCombo }))}
+              .map((c) => ({ cards: c.cards, freq: c.freq, reach: c.weight, you: c.cards === study.heroCombo }))}
             actions={zoomActions}
             order={order}
             words={zoomT}

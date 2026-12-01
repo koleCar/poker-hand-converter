@@ -16,6 +16,8 @@ export const manualEn = {
   back: "Back to the converter",
   reset: "Start a new hand",
   resetConfirm: "Clear this hand and start a new one?",
+  restart: "Restart",
+  restartConfirm: "Clear the action and the board and start this hand again?",
   restored: "Your unfinished hand was restored from this browser.",
 
   /** The settings bar above the table. */
@@ -23,6 +25,28 @@ export const manualEn = {
     game: "Game",
     stakes: (sb: string, bb: string) => `${sb}/${bb}`,
     effective: (amount: string) => `${amount} effective`,
+    players: "Players",
+    tableSize: (seats: number) => (seats === 2 ? "HU" : String(seats)),
+  },
+
+  /** The stakes picker in the settings bar: a list with a search box. */
+  stakes: {
+    label: "Stakes",
+    search: "Search, or type a big blind",
+    none: "No stakes match.",
+    custom: (stakes: string) => `Use ${stakes}`,
+  },
+
+  streets: { preflop: "Preflop", flop: "Flop", turn: "Turn", river: "River" },
+
+  /** The panel beside the table. */
+  side: {
+    yourCards: "Your cards",
+    pickYourCards: "Pick your two cards",
+    log: "Hand",
+    logEmpty: "The actions you enter show up here.",
+    logHint: "Click an action to see the table as it was just before it.",
+    you: "You",
   },
 
   /** The felt and the panel beside it. */
@@ -190,6 +214,7 @@ export const manualEn = {
   output: {
     heading: "Your hand",
     notReady: "Finish the action and the result, and the hand appears here.",
+    heroCards: (position: string) => `Pick your cards first${position ? ` (you are ${position})` : ""}, then the hand can be saved.`,
     refused: "The hand could not be built:",
     warnings: "Built with warnings:",
     download: "Download .txt",

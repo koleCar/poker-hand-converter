@@ -9,7 +9,6 @@
  *   statistic `showStat` of the shipped definitions over the server's sums,
  *   the money the server withheld shown as no value, the graph's money lines,
  *   rooms named, a stake's symbol.
- * - The opponents panel's scope from the screen's filter (`opponentsScope`).
  * - The breakdown table, the starting-hand grid and the screen's first render
  *   to markup (React from the web's install) with reports shaped as each
  *   surface sends them, in English and Croatian.
@@ -30,7 +29,7 @@ import { Breakdown } from "@rail/ui/reports/Breakdown";
 import { HandMatrix } from "@rail/ui/reports/HandMatrix";
 import { BREAKDOWN_COLUMNS, type Report, type ReportSource, type StatGroup } from "@rail/ui/reports/model";
 import { ReportStats } from "@rail/ui/reports/ReportStats";
-import { ReportsScreen } from "@rail/ui/reports/ReportsScreen";
+import { ReportsScreen, moneyOf } from "@rail/ui/reports/ReportsScreen";
 import { StatTipCard } from "@rail/ui/stats/StatTip";
 import { hasBothKinds } from "@rail/ui/hands/gameKind";
 import { analyticsUiEn } from "@rail/ui/strings/analytics.en";
@@ -44,7 +43,6 @@ import { replayerHr } from "@rail/ui/strings/replayer.hr";
 import { statsUiEn } from "@rail/ui/strings/stats.en";
 import { statsUiHr } from "@rail/ui/strings/stats.hr";
 
-import { opponentsScope } from "../../web/src/components/stats/opponentsScope.js";
 import { WEB_DEFINITIONS, sumsOf, webReportSource } from "../../web/src/lib/db/reportSource.js";
 import { STANDARD_STATS, emptyCounters, emptyMoney, showStat, statById } from "../../web/src/lib/stats/index.js";
 
@@ -202,7 +200,7 @@ describe("the web's ReportSource over the summaries", () => {
     );
     expect(shownOf(report, "allin_ev_bb_per_100").value).toBeCloseTo((12000 / 1000 / 198) * 100, 10);
     expect(report.summary).toMatchObject({ hands: 200, moneyHands: 198, net: 2000, netBbMilli: 10000, evNetBbMilli: 12000 });
-    expect(report.units).toEqual({ mixedKind: false, mixedCurrency: false, currency: "EUR", symbol: "€", minorUnits: 100 });
+    expect(report.units).toEqual({ mixedKind: false, mixedCurrency: false, currency: "EUR", symbol: "€", minorUnits: 100, converted: false });
   });
 
   it("hands the breakdowns over as the app's rows: the breakdown columns, rooms named", async () => {
@@ -279,6 +277,34 @@ describe("the web's ReportSource over the summaries", () => {
     expect(shownOf(mixed, "vpip").text).toBe("23.0");
   });
 
+  it("money the server converted (fxConverted): shown in that currency", async () => {
+    const converted = { ...OPEN, mixedCurrency: true, fxConverted: true, currency: "USD", currencyMinorUnits: 100 };
+    rpc.mockImplementation((name: string) =>
+      Promise.resolve(
+        name === "report_open"
+          ? JSON.parse(JSON.stringify(converted))
+          : { ...GRAPH, mixedCurrency: true, fxConverted: true, currency: "USD", currencyMinorUnits: 100 },
+      ),
+    );
+    const report = await webReportSource("Standard format").report({}, 150);
+    expect(report.units).toMatchObject({ mixedCurrency: true, converted: true, currency: "USD", symbol: "$", minorUnits: 100 });
+    expect(report.summary.net).not.toBeNull();
+    expect(report.graph.mixedCurrency).toBe(false);
+    expect(moneyOf(report.units)).not.toBeNull();
+  });
+
+  it("money across currencies: only when the app converted it into one", () => {
+    const mixed = { mixedKind: false, mixedCurrency: true, currency: null, symbol: null, minorUnits: null };
+    expect(moneyOf(mixed)).toBeNull();
+    const converted = { ...mixed, currency: "USD", symbol: "$", minorUnits: 100, converted: true };
+    const money = moneyOf(converted);
+    expect(money?.minorUnits).toBe(100);
+    expect(money?.format(12.5)).toContain("$");
+    expect(moneyOf({ ...converted, mixedKind: true })).toBeNull();
+    expect(reportsUiEn.units.converted("USD")).toContain("USD");
+    expect(reportsUiHr.units.converted("USD")).toContain("USD");
+  });
+
   it("the breakdowns by situation from report_situations", async () => {
     rpc.mockResolvedValue({
       groups: {
@@ -330,39 +356,6 @@ describe("the web's ReportSource over the summaries", () => {
 
   it("lists every shipped definition", () => {
     expect(WEB_DEFINITIONS.map((definition) => definition.id)).toEqual(STANDARD_STATS.map((stat) => stat.def.id));
-  });
-});
-
-describe("the opponents panel beside the screen", () => {
-  it("follows one room, one game and one stake", () => {
-    expect(opponentsScope({ sites: ["pokerstars"], formats: ["cash"], stakes: ["USD:200"] })).toEqual({
-      filters: { site: "pokerstars", gameFormat: "cash", currency: "USD", bigBlind: 200 },
-      partial: false,
-    });
-    expect(opponentsScope({ formats: ["tournament"], stakes: ["chips"] })).toEqual({
-      filters: { gameFormat: "tournament" },
-      partial: false,
-    });
-  });
-
-  it("says when the filter has chips it does not follow", () => {
-    expect(opponentsScope({ sites: ["a", "b"] }).partial).toBe(true);
-    expect(opponentsScope({ positions: ["BTN"] }).partial).toBe(true);
-    expect(opponentsScope({ from: "2026-10-01T00:00:00.000Z" }).partial).toBe(true);
-    expect(opponentsScope({}).partial).toBe(false);
-  });
-
-  it("never drops the game to every format: several chip formats are the tournaments' kind", () => {
-    expect(opponentsScope({ formats: ["tournament", "sng", "spin"] })).toEqual({
-      filters: { gameKind: "tournament" },
-      partial: false,
-    });
-    // Narrower than every chip format: the tournaments' kind, said to be wider.
-    expect(opponentsScope({ formats: ["sng", "spin"] })).toEqual({
-      filters: { gameKind: "tournament" },
-      partial: true,
-    });
-    expect(opponentsScope({ formats: ["cash"] })).toEqual({ filters: { gameFormat: "cash" }, partial: false });
   });
 });
 

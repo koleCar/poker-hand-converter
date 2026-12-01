@@ -20,7 +20,8 @@
 //! - **Import** ([`import`]): `import_file` runs `rail_core` on a whole file
 //!   and commits it; R1.3's incremental reader sends the same batches.
 //! - **The Hands screen** (R2.7a, [`hand_list`]): the list with its
-//!   filters and counts, "go to hand", notes, tags and saved filters.
+//!   filters and counts, "go to hand", notes, tags and saved filters
+//!   (synced with the account, [`marks_sync`]).
 //! - **Reports** (R2.7b, [`report`]): the win-rate graph, the latest
 //!   session and the breakdowns by situation.
 //! - **Players** (R2.7c, [`players`]): the opponents with their hands and
@@ -59,11 +60,13 @@ pub mod delete;
 pub mod eff_stack;
 pub mod error;
 pub mod facts;
+pub mod fx;
 pub mod game_kind;
 pub mod hand_list;
 pub mod hud;
 pub mod import;
 pub mod leaks;
+pub mod marks_sync;
 pub mod migrate;
 pub mod node_locks;
 pub mod players;
@@ -103,9 +106,11 @@ pub use hud::{
     SeatPosition, StoredLayout,
 };
 pub use import::{FileImport, ImportOptions, import_file};
+pub use marks_sync::{FilterRow, MarkKind, MarkRow, MarkSent, SyncMerge};
 pub use node_locks::{
     NodeLockDeletePreview, NodeLockDeleted, NodeLockFolder, NodeLockFolderInput, NodeLockItem,
     NodeLockItemKind, NodeLockPlace, NodeLockRow, NodeLockSpot, NodeLockStatus, NodeLockStreet,
+    RangePreset,
 };
 pub use players::{GameKind, PlayerList, PlayerNotes, PlayerProfile, PlayerQuery, PlayerRow};
 pub use pool::{PoolFilters, PoolStatSums, PoolSums, PoolTypeSums};

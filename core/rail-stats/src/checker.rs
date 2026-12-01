@@ -156,6 +156,8 @@ pub struct Row {
     pub key: String,
     pub share_of_taken: Option<f64>,
     pub worth: Option<f64>,
+    /// Whether the row's sample says anything on its own ([`row_sample_min`], [`row_half_max`]).
+    pub enough: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weak: Option<bool>,
 }
@@ -295,6 +297,8 @@ struct Judged {
     cost_high: f64,
     cost_low: f64,
     cost: f64,
+    /// The band's half-width, unrounded; `None` with no target.
+    half: Option<f64>,
     raw: Raw,
 }
 
@@ -329,6 +333,7 @@ fn judge(raw: Raw, rules: Rules) -> Judged {
         ..Figures::none()
     };
     let mut cost = 0.0;
+    let mut band_half = None;
     if let (Some(player), Some(target)) = (player, target) {
         let t = (raw.ref_num / raw.ref_den).clamp(0.0, 1.0);
         let half = rules
@@ -357,6 +362,7 @@ fn judge(raw: Raw, rules: Rules) -> Judged {
             Some(Direction::Low) => cost_low,
             None => 0.0,
         };
+        band_half = Some(half);
         figures.half = Some(r6(half));
         figures.band_low = Some(r6((target - half).max(0.0)));
         figures.band_high = Some(r6((target + half).min(100.0)));
@@ -370,6 +376,7 @@ fn judge(raw: Raw, rules: Rules) -> Judged {
         cost_high,
         cost_low,
         cost,
+        half: band_half,
         raw,
     }
 }
@@ -388,6 +395,36 @@ fn excess(raw: &Raw, direction: Direction) -> Option<f64> {
 }
 
 /* ------------------------------------------------------- breakdowns -- */
+
+/// The fewest decisions a breakdown row of a stat with `sample_min` is
+/// shown on its own with: a fifth, rounded up (preflop 40, postflop 20, the
+/// probe and the weak shares 10).
+#[must_use]
+pub const fn row_sample_min(sample_min: i64) -> i64 {
+    (sample_min + 4) / 5
+}
+
+/// The widest half-width (points) a breakdown row with target `t` (a
+/// fraction, clamped to 0..1) is shown on its own with:
+/// min(15, max(4, 0.6 × min(t, 1 − t) × 100)).
+#[must_use]
+pub fn row_half_max(t: f64) -> f64 {
+    let c = t.clamp(0.0, 1.0);
+    let side = c.min(1.0 - c) * 100.0;
+    (0.6 * side).clamp(4.0, 15.0)
+}
+
+/// Whether a row's sample says anything on its own: [`row_sample_min`]
+/// decisions (with no target, those analysed, or seen when none was) and,
+/// with a target, a half-width within [`row_half_max`].
+fn enough_of(judged: &Judged, sample_min: i64) -> bool {
+    let raw = &judged.raw;
+    let least = row_sample_min(sample_min);
+    match judged.half {
+        None => (if raw.den > 0 { raw.den } else { raw.opps }) >= least,
+        Some(half) => raw.den >= least && half <= row_half_max(raw.ref_num / raw.ref_den),
+    }
+}
 
 #[derive(Debug, Clone)]
 struct RowJudged {
@@ -442,13 +479,20 @@ fn in_order(accs: &[(String, Acc)], order: &[String]) -> Vec<String> {
     out
 }
 
-fn row_of(key: String, judged: Judged, stat_taken: i64, weak: Option<bool>) -> RowJudged {
+fn row_of(
+    key: String,
+    judged: Judged,
+    stat_taken: i64,
+    sample_min: i64,
+    weak: Option<bool>,
+) -> RowJudged {
     let raw = judged.raw;
     let row = Row {
         figures: judged.figures.clone(),
         key,
         share_of_taken: (stat_taken > 0).then(|| r6(raw.num as f64 / stat_taken as f64)),
         worth: (raw.num > 0).then(|| r6(raw.ev_high / raw.num as f64)),
+        enough: enough_of(&judged, sample_min),
         weak,
     };
     RowJudged { row, judged }
@@ -617,7 +661,13 @@ pub fn check_stats(
                             .map(|k| {
                                 let a = acc_of(&alls, &k).copied().unwrap_or_default();
                                 let w = acc_of(&weaks, &k).copied().unwrap_or_default();
-                                row_of(k, judge(share_raw(&a, &w), rules), all.taken, None)
+                                row_of(
+                                    k,
+                                    judge(share_raw(&a, &w), rules),
+                                    all.taken,
+                                    rules.sample_min,
+                                    None,
+                                )
                             })
                             .collect()
                     };
@@ -629,7 +679,13 @@ pub fn check_stats(
                         .map(|k| {
                             let part = acc_of(&class_accs, &k).copied().unwrap_or_default();
                             let is = weak.contains(&k);
-                            row_of(k, judge(share_raw(&all, &part), rules), all.taken, Some(is))
+                            row_of(
+                                k,
+                                judge(share_raw(&all, &part), rules),
+                                all.taken,
+                                rules.sample_min,
+                                Some(is),
+                            )
                         })
                         .collect();
                     (judged, spots, sizes, classes)
@@ -644,7 +700,13 @@ pub fn check_stats(
                         keys.into_iter()
                             .map(|k| {
                                 let acc = acc_of(accs, &k).copied().unwrap_or_default();
-                                row_of(k, judge(rate_raw(&acc), rules), all.taken, None)
+                                row_of(
+                                    k,
+                                    judge(rate_raw(&acc), rules),
+                                    all.taken,
+                                    rules.sample_min,
+                                    None,
+                                )
                             })
                             .collect()
                     };
@@ -791,12 +853,12 @@ fn findings_of(catalogue: &Catalogue, work: &[StatWork<'_>]) -> Vec<Finding> {
     out.into_iter().map(|(finding, _, _)| finding).collect()
 }
 
-/// The row with the most cost in `direction`, then the most excess
+/// The row with `enough` decisions with the most cost in `direction`, then the most excess
 /// (`cost_first`), or the reverse; `None` when none has more actions than the
 /// reference in that direction (or, `cost_first`, a cost).
 fn pick(rows: &[RowJudged], direction: Direction, cost_first: bool) -> Option<&RowJudged> {
     let mut best: Option<(&RowJudged, f64, f64)> = None;
-    for row in rows {
+    for row in rows.iter().filter(|row| row.row.enough) {
         let Some(extra) = excess(&row.judged.raw, direction) else {
             continue;
         };

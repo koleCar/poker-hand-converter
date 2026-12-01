@@ -66,7 +66,7 @@ export function filterLabel(id: string, t: Dict): string {
     case "band":
       return t.filters.band(value);
     default:
-      return t.filters.suit(SUIT_SYMBOL[value[1] as Suit], value[0] === "s");
+      return t.filters.suit(SUIT_SYMBOL[value[1] as Suit], value[0] === "2");
   }
 }
 
@@ -222,9 +222,9 @@ export function HandFilters({
       <div className={styles.suitRow}>
         {([false, true] as const).map((suited) => (
           <div key={String(suited)} className={styles.suitGroup}>
-            <span className={analysis.muted}>{suited ? t.filters.suited : t.filters.offsuit}</span>
+            <span className={analysis.muted}>{suited ? t.filters.suited : t.filters.single}</span>
             {SUITS.map((suit) => {
-              const id = filterId("suit", `${suited ? "s" : "o"}${suit}`);
+              const id = filterId("suit", `${suited ? "2" : "1"}${suit}`);
               const on = picked.includes(id);
               return (
                 <button

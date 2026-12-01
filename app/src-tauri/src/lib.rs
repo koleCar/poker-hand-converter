@@ -95,6 +95,7 @@ pub mod export;
 pub mod feedback;
 pub mod folder_settings;
 pub mod folders;
+pub mod fx;
 pub mod hand_time;
 pub mod hands;
 pub mod hotkeys;
@@ -115,6 +116,7 @@ pub mod rng;
 pub mod rng_box;
 pub mod settings;
 pub mod share;
+pub mod solve_file;
 pub mod stats;
 pub mod strings;
 pub mod sync;
@@ -351,6 +353,8 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     policy::spawn(app);
     // The RNG box in the monitor's corner while a table is in play.
     rng_box::spawn(app);
+    // The ECB's exchange rates, for reports over more than one currency.
+    fx::spawn(app);
     // Updates: the automatic check, shortly after start and every few hours.
     app.manage(updates::UpdatesState::default());
     updates::spawn(app);
@@ -578,6 +582,11 @@ pub fn run() {
         nodelock_store::nodelock_folder_save,
         nodelock_store::nodelock_folder_delete,
         nodelock_store::nodelock_move,
+        nodelock_store::range_presets,
+        nodelock_store::range_preset_save,
+        nodelock_store::range_preset_delete,
+        solve_file::solve_export,
+        solve_file::solve_import,
         nodelock_solve::nodelock_engine_info,
         nodelock_solve::nodelock_solve_start,
         nodelock_solve::nodelock_solve_cancel,
@@ -772,6 +781,11 @@ pub fn run() {
         nodelock_store::nodelock_folder_save,
         nodelock_store::nodelock_folder_delete,
         nodelock_store::nodelock_move,
+        nodelock_store::range_presets,
+        nodelock_store::range_preset_save,
+        nodelock_store::range_preset_delete,
+        solve_file::solve_export,
+        solve_file::solve_import,
         nodelock_solve::nodelock_engine_info,
         nodelock_solve::nodelock_solve_start,
         nodelock_solve::nodelock_solve_cancel,

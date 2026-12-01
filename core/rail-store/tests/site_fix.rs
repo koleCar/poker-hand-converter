@@ -19,6 +19,9 @@ use common::{
 const GG_A: &str = "gg-hh/GG20260217-0405 - NLHPurple70 - 0.25 - 0.5 - 6max.txt";
 const GG_B: &str = "gg-hh/GG20260217-0406 - NLHPurple6 - 0.25 - 0.5 - 6max.txt";
 const STARS: &str = "fixtures/samples/pokerstars/01-cash-nlhe-6max-ante.txt";
+/// When the note and tag were written: a time the sync takes (migration
+/// 33, which the rewound stores run again, makes an older one now).
+const MARKED_AT: i64 = 1_796_000_000_000;
 
 fn options() -> ImportOptions {
     ImportOptions {
@@ -56,8 +59,8 @@ fn imported(path: &Path) -> String {
         .writer()
         .expect("writer")
         .write(move |tx| {
-            hand_list::set_note(tx, &key, "check-raised the river", 5)?;
-            hand_list::add_tag(tx, &key, "review", 6)?;
+            hand_list::set_note(tx, &key, "check-raised the river", MARKED_AT)?;
+            hand_list::add_tag(tx, &key, "review", MARKED_AT + 1)?;
             Ok(())
         })
         .expect("note and tag");
@@ -133,7 +136,7 @@ fn as_an_older_build_stored_it(path: &Path) {
     // come after: rewind them too.
     conn.execute_batch("DROP TABLE IF EXISTS pool_player_results; ALTER TABLE hand_list DROP COLUMN eff_stack_tenths; ALTER TABLE recompute_list DROP COLUMN eff_stack_tenths; DROP TABLE IF EXISTS analysis_checker_rows; DROP INDEX IF EXISTS hand_analysis_checker_idx;
          ALTER TABLE hand_analysis DROP COLUMN checker_version; ALTER TABLE hand_analysis DROP COLUMN checker_position;
-         DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings;
+         DROP TABLE IF EXISTS range_presets; DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings;
          ALTER TABLE hand_list DROP COLUMN hero_bluff; ALTER TABLE hand_list DROP COLUMN vs_bluff;
          ALTER TABLE recompute_list DROP COLUMN hero_bluff; ALTER TABLE recompute_list DROP COLUMN vs_bluff;")
         .expect("rewind version 22");
@@ -201,7 +204,9 @@ fn moves_the_gg_cash_hands_an_older_build_filed_under_standard() {
     assert_eq!(in_standard, 0);
     assert_eq!(
         table_rows(&conn, "hand_notes"),
-        vec![format!("'{first}'|'check-raised the river'|5")]
+        vec![format!(
+            "'{first}'|'check-raised the river'|{MARKED_AT}|1|0"
+        )]
     );
     assert_integrity(&conn);
 }
@@ -220,7 +225,7 @@ fn keeps_the_copy_already_stored_under_ggpoker_and_moves_the_note_to_it() {
         let conn = Connection::open(&path).expect("open");
         // Already back at 20 (`as_an_older_build_stored_it`): versions 22
         // and 23 are rewound there.
-        conn.execute_batch("DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings")
+        conn.execute_batch("DROP TABLE IF EXISTS range_presets; DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings")
             .expect("rewind version 22");
         conn.pragma_update(None, "user_version", 21)
             .expect("version 21");
@@ -240,7 +245,7 @@ fn keeps_the_copy_already_stored_under_ggpoker_and_moves_the_note_to_it() {
     // come after: rewind them too.
     conn.execute_batch("DROP TABLE IF EXISTS pool_player_results; ALTER TABLE hand_list DROP COLUMN eff_stack_tenths; ALTER TABLE recompute_list DROP COLUMN eff_stack_tenths; DROP TABLE IF EXISTS analysis_checker_rows; DROP INDEX IF EXISTS hand_analysis_checker_idx;
          ALTER TABLE hand_analysis DROP COLUMN checker_version; ALTER TABLE hand_analysis DROP COLUMN checker_position;
-         DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings;
+         DROP TABLE IF EXISTS range_presets; DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings;
          ALTER TABLE hand_list DROP COLUMN hero_bluff; ALTER TABLE hand_list DROP COLUMN vs_bluff;
          ALTER TABLE recompute_list DROP COLUMN hero_bluff; ALTER TABLE recompute_list DROP COLUMN vs_bluff;")
         .expect("rewind version 22");
@@ -259,11 +264,17 @@ fn keeps_the_copy_already_stored_under_ggpoker_and_moves_the_note_to_it() {
     assert_eq!(after, total - i64::try_from(doubled.len()).expect("len"));
     assert_eq!(
         table_rows(&conn, "hand_notes"),
-        vec![format!("'{first}'|'check-raised the river'|5")]
+        vec![format!(
+            "'{first}'|'check-raised the river'|{MARKED_AT}|1|0"
+        )]
     );
     assert_eq!(
         table_rows(&conn, "hand_tags"),
-        vec![format!("'{first}'|'review'|6")]
+        vec![format!(
+            "'{first}'|'review'|{}|{}|1|0",
+            MARKED_AT + 1,
+            MARKED_AT + 1
+        )]
     );
     assert_integrity(&conn);
 }
@@ -278,7 +289,7 @@ fn leaves_a_store_without_such_hands_as_it_was() {
     // come after: rewind them too.
     conn.execute_batch("DROP TABLE IF EXISTS pool_player_results; ALTER TABLE hand_list DROP COLUMN eff_stack_tenths; ALTER TABLE recompute_list DROP COLUMN eff_stack_tenths; DROP TABLE IF EXISTS analysis_checker_rows; DROP INDEX IF EXISTS hand_analysis_checker_idx;
          ALTER TABLE hand_analysis DROP COLUMN checker_version; ALTER TABLE hand_analysis DROP COLUMN checker_position;
-         DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings;
+         DROP TABLE IF EXISTS range_presets; DROP TABLE IF EXISTS node_lock_folders; DROP TABLE IF EXISTS node_locks; DROP TABLE IF EXISTS hud_settings;
          ALTER TABLE hand_list DROP COLUMN hero_bluff; ALTER TABLE hand_list DROP COLUMN vs_bluff;
          ALTER TABLE recompute_list DROP COLUMN hero_bluff; ALTER TABLE recompute_list DROP COLUMN vs_bluff;")
         .expect("rewind version 22");

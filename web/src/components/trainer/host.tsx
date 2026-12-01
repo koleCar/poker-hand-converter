@@ -1,6 +1,6 @@
 /**
  * What the Trainer needs from the page it lives in. The web's
- * `/analysis/train` provides it from Next and Supabase
+ * `/trainer` provides it from Next and Supabase
  * (`components/analysis/train/WebTrainer.tsx`: the dictionary, the trainer
  * worker, the leak finder over the account's rows, `trainer_results`); the
  * desktop app provides its own (`app/src/trainer/host.ts`: its language, its

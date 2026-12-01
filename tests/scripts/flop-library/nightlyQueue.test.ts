@@ -7,7 +7,8 @@
  *
  * Two parts, in this order:
  *
- * 1. **review** - the hands marked "Review" in the app (`hand_tags`;
+ * 1. **review** - the hands marked "Review" in the app or on the web (the
+ *    store's `hand_tags`, synced both ways; tombstones left out;
  *    `NIGHTLY_TAGS`, comma separated, any case), on their exact flop
  *    (canonical), the spot marked first on top.
  * 2. **played** - every heads-up flop the hero saw, mapped to its
@@ -104,11 +105,15 @@ it("builds the nightly flop-solve queue from the app's store", () => {
   };
 
   const db = new DatabaseSync(STORE, { readOnly: true });
+  // A tag taken off is kept as a tombstone (`deleted = 1`) until the app's
+  // sync has sent it (store version 33, web parity S1); an older store has
+  // no such column.
+  const tombstones = db.prepare("SELECT 1 FROM pragma_table_info('hand_tags') WHERE name = 'deleted'").get() !== undefined;
   const marked = db
     .prepare(
       `SELECT t.hand_key AS key, min(t.added_at) AS markedAt, h.phf AS phf
          FROM hand_tags t JOIN hands h ON h.hand_key = t.hand_key
-        WHERE lower(t.tag) IN (${TAGS.map(() => "?").join(", ")})
+        WHERE lower(t.tag) IN (${TAGS.map(() => "?").join(", ")})${tombstones ? " AND t.deleted = 0" : ""}
         GROUP BY t.hand_key
         ORDER BY markedAt, t.hand_key`,
     )

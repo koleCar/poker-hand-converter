@@ -18,9 +18,8 @@
 import { FLOOR_POT_BB, INACCURATE_MAX_EV_LOSS_POT, MISTAKE_MAX_EV_LOSS_POT } from "../../analysis/grading";
 import { bbFloored, betterAlternative, modelCaveat, outOfRange, referenceMix } from "../../analysis/reference";
 import type { DecisionAnalysis, Flag, OptionAnalysis, SensitivityFacts, SpotFacts } from "../../analysis/types";
-import { reportsEn } from "./analysisReports.en";
 import { icmEn, icmFormEn, icmApproximationsEn, icmSentencesEn, tournamentReasonLabelsEn, tournamentReasonsEn } from "./analysisIcm.en";
-import { leaksEn, progressEn, summaryEn, topLeaksEn } from "./analysisLeaks.en";
+import { leaksEn, summaryEn, topLeaksEn } from "./analysisLeaks.en";
 import { trainEn } from "./analysisTrain.en";
 import { shareEn } from "./analysisShare.en";
 import { planEn } from "./analysisPlan.en";
@@ -29,7 +28,6 @@ import { uiEn } from "./analysisUi.en";
 const num = (value: number, digits = 0) =>
   value.toLocaleString("en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const hands = (count: number) => `${num(count)} ${count === 1 ? "hand" : "hands"}`;
-const decisions = (count: number) => `${num(count)} ${count === 1 ? "decision" : "decisions"}`;
 const pct = (value: number) => `${num(Math.round(value * 100))}%`;
 /** A share to one decimal under 10%, whole above: "4.5%", "52%". */
 const pct1 = (value: number) => {
@@ -944,66 +942,6 @@ export const analysisEn = {
     browse: "Browse the charts",
   },
 
-  run: {
-    button: "Run analysis",
-    again: "Analyse new hands",
-    update: "Bring it up to date",
-    stop: "Stop",
-    running: (done: number, target: number) =>
-      target > 0 ? `Analysing… ${num(Math.min(done, target))} of ${hands(target)}` : `Analysing… ${hands(done)}`,
-    finished: (count: number) => `Analysed ${hands(count)}.`,
-    /** After "Analysing… 120 of 900 hands": the time left at the pace so far. */
-    eta: (seconds: number) =>
-      seconds < 60 ? "— under a minute left" : `— about ${num(Math.round(seconds / 60))} min left`,
-    scopeLabel: "Analyse",
-    scopeAll: (count: number) => `all ${hands(count)}`,
-    scopeRecent: (count: number) => `the most recent ${num(count)} first`,
-    stopped: "Stopped. Run it again to carry on where it left off.",
-    failed: (message: string) => `The analysis stopped: ${message}`,
-    unreadable: (count: number) => `${num(count)} could not be read — a converter bug, not your file.`,
-    missing: (count: number, total: number) => `${num(count)} of ${hands(total)} are not analysed yet.`,
-    versionChanged: (count: number, version: string) =>
-      `The analysis has changed since ${hands(count)} were analysed (now ${version}). Run it again to bring them up to date.`,
-    note: "Runs in this tab. Your hands are read from your library and the results saved back to it, as you.",
-  },
-
-  overview: {
-    coverage: "Coverage",
-    full: { label: "Fully analysed", hint: "Every decision has its facts and checks" },
-    partial: { label: "Partly analysed", hint: "Some decisions were skipped — see below" },
-    notAnalysed: { label: "Not analysed", hint: "Outside what the analysis covers" },
-    hands,
-    decisions,
-    analysedDecisions: (analysed: number, total: number) => `${num(analysed)} of ${decisions(total)} analysed`,
-    reasonsHeading: "Why hands were not analysed",
-    skippedHeading: "Why decisions were skipped",
-    flagsHeading: "Flags",
-    flagsNote: "Checks that hold whatever the strategy. Notes, not grades — read them with the hand open.",
-    noFlags: "Nothing flagged in this sample.",
-    flaggedHands: (count: number) => `${hands(count)} with a flag`,
-    streetsHeading: "By street",
-    defenceNote:
-      "Defended: how often you continued (called or raised) when facing a bet, against the mean MDF of those bets. One sample of your own hands — a direction, not a verdict.",
-    approximationsHeading: "Approximations",
-    gradesHeading: "Grades",
-    score: "Score",
-    scoreHint: "Mean over graded moves, 0–100",
-    evLoss100: "EV loss / 100 hands",
-    evLoss100Hint: (count: number) => `over ${hands(count)} with a graded move`,
-    moves: "Moves graded",
-    movesHint: (total: number) => `of ${decisions(total)}`,
-    badHands: (count: number) => `${hands(count)} with a Mistake or a Blunder`,
-    showBad: "Show them",
-    noGrades:
-      "Nothing graded in this sample yet. Preflop decisions are graded where the charts cover the spot (two to nine players, 40–200 bb, no open limpers), turn and river decisions in heads-up pots by the solver, and multiway calls and folds facing a bet approximately.",
-    byStreet: "By street",
-    /** Big blinds to two decimals: "1.25 bb". */
-    bb2: (value: number) => `${num(value, 2)} bb`,
-    /** The distribution bar's accessible name: "Perfect 80%, Good 10%, …". */
-    distribution: (parts: string[]) => parts.join(", "),
-    share: (word: string, share: number) => `${word} ${pct1(share)}`,
-  },
-
   reasons: {
     "no-hero": "No hero seat (an observed table)",
     variant: "Not Hold'em",
@@ -1135,106 +1073,6 @@ export const analysisEn = {
   /** One letter per action, for the coloured action strips. */
   letters: { fold: "F", check: "X", call: "C", bet: "B", raise: "R" } as Record<string, string>,
 
-  table: {
-    street: "Street",
-    decisions: "Decisions",
-    analysed: "Analysed",
-    flagged: "Flagged",
-    facingBet: "Facing a bet",
-    defended: "Defended",
-    mdf: "MDF",
-    hands: "Hands",
-    count: "Count",
-    flag: "Flag",
-    graded: "Graded",
-    evLoss: "EV loss",
-    score: "Score",
-    distribution: "Perfect → Blunder",
-  },
-
-  breakdown: {
-    heading: "Breakdown",
-    loading: "Loading the breakdown…",
-    splitBy: "Split by",
-    groups: {
-      street: "Street",
-      position: "Position",
-      pot_type: "Pot type",
-      preflop_scenario: "Preflop spot",
-      scenario: "Spot",
-    } as Record<string, string>,
-    gradesTitle: "Grades",
-    flagsTitle: "Flags and defence",
-    unknown: "Unknown",
-    scenario: (key: string) => {
-      if (preflopScenarios[key]) return preflopScenarios[key];
-      const parts = key.split("-");
-      const multiway = parts[1] === "mw";
-      const [role, where, ...rest] = multiway ? [parts[0], ...parts.slice(2)] : parts;
-      const facingKey = rest.join("-");
-      const side = multiway ? (where === "ip" ? "multiway, last" : "multiway") : where === "ip" ? "IP" : "OOP";
-      return `${roles[role] ?? role}, ${side}, ${facing[facingKey] ?? facingKey}`;
-    },
-  },
-
-  filters: {
-    ariaLabel: "Filter the analysed hands",
-    format: "Game",
-    street: "Street",
-    anyStreet: "Any street",
-    flag: "Flag",
-    anyFlag: "Any",
-    flaggedOnly: "Any flag",
-    status: "Coverage",
-    anyStatus: "Any",
-    position: "Position",
-    anyPosition: "Any",
-    potType: "Pot",
-    anyPot: "Any",
-    grade: "Grade",
-    anyGrade: "Any",
-    badGrades: "Mistake or worse",
-    sort: "Sort",
-    sorts: {
-      recent: "Newest first",
-      oldest: "Oldest first",
-      flags: "Most flagged",
-      ev_loss: "Most EV lost (bb)",
-      ev_loss_pot: "Most EV lost (% of pot)",
-      score: "Lowest score",
-      result: "Biggest loss",
-    } as Record<string, string>,
-    clear: "Clear filters",
-  },
-
-  list: {
-    heading: "Hands",
-    loading: "Loading hands…",
-    total: (count: number) => hands(count),
-    when: "Played",
-    hand: "Hand",
-    position: "Pos",
-    pot: "Pot",
-    actions: "Decisions",
-    flags: "Flags",
-    result: "Result",
-    grade: "Grade",
-    score: "Score",
-    evLoss: "EV loss",
-    evLossPot: "% pot",
-    open: (cards: string) => `Open the analysis of ${cards}`,
-    empty: "No analysed hands match these filters.",
-    previous: "Previous",
-    next: "Next",
-    page: (from: number, to: number, total: number) => `${num(from)}–${num(to)} of ${num(total)}`,
-    noDate: "—",
-    /** The coloured strip's accessible name: "Preflop raise, flop bet — note". */
-    stripLabel: (parts: string[]) => parts.join(", "),
-    decisionLabel: (street: string, action: string, mark: string | null) =>
-      `${street} ${action.toLowerCase()}${mark ? ` — ${mark.toLowerCase()}` : ""}`,
-    notAnalysed: "not analysed",
-  },
-
   sheet: {
     title: "Analysis",
     toggle: "Analysis",
@@ -1341,8 +1179,12 @@ export const analysisEn = {
 
   hand: {
     back: "Back to analysis",
-    backToSession: "Back to the session review",
     backToStat: "Back to the stat",
+    /** Opened from Hands (`?from=hands`). */
+    backToHands: "Back to Hands",
+    /** The shared view's link to the hand itself: the replayer over the page, at the decision shown. */
+    replay: "Replay the hand",
+    failed: (message: string) => `The hand could not be analysed: ${message}`,
     loading: "Loading the hand…",
     notFound: "This hand is not in your library.",
     /** `/analysis/hand?key=`: the desktop app's hand, not on the web yet. */
@@ -1362,7 +1204,7 @@ export const analysisEn = {
     study: "Study the river",
     hideStudy: "Hide the study",
     /** Beside the study button: the Solver library at this decision, on its street (the turn and river solved there live). */
-    openSolver: "Open in the Solver library",
+    openSolver: "Open in Solver",
     loading: "Solving the river…",
     failed: (message: string) => `The river study did not load: ${message}`,
     unavailable: "The solver could not rebuild this spot.",
@@ -1541,12 +1383,8 @@ export const analysisEn = {
     freq: pct1,
   },
 
-  /** `/analysis/reports` (phase A3): its own file, `analysisReports.en.ts`. */
-  reports: reportsEn,
-
-  /** Leaks, progress and the overview's "what changed" card (phase A6): `analysisLeaks.en.ts`. */
+  /** Leaks and their trends (phase A6): `analysisLeaks.en.ts`. */
   leaks: leaksEn,
-  progress: progressEn,
   summary: summaryEn,
   topLeaks: topLeaksEn,
 

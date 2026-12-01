@@ -1730,7 +1730,7 @@ fn the_builder_facts_are_the_phf_s_and_filter_as_a_scan_does() {
     conn.execute_batch(
         "DROP TABLE pool_player_results; ALTER TABLE hand_list DROP COLUMN eff_stack_tenths; ALTER TABLE recompute_list DROP COLUMN eff_stack_tenths; DROP TABLE analysis_checker_rows; DROP INDEX hand_analysis_checker_idx;
          ALTER TABLE hand_analysis DROP COLUMN checker_version; ALTER TABLE hand_analysis DROP COLUMN checker_position;
-         DROP TABLE deleted_hands; DROP TABLE node_lock_folders; DROP TABLE node_locks;
+         DROP TABLE deleted_hands; DROP TABLE range_presets; DROP TABLE node_lock_folders; DROP TABLE node_locks;
          ALTER TABLE hand_list DROP COLUMN hero_bluff; ALTER TABLE hand_list DROP COLUMN vs_bluff;
          ALTER TABLE recompute_list DROP COLUMN hero_bluff; ALTER TABLE recompute_list DROP COLUMN vs_bluff;",
     )

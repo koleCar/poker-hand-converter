@@ -1,4 +1,4 @@
-/* The trainer (`/analysis/train`, phase A7). Tokens only: both themes come
+/* The trainer (`/trainer`, phase A7). Tokens only: both themes come
    from `styles/tokens/`. Nothing here animates; the replayer owns its own
    motion and already follows `prefers-reduced-motion`. */
 

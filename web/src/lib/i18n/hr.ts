@@ -64,7 +64,7 @@ export const hr: Dict = {
 
   meta: {
     solver: {
-      title: "Solver library — Railovi flop solvovi | Rail",
+      title: "Solver — Railovi preflop chartovi i flop solvovi | Rail",
       description: "Preflop rješenja iz GTO Wizarda, prenesena, odluku po odluku: mix i EV svake ruke u svakoj odluci.",
     },
     home: {
@@ -82,31 +82,22 @@ export const hr: Dict = {
       description:
         "Složi pokersku ruku ručno: sjedala, stackovi, blindovi, svaka akcija i showdown. Odigraj je, preuzmi kao hand history ili spremi. Besplatno, u pregledniku.",
     },
-    library: {
-      title: "Povijest ruku | Rail",
+    hands: {
+      title: "Ruke | Rail",
       description: "Pregledaj, filtriraj i odigraj svaku spremljenu ruku, i podijeli je jednim linkom.",
     },
-    stats: {
-      title: "Statistika | Rail",
+    reports: {
+      title: "Izvještaji | Rail",
       description:
-        "VPIP, PFR, 3-bet, continuation betovi i graf dobitka sa showdownom i bez njega, za svaku spremljenu ruku.",
+        "Zarada i all-in EV kroz vrijeme, svaka statistika i rezultati po poziciji i situaciji, za svaku spremljenu ruku.",
     },
     players: {
       title: "Igrači | Rail",
       description: "Protivnici iz tvojih spremljenih ruku: njihova statistika, tvoj rezultat protiv svakog, tvoje bilješke.",
     },
-    analysis: {
-      title: "Analiza ruku | Rail",
-      description:
-        "Svaka odluka u tvojim spremljenim rukama: board, tvoja ruka, cijena i provjere koje vrijede bez obzira na strategiju.",
-    },
     analysisStats: {
       title: "Analitika — tvoje statistike prema ciljevima | Rail",
       description: "Svaka tvoja statistika uz svoj cilj iz reference, po ulicama, sa spotovima, veličinama beta i rukama iza nje.",
-    },
-    analysisReports: {
-      title: "Izvještaji — tvoje frekvencije prema referenci | Rail",
-      description: "Tvoje preflop frekvencije u svakoj situaciji koju chartovi pokrivaju, uz frekvencije reference i ruke u kojima si od nje odstupio.",
     },
     analysisMultiway: {
       title: "Multiway potovi | Rail",
@@ -117,27 +108,18 @@ export const hr: Dict = {
       description: "Tvoji bomb potovi zasebno: rezultati po anteu i prvom potezu, ti protiv poola i što linije igrača pokazuju. Rail nema riješene bomb potove.",
     },
     analysisLeaks: {
-      title: "Leakovi — situacije koje te najviše koštaju | Rail",
-      description: "Tvoje ocijenjene odluke grupirane u situacije i poredane po EV-u koji su te koštale u odnosu na referencu, s rukama iza svake.",
+      title: "Najveći leakovi — situacije koje te najviše koštaju | Rail",
+      description: "Tri situacije u heads-up potovima koje su te u odnosu na referencu koštale najviše EV-a, u zadnjih 30 dana ili ukupno, s primjerima ruku.",
     },
-    analysisTrain: {
-      title: "Vježbaj — preflop, river i tvoje greške | Rail",
+    trainer: {
+      title: "Trener — situacije i tvoje greške | Rail",
       description:
         "Vježbaj preflop i river situacije protiv iste reference po kojoj se ocjenjuju tvoje ruke i ponavljaj vlastite greške dok ne budu točne.",
     },
-    analysisPlan: {
+    trainerPlan: {
       title: "Plan učenja — na čemu raditi ovaj tjedan | Rail",
       description:
         "Fokus ovog tjedna iz tvojih leakova: pojmovi za čitanje, situacije za trener, tvoje vježbe i vlastite ruke za pregled, s napretkom iz tjedna u tjedan.",
-    },
-    analysisProgress: {
-      title: "Napredak — tvoj score kroz vrijeme | Rail",
-      description: "Score analize i izgubljeni EV na 100 ruku po tjednu, mjesecu ili sesiji, po streetu, poziciji i vrsti pota.",
-    },
-    analysisSession: {
-      title: "Pregled sesije — ruke vrijedne pogleda | Rail",
-      description:
-        "Nakon sesije: tvoje najlošije ocijenjene odluke, preflop odluke izvan tvojih chartova i najveći potovi, uz rezultat sesije.",
     },
     analysisHand: {
       title: "Analiza ruke | Rail",
@@ -187,19 +169,22 @@ export const hr: Dict = {
     sections: "Odjeljci",
     forum: "Forum",
     convert: "Učitaj ruku",
-    library: "Povijest ruku",
-    stats: "Statistika",
+    hands: "Ruke",
+    reports: "Izvještaji",
     players: "Igrači",
     analysis: "Analiza",
     learn: "Učenje",
-    solver: "Solver library",
+    solver: "Solver",
+    trainer: "Trener",
     short: {
       forum: "Forum",
       convert: "Učitaj",
-      library: "Ruke",
-      stats: "Statistika",
+      hands: "Ruke",
+      reports: "Izvještaji",
+      players: "Igrači",
       analysis: "Analiza",
       solver: "Solver",
+      trainer: "Trener",
       download: "Aplikacija",
     } as Record<string, string>,
     /** The More sheet's entry for /download on a phone: a showcase, not a download. */
@@ -213,7 +198,7 @@ export const hr: Dict = {
     heading: "Feed stiže uskoro",
     body: "Ruke o kojima se vrijedi raspraviti, objavljene i odigrane u threadu. Dok se ne otvori, ono što Rail već radi udaljeno je jedan klik.",
     convertCta: "Pretvori hand history",
-    libraryCta: "Otvori svoju biblioteku",
+    handsCta: "Otvori svoje ruke",
     note: "Pretvaranje, pregled, preuzimanje i replay ne trebaju račun.",
   },
 
@@ -222,11 +207,11 @@ export const hr: Dict = {
     heading: "Stranica nije pronađena",
     body: "Ova adresa ne odgovara ničemu na Railu.",
     convertCta: "Idi na konverter",
-    libraryCta: "Otvori replayer",
+    handsCta: "Otvori Ruke",
   },
 
   share: {
-    ownHandsLink: "Odigraj svoje ruke",
+    ownHandsLink: "Tvoje ruke",
     openAppCta: "Otvori aplikaciju",
     tryFreeCta: "Isprobaj besplatno",
     footerBlurb: "— pretvori hand historyje iz bilo koje sobe i odigraj bilo koju ruku u pregledniku.",

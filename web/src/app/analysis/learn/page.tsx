@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AnalysisNav } from "../../../components/analysis/AnalysisNav";
 import { ServerFrame } from "../../../components/shell/ServerFrame";
 import { getDict, getLocale } from "../../../lib/i18n/server";
 import { CONCEPT_GROUPS, CONCEPTS, conceptsIn } from "../../../lib/learn/concepts";
@@ -40,7 +39,6 @@ export default async function LearnIndexPage() {
     <ServerFrame tab="analysis">
       <div className={styles.page}>
         <h1 className={an.srOnly}>{t.index.heading}</h1>
-        <AnalysisNav current="learn" />
         {CONCEPT_GROUPS.map((group) => (
           <section key={group} className={styles.group} aria-labelledby={`group-${group}`}>
             <h2 id={`group-${group}`} className={styles.groupTitle}>

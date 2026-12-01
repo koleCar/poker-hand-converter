@@ -29,7 +29,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ComboCards, GridZoom, aggressiveFirst, zoomAnchor, type ZoomAction, type ZoomAnchor, type ZoomCombo } from "@rail/ui/charts/ComboZoom";
+import { ComboCards, GridZoom, aggressiveFirst, weightedCount, zoomAnchor, type ZoomAction, type ZoomAnchor, type ZoomCombo } from "@rail/ui/charts/ComboZoom";
 import { SUIT_SYMBOL, type Suit } from "../../lib/cards";
 import { useSolverDict, type StrategyCompare } from "./host";
 import type { ExploreCombo } from "../../lib/solver";
@@ -558,10 +558,11 @@ function Zoom({
   const name = GRID_CELLS[anchor.cell].name;
   const listed = model.combos ? model.combos(anchor.cell).filter((c) => c.weight > 0) : null;
   const combos: ZoomCombo[] = (listed ?? [])
-    .map((c) => ({ cards: c.cards, freq: c.freq, you: hero !== null && sameCombo(hero, c.cards) }))
+    .map((c) => ({ cards: c.cards, freq: c.freq, reach: c.weight, you: hero !== null && sameCombo(hero, c.cards) }))
     .sort((x, y) => allCombos(name).findIndex((c) => sameCombo(c, x.cards)) - allCombos(name).findIndex((c) => sameCombo(c, y.cards)));
-  const count = listed ? listed.length : Math.round(allCombos(name).length * data.fill * 10) / 10;
-  return <GridZoom anchor={anchor} name={name} count={count} freq={data.freq} combos={combos} actions={actions} order={order} words={words} />;
+  // What reaches the decision, not how many combos are listed: a combo folded half the time earlier counts half.
+  const count = weightedCount(listed ? listed.reduce((sum, c) => sum + c.weight, 0) : allCombos(name).length * data.fill);
+  return <GridZoom anchor={anchor} name={name} count={count} freq={data.freq} reach={data.fill} combos={combos} actions={actions} order={order} words={words} />;
 }
 
 /**

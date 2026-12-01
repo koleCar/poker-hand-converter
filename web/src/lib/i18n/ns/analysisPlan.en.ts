@@ -1,6 +1,6 @@
 /**
- * Strings for the study plan (phase A8b), English: `/analysis/plan` and the
- * overview's plan card. Spread into `analysis.en.ts` as `analysis.plan`;
+ * Strings for the study plan (phase A8b), English: `/trainer/plan` and the
+ * Trainer's plan card. Spread into `analysis.en.ts` as `analysis.plan`;
  * `analysisPlan.hr.ts` is the same shape.
  *
  * A focus area is named with the leak finder's own words (`analysis.leaks`:
@@ -74,7 +74,6 @@ export const planEn = {
     tentativeNote:
       "Few hands here: this may be a couple of bad hands rather than a leak. Review them before changing anything.",
     weeks: (weeks: number) => `Week ${num(weeks)} in focus`,
-    openLeak: "See it on Leaks",
     checklist: "This week",
   },
 

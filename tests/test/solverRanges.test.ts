@@ -159,10 +159,16 @@ describe("passes", () => {
 
   it("drops anything excluded, and reads suits as dealt", () => {
     expect(passes({ include: [], exclude: ["draw:flushDraw"] }, ids)).toBe(false);
-    expect(passes({ include: ["suit:sh"], exclude: [] }, ids)).toBe(true);
-    expect(passes({ include: ["suit:oh"], exclude: [] }, ids)).toBe(false);
+    // Suited hearts: both cards hearts, and at least one heart too.
+    expect(passes({ include: ["suit:2h"], exclude: [] }, ids)).toBe(true);
+    expect(passes({ include: ["suit:1h"], exclude: [] }, ids)).toBe(true);
+    expect(passes({ include: ["suit:1d"], exclude: [] }, ids)).toBe(false);
     const offsuit = comboIds("AhKd", { made: 0, draw: 0 }, Number.NaN);
-    expect(passes({ include: ["suit:od"], exclude: [] }, offsuit)).toBe(true);
+    expect(passes({ include: ["suit:1d"], exclude: [] }, offsuit)).toBe(true);
+    expect(passes({ include: ["suit:1h"], exclude: [] }, offsuit)).toBe(true);
+    expect(passes({ include: ["suit:2h"], exclude: [] }, offsuit)).toBe(false);
+    expect(passes({ include: [], exclude: ["suit:1h"] }, offsuit)).toBe(false);
+    expect(passes({ include: [], exclude: ["suit:2h"] }, offsuit)).toBe(true);
     // No equity yet: an equity bucket lets nothing through.
     expect(passes({ include: ["eq:best"], exclude: [] }, offsuit)).toBe(false);
   });

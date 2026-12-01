@@ -131,7 +131,7 @@ export default async function SharedHandPage({ params, searchParams }: PageProps
         <div className="sharepage__bar-inner">
           <BrandMark />
           <div className="sharepage__bar-actions">
-            <Link href={paths.library()} className="sharepage__bar-link">
+            <Link href={paths.hands()} className="sharepage__bar-link">
               {en.share.ownHandsLink}
             </Link>
             <Link href={paths.convert()} className="btn btn--primary btn--sm">
@@ -223,7 +223,7 @@ async function SharedHandContent({
           <p>{en.share.ctaBody}</p>
         </div>
         <div className="sharepage__cta-actions">
-          <Link href={paths.library()} className="btn btn--primary">
+          <Link href={paths.hands()} className="btn btn--primary">
             {en.share.ctaReplayer}
           </Link>
           <Link href={paths.convert()} className="btn btn--ghost">
@@ -269,7 +269,7 @@ async function SharedHandProblem({ kind }: { kind: ProblemKind }) {
       <h1>{copy.title}</h1>
       <p>{copy.body}</p>
       <div className="sharepage__problem-actions">
-        <Link href={paths.library()} className="btn btn--primary">
+        <Link href={paths.hands()} className="btn btn--primary">
           {en.share.problemReplayCta}
         </Link>
         <Link href={paths.convert()} className="btn btn--ghost">

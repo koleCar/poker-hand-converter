@@ -356,7 +356,7 @@ export function DrillTrainer({ state, kind, onChange, onAnswer, onHelp, onSaved 
         <div className="card stats-empty">
           <p className="muted">{state.spots ? d.emptyLeak : summary && summary.items > 0 ? d.empty : d.noneYet}</p>
           {summary && summary.items === 0 && !state.spots ? (
-            <Link href={paths.analysis()} className="btn btn--primary">
+            <Link href={paths.analysisStats()} className="btn btn--primary">
               {d.goToAnalysis}
             </Link>
           ) : null}

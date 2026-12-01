@@ -341,8 +341,10 @@ describe("the web's source", () => {
     expect(args.p_filter).toHaveProperty("statsVersion");
     expect(args.p_filter).toHaveProperty("evVersion");
     expect(args.p_filter).not.toHaveProperty("playerName");
-    expect(args.p_filter).not.toHaveProperty("tags");
-    expect(args.p_filter).not.toHaveProperty("hasNote");
+    // Tags and notes are the account's (web parity W1): the server reads them.
+    expect(args.p_filter).toMatchObject({ tags: ["x"], hasNote: true });
+    // In big blinds unless the list shows money (20271130230000).
+    expect(args.p_filter).toMatchObject({ sortUnit: "bb" });
     expect(args.p_after).toEqual({ value: 1, id: "a" });
     expect(args.p_limit).toBe(100);
     expect(page.rows[0]?.siteName).toBe("Ignition / Bodog / Bovada");
@@ -351,13 +353,15 @@ describe("the web's source", () => {
     expect(page.next).toEqual({ value: "2026-10-14T12:00:00+00:00", id: WEB_ROW.handKey });
   });
 
-  it("names the rooms of the counts and has no tags or notes", async () => {
+  it("names the rooms of the counts and reads the tags and notes", async () => {
     const { webHandsSource } = await import("../../web/src/lib/db/handsSource.js");
     rpc.mockResolvedValueOnce({
       total: 3,
       library: 10,
       sites: [{ value: "pokerstars", count: 2 }, { value: "standard", count: 1 }],
       positions: [{ value: "BTN", count: 3 }],
+      tags: [{ value: "Review", count: 2 }],
+      noted: 1,
     });
     const facets = await webHandsSource("Standard format").facets({});
     expect(facets.total).toBe(3);
@@ -368,11 +372,29 @@ describe("the web's source", () => {
     ]);
     expect(facets.formats).toEqual([]);
     expect(facets.anonymizations).toEqual([]);
-    expect(facets.tags).toEqual([]);
-    expect(facets.noted).toBe(0);
+    expect(facets.tags).toEqual([{ value: "Review", count: 2 }]);
+    expect(facets.noted).toBe(1);
   });
 
-  it("passes the library's other filters as they are, counts the names, and says it has them", async () => {
+  it("tags several hands with mark_hands and offers the tags in use, the most used first", async () => {
+    const { webHandsSource } = await import("../../web/src/lib/db/handsSource.js");
+    const source = webHandsSource("x");
+    expect(source.features.annotations).toBe(true);
+    expect(source.features.sorts).toEqual(
+      ["oldest", "pot", "potAsc", "won", "lost", "stakes", "stakesAsc", "position", "positionDesc"],
+    );
+    rpc.mockResolvedValueOnce({ total: 0, tags: [{ value: "a", count: 1 }, { value: "b", count: 5 }] });
+    await source.facets({});
+    rpc.mockResolvedValueOnce(2);
+    rpc.mockResolvedValueOnce({ note: null, tags: ["Review"] });
+    const annotations = source.annotations;
+    expect(annotations).toBeDefined();
+    expect(await annotations?.addTag("h1", "Review")).toEqual({ note: null, tags: ["Review"] });
+    expect(rpc.mock.calls[1]).toEqual(["mark_hands", { p_hand_ids: ["h1"], p_tag: "Review", p_on: true }]);
+    expect(rpc.mock.calls[2]).toEqual(["hand_annotation", { p_hand_id: "h1" }]);
+  });
+
+  it("passes the library's other filters as they are and counts the names, but offers none of them (the app's row)", async () => {
     const { webHandsSource } = await import("../../web/src/lib/db/handsSource.js");
     rpc.mockResolvedValueOnce({ rows: [], next: null });
     rpc.mockResolvedValueOnce({ total: 1, anonymizations: [{ value: "positional", count: 1 }] });
@@ -391,7 +413,8 @@ describe("the web's source", () => {
     }
     expect(facets.anonymizations).toEqual([{ value: "positional", count: 1 }]);
     // The smallest pot is the builder's pot size on the web too (2026-11-16); `minPot` still reads.
-    expect(source.features.more).toEqual(["tableName", "showdownPositions", "winnerPositions", "anonymization"]);
+    // The rest left the filter row with the app's (2026-11-30): a saved filter with them still reads.
+    expect(source.features.more).toEqual([]);
     // Every builder group on the web too (2026-11-16: the hand's columns and its facts), as on the desktop.
     const groups = filterGroups(source.features);
     expect(groups).toEqual(expect.arrayContaining([...BUILDER_GROUPS]));

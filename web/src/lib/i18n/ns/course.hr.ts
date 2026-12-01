@@ -678,11 +678,11 @@ export const courseHr = {
   pool: {
     title: "Tvoj vlastiti pool",
     intro: "Sklonosti tvojih protivnika iz tvojih ruku, zbrojene preko panela protivnika, s brojem prilika koje je svaka statistika imala i intervalom od 95% koji taj uzorak dopušta.",
-    signIn: "Prijavi se i vodi statistiku protivnika u Statistika → Protivnici da ovdje vidiš svoj pool.",
+    signIn: "Prijavi se i uključi statistiku protivnika u Igračima da ovdje vidiš svoj pool.",
     noDatabase: "Ova kopija Raila nema bazu, pa nema statistike protivnika za prikaz.",
     loading: "Čitam statistiku tvojih protivnika…",
     failed: (message: string) => `Statistiku protivnika nije bilo moguće pročitati: ${message}`,
-    none: "Još nema statistike protivnika. Uključi je u Statistika → Protivnici (sobe koje skrivaju imena između sesija su izostavljene), pa se vrati.",
+    none: "Još nema statistike protivnika. Uključi je u Igračima (sobe koje skrivaju imena između sesija su izostavljene), pa se vrati.",
     opaque: (rows: string) => `Izostavljeno je ${rows} redaka protivnika iz soba čija imena ne preživljavaju sesiju.`,
     summary: (players: string, hands: string) => `${players} protivnika, ${hands} ruku s njima.`,
     capped: (players: string) => `Zbrojeno je samo tvojih ${players} najčešće viđenih protivnika.`,

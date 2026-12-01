@@ -80,7 +80,7 @@ export const en = {
 
   meta: {
     solver: {
-      title: "Solver library — Rail's flop solves | Rail",
+      title: "Solver — Rail's preflop charts and flop solves | Rail",
       description: "Preflop solutions from GTO Wizard, transcribed, one decision at a time: every hand's mix and EV at every decision.",
     },
     home: {
@@ -98,32 +98,24 @@ export const en = {
       description:
         "Build a poker hand by hand: seats, stacks, blinds, every action and the showdown. Replay it, download it as a hand history, or save it. Free, in your browser.",
     },
-    library: {
-      title: "Hand history | Rail",
+    hands: {
+      title: "Hands | Rail",
       description:
         "Browse, filter and replay every poker hand you have saved, and share one with a single link.",
     },
-    stats: {
-      title: "Statistics | Rail",
+    /** The desktop app's word (`app/src/i18n/en.ts` nav.reports); "Statistics" until 2026-11-30. */
+    reports: {
+      title: "Reports | Rail",
       description:
-        "VPIP, PFR, 3-bet, continuation bets and a showdown / non-showdown win-rate graph, over every hand you have saved.",
+        "Winnings and all-in EV over time, every statistic, and your results by position and situation, over every hand you have saved.",
     },
     players: {
       title: "Players | Rail",
       description: "The opponents of your saved hands: their statistics, your result against each, your notes.",
     },
-    analysis: {
-      title: "Hand analysis | Rail",
-      description:
-        "Every decision in your saved hands, with the board, your hand, the price and the checks that hold whatever the strategy.",
-    },
     analysisStats: {
       title: "Analytics — your stats against their targets | Rail",
       description: "Every stat of yours next to its target from the reference, by street, with the spots, bet sizes and hands behind it.",
-    },
-    analysisReports: {
-      title: "Reports — your frequencies against the reference | Rail",
-      description: "Your preflop frequencies at every spot the charts cover, next to the reference's, with the hands where you left it.",
     },
     analysisMultiway: {
       title: "Multiway pots | Rail",
@@ -134,27 +126,18 @@ export const en = {
       description: "Your bomb pots on their own: results by ante and first move, you against the pool, and what players' lines show. Rail has no solved bomb pots.",
     },
     analysisLeaks: {
-      title: "Leaks — the spots that cost you the most | Rail",
-      description: "Your graded decisions grouped into spots and ranked by the EV they cost against the reference, with the hands behind each one.",
+      title: "Top leaks — the spots that cost you the most | Rail",
+      description: "The three spots in heads-up pots that cost you the most EV against the reference, in the last 30 days or all time, with example hands.",
     },
-    analysisTrain: {
-      title: "Train — preflop, river and your own mistakes | Rail",
+    trainer: {
+      title: "Trainer — spots and your own mistakes | Rail",
       description:
         "Practise preflop and river spots against the same reference your hands are graded by, and drill your own Mistakes until they are right.",
     },
-    analysisPlan: {
+    trainerPlan: {
       title: "Study plan — what to work on this week | Rail",
       description:
         "This week's focus from your leaks: the concepts to read, the trainer spots to play, your drills and your own hands to review, with progress kept week by week.",
-    },
-    analysisProgress: {
-      title: "Progress — your score over time | Rail",
-      description: "Your analysis score and EV lost per 100 hands by week, month or session, by street, seat and pot type.",
-    },
-    analysisSession: {
-      title: "Session review — the hands worth a look | Rail",
-      description:
-        "After a session: your worst graded decisions, the preflop decisions off your charts and the biggest pots, with the session's result.",
     },
     analysisHand: {
       title: "Hand analysis — one hand | Rail",
@@ -205,20 +188,26 @@ export const en = {
     sections: "Sections",
     forum: "Forum",
     convert: "Upload hand",
-    library: "Hand history",
-    stats: "Statistics",
+    /** The desktop app's words (`app/src/i18n/en.ts` nav.hands, nav.solver). */
+    hands: "Hands",
+    /** The desktop app's words (`app/src/i18n/en.ts` nav.reports, nav.players). */
+    reports: "Reports",
     players: "Players",
     analysis: "Analysis",
     learn: "Learn",
-    solver: "Solver library",
+    solver: "Solver",
+    /** The desktop app's word (`app/src/i18n/en.ts` nav.trainer). */
+    trainer: "Trainer",
     /** The phone's bottom tab bar: one short word under each icon. */
     short: {
       forum: "Forum",
       convert: "Upload",
-      library: "Hands",
-      stats: "Stats",
+      hands: "Hands",
+      reports: "Reports",
+      players: "Players",
       analysis: "Analysis",
       solver: "Solver",
+      trainer: "Trainer",
       download: "App",
     } as Record<string, string>,
     /** The More sheet's entry for /download on a phone: a showcase, not a download. */
@@ -232,7 +221,7 @@ export const en = {
     heading: "The feed is on its way",
     body: "Hands worth arguing about, posted and replayed in the thread. Until it opens, the two things Rail already does are one click away.",
     convertCta: "Convert a hand history",
-    libraryCta: "Open your library",
+    handsCta: "Open your hands",
     note: "Converting, previewing, downloading and replaying need no account.",
   },
 
@@ -241,11 +230,11 @@ export const en = {
     heading: "Page not found",
     body: "That address does not match anything on Rail.",
     convertCta: "Go to the converter",
-    libraryCta: "Open the replayer",
+    handsCta: "Open Hands",
   },
 
   share: {
-    ownHandsLink: "Replay your own hands",
+    ownHandsLink: "Your hands",
     openAppCta: "Open the app",
     tryFreeCta: "Try it free",
     footerBlurb: "— convert hand histories from any poker room and replay any hand in your browser.",

@@ -427,4 +427,41 @@ export const handsUiEn = {
   sortable: (column: string) => `Sort by ${column.toLowerCase()}`,
   ascending: "ascending",
   descending: "descending",
+  /** The open hand's tags and note (`HandNotes`): a header button and its panel. Moved from the app's `hands.panel`. */
+  notes: {
+    notes: "Tags and note",
+    notesSummary: (tags: number, note: boolean) =>
+      [tags === 1 ? "1 tag" : tags > 1 ? `${tags} tags` : null, note ? "a note" : null]
+        .filter(Boolean)
+        .join(" and ") || "No tags or note yet",
+    tags: "Tags",
+    addTag: "Add a tag",
+    tagPlaceholder: "New tag, or pick one below",
+    knownTags: "Your tags",
+    newTag: (tag: string) => `Add “${tag}”`,
+    removeTag: (tag: string) => `Remove tag “${tag}”`,
+    tagFailed: (reason: string) => `The tag was not saved: ${reason}`,
+    note: "Note",
+    notePlaceholder: "What happened, what to review…",
+    noteSaved: "Saved",
+    noteSaving: "Saving…",
+    noteFailed: (reason: string) => `The note was not saved: ${reason}`,
+  },
+  /** The lists' Tag menu and bar (`MarkPanel`): tags put on or taken off the chosen hands. Moved from the app's `hands.actions.markers`. */
+  markers: {
+    label: "Tags",
+    /** The ready-made tags, by the name stored (`hands/markers.ts`). */
+    presets: {
+      Review: "Review",
+      Mistake: "Mistake",
+      Cooler: "Cooler",
+      Bluff: "Bluff",
+      "Hero call": "Hero call",
+    } as Record<string, string>,
+    reviewTitle: "Solved first in the next solver run, unless the spot is solved already",
+    placeholder: "Custom tag",
+    add: (tag: string) => `Add “${tag}”`,
+    loading: "Loading…",
+    failed: (reason: string) => `The tag was not saved: ${reason}`,
+  },
 };

@@ -13,6 +13,7 @@ import { useHand } from "@rail/ui/data";
 import { Icon } from "@rail/ui/icon/Icon";
 import { encodePosition, type ReplayPosition } from "@rail/ui/replayer/position";
 import { ReplayViewer } from "@rail/ui/replayer/ReplayViewer";
+import { HandNotes } from "@rail/ui/hands/HandNotes";
 import { useState } from "react";
 
 import { DeleteHands } from "../../components/DeleteHands";
@@ -20,11 +21,11 @@ import { useT } from "../../i18n";
 import { handAnalysisOf } from "../../analysis/service";
 import { inApp, ipc, type HandAnnotations, type HandRow } from "../../lib/ipc";
 import { hiddenDuringPlay } from "../../lib/duringPlay";
+import { storeAnnotations } from "../../lib/handsSource";
 import { screenHref } from "../../lib/router";
 import { handSpotOf } from "../../solver/handSpot";
 import { useTablesOpen } from "../../lib/useTablesOpen";
 import { viewParam } from "../analysis/view";
-import { HandNotes } from "./HandNotes";
 import styles from "./HandPanel.module.css";
 import { ShareHand } from "./ShareHand";
 
@@ -149,7 +150,14 @@ export function HandPanel({ handKey, row, knownTags, onClose, onAnnotated, onNav
                 >
                   <Icon name="globe" />
                 </button>
-                <HandNotes key={handKey} handKey={handKey} knownTags={knownTags} onAnnotated={onAnnotated} />
+                <HandNotes
+                  key={handKey}
+                  source={storeAnnotations}
+                  handKey={handKey}
+                  knownTags={knownTags}
+                  onAnnotated={onAnnotated}
+                  footnote={t.localOnly}
+                />
                 {onDeleted ? (
                   <button
                     type="button"

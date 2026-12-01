@@ -116,7 +116,17 @@ export function liveTurnSpot(chunk: FlopChunk, chance: number, card: string): Tu
   // could keep one combo of a suit pair and drop its twin, and lose the solve its isomorphism.
   const group = spotSymmetries(board, raw);
   const ranges: [Float64Array, Float64Array] = [pruned(symmetrize(raw[0], group)), pruned(symmetrize(raw[1], group))];
-  const { rake } = chunk.header;
+  const { rake, custom } = chunk.header;
+  // A custom spot's chunk carries its own turn and river sizes (`customSpot.ts`); the library's turns use the live turn's.
+  const sizes = custom
+    ? { menus: custom.turn.menus, riverMenus: custom.river.menus, raiseCap: custom.turn.raiseCap, riverRaiseCap: custom.river.raiseCap, allInThreshold: custom.allInThreshold }
+    : {
+        menus: [LIVE_TURN.menu, LIVE_TURN.menu] as const,
+        riverMenus: [LIVE_TURN.riverMenu, LIVE_TURN.riverMenu] as const,
+        raiseCap: LIVE_TURN.raiseCap,
+        riverRaiseCap: LIVE_TURN.riverRaiseCap,
+        allInThreshold: LIVE_TURN.allInThreshold,
+      };
   return {
     board,
     ranges,
@@ -124,11 +134,11 @@ export function liveTurnSpot(chunk: FlopChunk, chance: number, card: string): Tu
     stack: deal.stack,
     // The flop's first actor is out of position on the turn too.
     firstToAct: chunk.result.firstToAct,
-    menus: [LIVE_TURN.menu, LIVE_TURN.menu],
-    riverMenus: [LIVE_TURN.riverMenu, LIVE_TURN.riverMenu],
-    raiseCap: LIVE_TURN.raiseCap,
-    riverRaiseCap: LIVE_TURN.riverRaiseCap,
-    allInThreshold: LIVE_TURN.allInThreshold,
+    menus: [sizes.menus[0], sizes.menus[1]],
+    riverMenus: [sizes.riverMenus[0], sizes.riverMenus[1]],
+    raiseCap: sizes.raiseCap,
+    riverRaiseCap: sizes.riverRaiseCap,
+    allInThreshold: sizes.allInThreshold,
     minBet: LIVE_TURN.minBet,
     rake: { percent: rake.percent, cap: rake.cap },
     bigBlind: 1,

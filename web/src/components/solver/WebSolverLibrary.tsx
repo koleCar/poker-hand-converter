@@ -4,6 +4,10 @@
  * bucket's flop library, a full solve where one is served (local), the view
  * kept in the address bar so a link lands on it, and the Free plan's flops a
  * day (`../plan/SolverGate.tsx`; nothing while enforcement is off).
+ *
+ * A hand's link (`?hero=&pos=`, the Hands panel's "Solver") keeps the hero's
+ * cards in the address as the view moves, so they stay marked in the grid -
+ * as the desktop app keeps them for the library its link opened.
  */
 
 "use client";
@@ -34,13 +38,17 @@ function libraryLoader(): FlopLibraryLoader | null {
   return loader;
 }
 
-export function WebSolverLibrary(props: Omit<ComponentProps<typeof SolverLibrary>, "onView">) {
+/**
+ * The web as the Solver library's host: here, and beside a hand's analysis
+ * (`analysis/AnalysisHandView.tsx`), which walks the same library at the
+ * decision picked.
+ */
+export function useWebSolverHost(): SolverHost {
   const t = useDict().solver;
-  const router = useRouter();
   // Flops a day and the locked Nodelock: only for Free (or signed out) while paid plans are enforced.
   const flops = useWebFlopGate();
   const lockedTools = useLockedSolverTools();
-  const host = useMemo<SolverHost>(
+  return useMemo<SolverHost>(
     () => ({
       t,
       loader: libraryLoader(),
@@ -51,7 +59,24 @@ export function WebSolverLibrary(props: Omit<ComponentProps<typeof SolverLibrary
     }),
     [t, flops, lockedTools],
   );
-  const onView = useCallback((view: SolverView) => router.replace(paths.solver(view), { scroll: false }), [router]);
+}
+
+export function WebSolverLibrary(props: Omit<ComponentProps<typeof SolverLibrary>, "onView">) {
+  const router = useRouter();
+  const host = useWebSolverHost();
+  const heroCards = props.hero?.cards ?? null;
+  const heroPosition = props.hero?.position ?? null;
+  const onView = useCallback(
+    (view: SolverView) => {
+      let href = paths.solver(view);
+      if (heroCards && heroPosition) {
+        const hero = new URLSearchParams({ hero: heroCards, pos: heroPosition }).toString();
+        href += `${href.includes("?") ? "&" : "?"}${hero}`;
+      }
+      router.replace(href, { scroll: false });
+    },
+    [router, heroCards, heroPosition],
+  );
   return (
     <SolverHostProvider host={host}>
       <SolverLibrary {...props} onView={onView} />

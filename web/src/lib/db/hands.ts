@@ -6,7 +6,7 @@ import { extractCards, parseHeroHand } from "../cards";
 import { toStandardText } from "../phf/serialize";
 import type { PhfHand } from "../phf/types";
 import { currentUserId, isDatabaseConfigured, requireDb, requireUserId, rpc } from "./client";
-import { handInsertFromPhf, handKeyOf, toHandRecord, toHandSummary, type HandInsert } from "./mapping";
+import { handInsertFromPhf, handKeyOf, storedStandardText, toHandRecord, toHandSummary, type HandInsert } from "./mapping";
 import { handOfRow, ingestPhfOf, storableText, type StoredHandRow } from "./storedHand";
 import type {
   HandFilterForm,
@@ -231,6 +231,41 @@ export async function getHand(id: string): Promise<HandRecord | null> {
     throw new Error("This hand is stored as text that this version cannot read back.");
   }
   return toHandRecord({ ...row, phf });
+}
+
+/** How many hands one read of `handsText` asks for. */
+const TEXT_BATCH = 50;
+
+/**
+ * The chosen hands as one hand-history text, in the order given (the Hands
+ * list's "Export .txt", the desktop app's `export.rs`): each hand's standard
+ * text - the stored copy, or rendered from its PHF - a blank line between
+ * hands. `missing`: ids no longer in the account (deleted, or not the
+ * caller's: RLS answers the same for both).
+ */
+export async function handsText(
+  ids: readonly string[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ text: string; hands: number; missing: number }> {
+  if (!(await currentUserId())) {
+    return { text: "", hands: 0, missing: ids.length };
+  }
+  const client = requireDb();
+  const texts = new Map<string, string>();
+  for (let start = 0; start < ids.length; start += TEXT_BATCH) {
+    const batch = ids.slice(start, start + TEXT_BATCH);
+    const { data, error } = await client.from("hands").select("id, standard_text, phf").in("id", batch);
+    if (error) {
+      throw new Error(error.message);
+    }
+    for (const row of data ?? []) {
+      const text = storedStandardText(row.standard_text, row.phf).trim();
+      if (text) texts.set(String(row.id), text);
+    }
+    onProgress?.(Math.min(start + batch.length, ids.length), ids.length);
+  }
+  const found = ids.map((id) => texts.get(id)).filter((text): text is string => text !== undefined);
+  return { text: found.length ? `${found.join("\n\n")}\n` : "", hands: found.length, missing: ids.length - found.length };
 }
 
 /**

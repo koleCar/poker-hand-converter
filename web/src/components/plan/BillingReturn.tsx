@@ -74,7 +74,7 @@ export function BillingSuccessView({ running, slow }: { running: boolean; slow: 
           {t.done}
         </h1>
         <div className={styles.actions}>
-          <Link href={paths.analysis()} className={`btn ${styles.gold}`}>
+          <Link href={paths.analysisStats()} className={`btn ${styles.gold}`}>
             {t.openAnalysis}
           </Link>
           <Link href={paths.download()} className="btn">

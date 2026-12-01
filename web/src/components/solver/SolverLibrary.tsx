@@ -156,12 +156,15 @@ export function SolverLibrary(props: SolverLibraryProps) {
 }
 
 function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTurn, initialPath, initialWalk, onView, hero = null }: SolverLibraryProps) {
-  const { t, loader, fullSolveBase, nodelock, top, side, link, flops: gate, lockedTools } = useSolverHost();
+  const { t, loader, fullSolveBase, nodelock, top, side, link, flops: gate, lockedTools, custom = null } = useSolverHost();
   const [setId, setSetId] = useState<string>(
     initialSet && SOLVER_SETS.includes(initialSet) ? initialSet : SOLVER_SETS.includes(DEFAULT_CHART_SET) ? DEFAULT_CHART_SET : SOLVER_SETS[0],
   );
   const [line, setLine] = useState(initialLine ?? "");
-  const [flop, setFlop] = useState<string[] | null>(initialFlop ? flopCards(initialFlop) : null);
+  const [pickedCards, setFlop] = useState<string[] | null>(initialFlop ? flopCards(initialFlop) : null);
+  // The Custom solver (the app's `custom`): one spot, its flop as entered; no table, no preflop, no picker.
+  const customBoard = custom?.board ?? null;
+  const flop = useMemo(() => (customBoard ? [...customBoard] : pickedCards), [customBoard, pickedCards]);
   const [node, setNode] = useState(initialNode ?? 0);
   /** A flop decision named by its path, read once the flop's solve is in (`initialPath`). */
   const [path, setPath] = useState(initialPath ?? null);
@@ -202,8 +205,12 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
   const table = TABLES.find((x) => x.id === setId)!;
   const lines = flopLinesFor(table.players);
 
+  /** The spot's set: the table's, or a custom spot's (`custom`). */
+  const spotSet = custom?.set ?? setId;
+
   // The table's preflop charts and its flop manifest.
   useEffect(() => {
+    if (custom) return;
     let live = true;
     void preflopChartSet(setId)
       .then((value) => {
@@ -223,22 +230,25 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
     return () => {
       live = false;
     };
-  }, [setId, loader]);
+  }, [setId, loader, custom]);
 
   const chartSet = charts.key === setId && charts.status === "ready" ? charts.value : null;
   const manifest = entries.key === setId && entries.status === "ready" ? entries.value : null;
-  const state = useMemo(() => (chartSet ? preflopState(chartSet, line, lines) : null), [chartSet, line, lines]);
+  const state = useMemo(() => (chartSet && !custom ? preflopState(chartSet, line, lines) : null), [chartSet, line, lines, custom]);
   const end = state?.end ?? null;
   const libraryLine = end?.kind === "flop" ? end.line : null;
-  const solved = useMemo(() => (libraryLine && manifest?.get(libraryLine.id)) || [], [libraryLine, manifest]);
+  /** The chunk's line id: the library line's, or the custom spot's. */
+  const lineId = custom?.line ?? libraryLine?.id ?? null;
+  const customFlop = custom?.flop ?? null;
+  const solved = useMemo(() => (customFlop ? [customFlop] : (libraryLine && manifest?.get(libraryLine.id)) || []), [customFlop, libraryLine, manifest]);
   const picked: PickedFlop | null = useMemo(() => (flop ? pickedFlop(flop) : null), [flop]);
-  /** The line ends heads-up on a flop the library has solves for. */
-  const lineAtFlop = end?.kind === "flop" && solved.length > 0;
+  /** The line ends heads-up on a flop the library has solves for (always, for a custom spot). */
+  const lineAtFlop = custom !== null || (end?.kind === "flop" && solved.length > 0);
   const flopKey = picked && solved.includes(picked.key) ? picked.key : null;
-  const chunkKey = libraryLine && flopKey ? `${setId}/${libraryLine.id}/${flopKey}` : "";
+  const chunkKey = lineId && flopKey ? `${spotSet}/${lineId}/${flopKey}` : "";
 
-  // Flops a day (the host's `flops`): the flop is asked about before its solve loads.
-  const gated = gate !== undefined;
+  // Flops a day (the host's `flops`): the flop is asked about before its solve loads. Never a custom spot's.
+  const gated = gate !== undefined && !custom;
   const gateReady = gate?.ready ?? true;
   const openFlop = gate?.open;
   const [gateAnswer, setGateAnswer] = useState<{ key: string; answer: FlopGateAnswer } | null>(null);
@@ -264,8 +274,8 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
 
   // The chunk of the line and the flop.
   useEffect(() => {
-    // A chunk is only ever named from the reader's own manifest.
-    if (!chunkKey || !libraryLine || !flopKey || !loader || !flopOpen) return;
+    // A chunk is only ever named from the reader's own manifest; a custom spot's is the host's.
+    if (custom || !chunkKey || !libraryLine || !flopKey || !loader || !flopOpen) return;
     let live = true;
     void loader
       .load(setId, libraryLine.id, flopKey)
@@ -275,11 +285,11 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
     return () => {
       live = false;
     };
-  }, [chunkKey, setId, libraryLine, flopKey, attempt, loader, flopOpen]);
+  }, [chunkKey, setId, libraryLine, flopKey, attempt, loader, flopOpen, custom]);
 
   // A full solve of the flop, when one is served (local).
   useEffect(() => {
-    if (!chunkKey || !libraryLine || !flopKey || !flopOpen) return;
+    if (custom || !chunkKey || !libraryLine || !flopKey || !flopOpen) return;
     let live = true;
     void loadFullSolve(fullSolveBase, setId, "flop-m1", libraryLine.id, flopKey).then((value) => {
       if (live) setFull({ key: chunkKey, status: "ready", value });
@@ -287,12 +297,13 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
     return () => {
       live = false;
     };
-  }, [chunkKey, setId, libraryLine, flopKey, fullSolveBase, flopOpen]);
+  }, [chunkKey, setId, libraryLine, flopKey, fullSolveBase, flopOpen, custom]);
   /** The app's nodelock: a locked solution of this flop shown in place of the library's (never on the web). */
   const override = chunkKey && nodelock?.override?.key === chunkKey ? nodelock.override : null;
-  const fullReady = full.key === chunkKey && full.status === "ready";
-  const fullSolve = fullReady && !override ? full.value : null;
-  const librarySolve = chunk.key === chunkKey && chunk.status === "ready" ? chunk.value : null;
+  // A custom spot has no full solve: its turns are solved live from its chunk.
+  const fullReady = custom !== null || (full.key === chunkKey && full.status === "ready");
+  const fullSolve = fullReady && !override && !custom && full.status === "ready" ? full.value : null;
+  const librarySolve = custom ? custom.chunk : chunk.key === chunkKey && chunk.status === "ready" ? chunk.value : null;
   const shownFlop = override?.flop ?? librarySolve;
   /** Without a full solve, turns are solved live from the library's chunk (or the locked one). */
   const liveBase = fullReady && !fullSolve ? shownFlop : null;
@@ -395,16 +406,16 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
   // The view, for the host to keep (the web's address bar), so a link lands here.
   const view = useMemo<SolverView | null>(
     () =>
-      state
+      state || custom
         ? {
-            set: setId,
-            line: state.line,
+            set: spotSet,
+            line: state?.line ?? "",
             flop: flopKey && flop ? flop.join("") : undefined,
             node: flopKey ? nodeIndex : 0,
             turn: flopKey && turn ? turn.replace(/^live:/, "").replace(/^turn\//, "").replace(/\.bin$/, "") : undefined,
           }
         : null,
-    [setId, state, flop, flopKey, nodeIndex, turn],
+    [spotSet, state, custom, flop, flopKey, nodeIndex, turn],
   );
   useEffect(() => {
     if (view && onView && !walkPending) onView(view);
@@ -423,7 +434,7 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
 
   // A line that ends on a solved flop line with no flop yet asks for one, once.
   const lineKey = `${setId}|${line}`;
-  const pickerOpen = solved.length > 0 && (picker || (!flopKey && dismissed !== lineKey));
+  const pickerOpen = !custom && solved.length > 0 && (picker || (!flopKey && dismissed !== lineKey));
   const closePicker = () => {
     setPicker(false);
     setDismissed(lineKey);
@@ -470,13 +481,14 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
   const looked = viewing !== null ? (state?.cards.find((c) => c.kind === "past" && c.line === viewing)?.node ?? null) : null;
 
   // The nodelock slot (the app only): where the view is, on a library flop decision or a live turn's.
+  const onDecision = custom !== null || (state !== null && !(looked ?? state.node));
   const at: NodelockAt | null =
-    nodelock && state && solve && picked && flop && librarySolve && libraryLine && flopKey && (!turn || live) && !(looked ?? state.node)
+    nodelock && onDecision && solve && picked && flop && librarySolve && lineId && flopKey && (!turn || live)
       ? {
-          set: setId,
-          line: libraryLine.id,
+          set: spotSet,
+          line: lineId,
           flop: flopKey,
-          preflop: state.line,
+          preflop: state?.line ?? "",
           picked,
           board: live ? [...flop, picked.toPicked(live.card)] : flop,
           library: librarySolve,
@@ -493,7 +505,7 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
     <FlopCard
       board={flopKey && flop ? flop : null}
       pot={flopKey ? flopPot : null}
-      onChange={() => (pickerOpen ? closePicker() : setPicker(true))}
+      onChange={custom ? undefined : () => (pickerOpen ? closePicker() : setPicker(true))}
       t={t}
     />
   ) : null;
@@ -504,9 +516,9 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
   let toolbar: ReactNode = null;
 
   let body: ReactNode;
-  if (!state || !manifest) {
+  if (!custom && (!state || !manifest)) {
     body = <RailLoader label={t.loadingLibrary} showLabel centered />;
-  } else if (looked ?? state.node) {
+  } else if (state && (looked ?? state.node)) {
     // A past decision looked back at, else the one to make. Its actions are picked on the bar.
     const shown = looked ?? state.node!;
     const model = preflopModel(shown, looked ? viewing! : state.line, t);
@@ -525,7 +537,7 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
     body = <p className={styles.message}>{t.preflop.allin}</p>;
   } else if (end?.kind === "multiway") {
     body = <p className={styles.message}>{t.preflop.multiway(end.players.join(", "))}</p>;
-  } else if (end?.kind === "flop" && solved.length === 0) {
+  } else if (end?.kind === "flop" && solved.length === 0 && manifest) {
     body = (
       <p className={styles.message}>
         {manifest.size === 0 ? t.preflop.setEmpty : t.preflop.notSolved(end.players[0], end.players[1])}
@@ -693,16 +705,18 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
     <div className={styles.solver}>
       <div className={styles.top}>
         {top}
-        <TableSelect
-          tables={TABLES}
-          table={table}
-          onTable={(id) => {
-            setSetId(id);
-            goLine("");
-          }}
-        />
+        {custom ? null : (
+          <TableSelect
+            tables={TABLES}
+            table={table}
+            onTable={(id) => {
+              setSetId(id);
+              goLine("");
+            }}
+          />
+        )}
         <span className={styles.spacer} />
-        {gate?.today ? gate.today(reopen) : null}
+        {gate?.today && !custom ? gate.today(reopen) : null}
         {shareLink ? (
           <IconButton label={copied ? t.top.copied : t.top.link} onClick={copy}>
             <Icon name={copied ? "check" : "link"} />
@@ -711,14 +725,18 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
       </div>
       <div className={styles.stripBox} ref={stripBox}>
         <Strip label={t.preflop.label}>
-          <PreflopCards
-            state={state}
-            onLine={goLine}
-            viewing={looked ? viewing : null}
-            onView={setViewing}
-            folded={lineAtFlop && !preflopOpen && !looked}
-            onUnfold={() => setPreflopOpen(true)}
-          />
+          {custom ? (
+            custom.head
+          ) : (
+            <PreflopCards
+              state={state}
+              onLine={goLine}
+              viewing={looked ? viewing : null}
+              onView={setViewing}
+              folded={lineAtFlop && !preflopOpen && !looked}
+              onUnfold={() => setPreflopOpen(true)}
+            />
+          )}
           {postflop}
         </Strip>
         {pickerOpen ? (

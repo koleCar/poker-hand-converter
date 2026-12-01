@@ -1,7 +1,6 @@
 // The phone check of R4.5 (docs/RAIL-PLAN.md R4.5b, R4.5d): the web's Hands,
-// Reports (`/stats`, the opponents panel in it), Players (`/players`, R4.5c),
-// the session review (`/analysis/session`, R5.1), the overview's three
-// biggest leaks (`/analysis`, R5.2), a shared hand and its
+// Reports (`/reports`), Players (`/players`, R4.5c),
+// Analysis' Top leaks (`/analysis/leaks`, R5.2), a shared hand and its
 // embed, a tournament hand's push/fold panel and its settings form (R5.5,
 // `RAIL_CHECK_ICM=<hand id>:<action index>` - a decision the push/fold game
 // graded), Settings' Your data and Delete account (R6.5), and the replayer, at 375 x 812 as a touch phone (coarse pointer), in
@@ -121,9 +120,9 @@ for (const locale of ["en", "hr"]) {
   const page = await context.newPage();
 
   // Sign in through the page, as a reader does.
-  // Signed out, /library sends a reader without hands to the converter with
+  // Signed out, /hands sends a reader without hands to the converter with
   // the sign-in dialog open; otherwise the bar's button opens it.
-  await page.goto(`${BASE}/library`);
+  await page.goto(`${BASE}/hands`);
   await page.waitForTimeout(1500);
   const email = page.locator('input[type="email"]');
   if (!(await email.isVisible())) {
@@ -147,7 +146,7 @@ for (const locale of ["en", "hr"]) {
     for (const line of result.small) console.log(`    ${line}`);
   };
 
-  await page.goto(`${BASE}/library`);
+  await page.goto(`${BASE}/hands`);
   await page
     .locator("[role=row][data-key]")
     .first()
@@ -157,10 +156,10 @@ for (const locale of ["en", "hr"]) {
       await page.screenshot({ path: "out/responsive-error.png", fullPage: true });
       throw error;
     });
-  await report("/library, the list");
+  await report("/hands, the list");
   await page.locator("[role=row][data-key]").first().click();
   await page.locator(".rp").first().waitFor({ timeout: 30000 });
-  await report("/library, a hand open");
+  await report("/hands, a hand open");
   // Every filter chip's panel opens and fits.
   const chips = page.getByRole("toolbar").locator("button[aria-haspopup=dialog]");
   for (let i = 0; i < (await chips.count()); i++) {
@@ -169,17 +168,17 @@ for (const locale of ["en", "hr"]) {
     const box = await page.locator("div[role=dialog]").last().boundingBox();
     if (!box || box.x < 0 || box.x + box.width > 375.5) {
       failures++;
-      console.log(`NOT OK - ${locale} /library filter panel ${i} is outside the screen`);
+      console.log(`NOT OK - ${locale} /hands filter panel ${i} is outside the screen`);
     }
     await page.keyboard.press("Escape");
   }
-  console.log(`ok - ${locale} /library: ${await chips.count()} filter panels inside the screen`);
+  console.log(`ok - ${locale} /hands: ${await chips.count()} filter panels inside the screen`);
 
   // Reports (the shared screen since R4.5c): the screen, each breakdown tab
   // (the starting hands' grid among them) and every filter panel.
-  await page.goto(`${BASE}/stats`);
+  await page.goto(`${BASE}/reports`);
   await page.locator("main button[role=tab][aria-controls]").first().waitFor({ timeout: 60000 });
-  await report("/stats");
+  await report("/reports");
   const statsChips = page.getByRole("toolbar").locator("button[aria-haspopup=dialog]");
   for (let i = 0; i < (await statsChips.count()); i++) {
     await statsChips.nth(i).click();
@@ -187,16 +186,16 @@ for (const locale of ["en", "hr"]) {
     const box = await page.locator("div[role=dialog]").last().boundingBox();
     if (!box || box.x < 0 || box.x + box.width > 375.5) {
       failures++;
-      console.log(`NOT OK - ${locale} /stats filter panel ${i} is outside the screen`);
+      console.log(`NOT OK - ${locale} /reports filter panel ${i} is outside the screen`);
     }
     await page.keyboard.press("Escape");
   }
-  console.log(`ok - ${locale} /stats: ${await statsChips.count()} filter panels inside the screen`);
+  console.log(`ok - ${locale} /reports: ${await statsChips.count()} filter panels inside the screen`);
   // The breakdown's tabs (they control a panel; the shell's own navigation does not).
   const tabs = page.locator("main button[role=tab][aria-controls]");
   for (let i = 0; i < (await tabs.count()); i++) {
     await tabs.nth(i).click();
-    await report(`/stats, breakdown "${(await tabs.nth(i).innerText()).trim()}"`);
+    await report(`/reports, breakdown "${(await tabs.nth(i).innerText()).trim()}"`);
   }
 
   // Players (the shared screen since R4.5c): the opt-in when opponent
@@ -223,40 +222,22 @@ for (const locale of ["en", "hr"]) {
     await report(`/players, profile "${(await profileTabs.nth(i).innerText()).trim()}"`);
   }
 
-  // The session review (R5.1): the latest finished session, the one before
-  // it, and a hand opened from a list (its analysis, at the decision).
-  await page.goto(`${BASE}/analysis/session`);
-  await page.locator("main section[aria-label], main .stats-empty").first().waitFor({ timeout: 60000 });
-  await report("/analysis/session");
-  const previous = page.getByRole("button", { name: locale === "en" ? /Previous session/ : /Prethodna sesija/ });
-  if ((await previous.count()) > 0 && (await previous.isEnabled())) {
-    await previous.click();
-    await page.waitForFunction(() => !document.querySelector("main [aria-busy=true]"), null, { timeout: 60000 });
-    await report("/analysis/session, the session before");
-  }
-  const listed = page.locator("main ol a[href^='/analysis/h/']");
-  if ((await listed.count()) > 0) {
-    await listed.first().click();
-    await page.locator(".rp").first().waitFor({ timeout: 60000 });
-    await report("/analysis/h/<id> from the session review");
-  }
-
-  // The overview's three biggest leaks (R5.2): the card in each period, and a
-  // hand opened from its examples (its analysis, at the decision). Only the
-  // card's own controls are audited: the overview around it predates the check.
-  await page.goto(`${BASE}/analysis`);
-  const topCard = "main section[aria-labelledby=top-leaks]";
+  // Top leaks (R5.2; Analysis' tab since 2026-11-30, the session review and
+  // the overview went): the card in each period, and a hand opened from its
+  // examples (its analysis, at the decision).
+  await page.goto(`${BASE}/analysis/leaks`);
+  const topCard = "main [data-card=top-leaks]";
   await page.locator(topCard).waitFor({ timeout: 60000 });
   await page.waitForFunction((card) => !document.querySelector(`${card}[aria-busy=true]`), topCard, { timeout: 60000 });
-  await report("/analysis, the three biggest leaks (30 days)", topCard);
+  await report("/analysis/leaks (30 days)");
   await page.locator(`${topCard} button[aria-pressed=false]`).first().click();
   await page.waitForFunction((card) => !document.querySelector(`${card}[aria-busy=true]`), topCard, { timeout: 60000 });
-  await report("/analysis, the three biggest leaks (all time)", topCard);
+  await report("/analysis/leaks?period=all");
   const example = page.locator(`${topCard} a[href^='/analysis/h/']`);
   if ((await example.count()) > 0) {
     await example.first().click();
     await page.locator(".rp").first().waitFor({ timeout: 60000 });
-    await report("/analysis/h/<id> from the top three");
+    await report("/analysis/h/<id> from Top leaks");
   }
 
   // R6.5: Settings -> Your data (the export), and Delete account on its own page.

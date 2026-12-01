@@ -30,7 +30,8 @@ import { LIVE_TURN, liveTurnSpot } from "../../../web/src/lib/solver/liveTurn.js
 import { lockHash, lockPathOf, lockSymmetries, nodelockHeader, type LockSet, type NodeLockSpec } from "../../../web/src/lib/solver/nodelock.js";
 import { buildTurnGame } from "../../../web/src/lib/solver/subgame.js";
 import { NUM_COMBOS } from "../../../web/src/lib/solver/combos.js";
-import { nodelockFlopRun, nodelockTurnRun, nodelockTurnSpot, solveNodelock, type NodelockSpot, type NodelockWarm } from "../../../web/src/lib/analysis/nodelock.js";
+import { nodelockFlopRun, nodelockSpotOf, nodelockTurnRun, nodelockTurnSpot, solveNodelock, type NodelockSpot, type NodelockWarm } from "../../../web/src/lib/analysis/nodelock.js";
+import { customFlopKey, customLine, type CustomSpot } from "../../../web/src/lib/solver/customSpot.js";
 import { createWorkerEngine } from "../../../app/src/solver/nodelock/engine/engine.js";
 import { nativeRequestOf } from "../../../app/src/solver/nodelock/engine/request.js";
 import { createNodelockWorker, type WorkerScope } from "../../../app/src/solver/nodelock/engine/worker.js";
@@ -289,6 +290,36 @@ function nodelockFixtures() {
   return out;
 }
 
+/**
+ * A custom spot's solve (`docs/CUSTOM-SOLVER.md`): the reduced flop's ranges
+ * on a board entered in other suits, solved with no baseline - the request
+ * the app sends (`nativeRequestOf`), the reference's chunk.
+ */
+function customFixture() {
+  const p = FLOP_PROFILE;
+  const street = (menu: typeof p.flopMenu, raiseCap: number) => ({ menus: [{ ...menu, bet: [...menu.bet], raise: [...menu.raise] }, { ...menu, bet: [...menu.bet], raise: [...menu.raise] }] as CustomSpot["flop"]["menus"], raiseCap });
+  const spot: CustomSpot = {
+    version: 1,
+    board: "Kh5c3h",
+    players: ["BB", "BTN"],
+    ranges: [Array.from(parseRange(SMALL_R0)), Array.from(parseRange(SMALL_R1))],
+    pot: 5.5,
+    stack: 97.5,
+    rake: { percent: 0.05, cap: 3 },
+    flop: street(p.flopMenu, p.flopRaiseCap),
+    turn: street(p.turnMenu, p.turnRaiseCap),
+    river: street(p.riverMenu, p.riverRaiseCap),
+    allInThreshold: p.allInThreshold,
+  };
+  const set: LockSet = { version: 3, spot: { set: "custom", line: customLine(spot), flop: customFlopKey(spot) }, nodes: [], earlier: "none", targetPct: 1, custom: spot };
+  const game = nodelockSpotOf(set, null);
+  const solve = solveNodelock(game, set, { baseline: null, maxIterations: 12 });
+  return {
+    request: nativeRequestOf(set, null, null, game, 12),
+    expect: { chunk: b64(solve.chunk), iterations: solve.stats.iterations, exploitabilityPct: f64([solve.stats.exploitabilityPct]) },
+  };
+}
+
 /** A worker run in this thread: messages cross by structured clone on the next tick, as a real one's do. */
 function fakeWorker(): Worker {
   const scope: WorkerScope = {
@@ -540,6 +571,7 @@ describe("rail-solver fixtures", () => {
     write(SMALL, "flop-small", flopFixture("flop-small", "i16"));
     write(SMALL, "flop-small-f32", flopFixture("flop-small-f32", "f32"));
     write(SMALL, "nodelock", nodelockFixtures());
+    write(SMALL, "custom", customFixture());
     const warm = await nodelockWarmFixtures();
     write(SMALL, "nodelock-warm", warm.parity);
     write(APP, "nodelock-request", warm.app);

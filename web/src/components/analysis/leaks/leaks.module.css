@@ -1,22 +1,4 @@
-/* Leaks, progress and the "what changed" card (phase A6).
 
-   Built on the statistics screen's skeleton (`.stats`, `.card`,
-   `.stats-chart`) and the Reports module (filters, hand rows) like the rest
-   of the Analysis tab; this file is only what a leak list, a trend chart and
-   a period comparison add. Colours are semantic tokens, which theme-light
-   re-points, so nothing here knows its theme. */
-
-.srOnly {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 
 /* ------------------------------------------------------------- the list */
 
@@ -38,92 +20,6 @@
 
 .leak[data-open] {
   background: var(--surface-inset);
-}
-
-.leakHeading {
-  margin: 0;
-  font-size: inherit;
-}
-
-/* The whole first line is the button: title, spot, EV lost. 44px tall at
-   least on touch, never a hover-only target. */
-.leakToggle {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-  inline-size: 100%;
-  min-block-size: 2.75rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-primary);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-}
-
-.leakToggle:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
-}
-
-.leakToggle:hover .leakTitle {
-  text-decoration: underline;
-}
-
-.rank {
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.leakName {
-  display: grid;
-  gap: 2px;
-}
-
-.leakTitle {
-  font-weight: var(--font-weight-semibold);
-}
-
-.leakContext {
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-
-/* EV lost: under the name on a phone, at the end of the line on a wider screen. */
-.leakEv {
-  grid-column: 3;
-  font-weight: var(--font-weight-semibold);
-  font-variant-numeric: tabular-nums;
-}
-
-@media (min-width: 640px) {
-  .leakToggle {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-  }
-
-  .leakEv {
-    grid-column: auto;
-    text-align: end;
-    white-space: nowrap;
-  }
-}
-
-.leakStats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  margin: var(--space-1) 0 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-.leakPanel[hidden] {
-  display: none;
 }
 
 /* Confidence: three dots and a word, never colour alone. */
@@ -153,31 +49,6 @@
   color: var(--grade-perfect);
 }
 
-/* --------------------------------------------------------- one leak open */
-
-.describe {
-  font-size: var(--font-size-md);
-}
-
-.mixes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: var(--space-2) var(--space-4);
-  inline-size: 100%;
-}
-
-.mixes p {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.mixHead {
-  margin: 0 0 var(--space-1);
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-}
-
 .numbers {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
@@ -204,84 +75,8 @@
   gap: var(--space-1) var(--space-2);
 }
 
-/* Drills due today on a leak's row (A7): a word and a number, not a colour. */
-.drillBadge {
-  display: inline-flex;
-  align-items: baseline;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
-  color: var(--text-primary);
-  font-size: var(--font-size-xs);
-  white-space: nowrap;
-}
-
-/* --------------------------------------------------------------- trends */
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2) var(--space-3);
-}
-
-.controls > label {
-  min-inline-size: 9rem;
-  flex: 1 1 9rem;
-}
-
 .trend {
   min-inline-size: 0;
-}
-
-.trendHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-}
-
-.trendName {
-  margin: 0;
-  font-size: var(--font-size-md);
-}
-
-.trendHint {
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-
-.trendPlot {
-  position: relative;
-  border-radius: var(--radius-sm);
-}
-
-.trendPlot:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
-}
-
-.band {
-  fill: var(--text-primary);
-  fill-opacity: 0.1;
-  stroke: none;
-}
-
-.volumeBar {
-  fill: var(--border-subtle);
-}
-
-/* A bucket with few moves: hollow, because its mean swings by chance. */
-.thinDot {
-  fill: var(--surface-raised);
-  stroke: var(--text-primary);
-  stroke-width: 1.5;
-}
-
-.multiples {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: var(--space-4);
 }
 
 /* ------------------------------------------------------ what changed card */
@@ -291,58 +86,15 @@
   gap: var(--space-2);
 }
 
-/* The comparison under the head: dims while the next period loads. */
-.summaryBody {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.summaryHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-}
-
 .summary p {
   margin: 0;
   line-height: var(--line-height-normal);
-}
-
-.periodToggle {
-  display: inline-flex;
-  gap: var(--space-1);
-}
-
-.periodToggle button[aria-pressed="true"] {
-  border-color: var(--accent-border);
-  color: var(--text-primary);
 }
 
 .changes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: var(--space-3) var(--space-4);
-}
-
-.changeList {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.changeList li {
-  display: grid;
-  gap: 2px;
-  font-size: var(--font-size-sm);
-}
-
-.changeHead {
-  margin: 0 0 var(--space-1);
-  font-size: var(--font-size-md);
 }
 
 .trendWord {
@@ -364,228 +116,9 @@
   color: var(--text-secondary);
 }
 
-.streetLines {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--font-size-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-.summaryLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  font-size: var(--font-size-sm);
-}
-
 @media (forced-colors: active) {
   .leak {
     border-color: CanvasText;
-  }
-
-  .band {
-    forced-color-adjust: none;
-    fill: GrayText;
-  }
-}
-
-/* ---- redesign (2026-11): leak rows as bars ---- */
-
-.leaksList {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.leakRow {
-  display: flex;
-  flex-direction: column;
-}
-
-/* Two classes: the shared `.lrow` is a flex column, and the row must be this grid
-   whichever stylesheet loads last. */
-.leaksList .leakLine {
-  display: grid;
-  grid-template-columns: 18px 8px minmax(180px, 1.3fr) minmax(100px, 1fr) 130px 16px 72px 96px 12px;
-  align-items: center;
-  gap: var(--space-3);
-  inline-size: 100%;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.leakRow[data-open] .leakLine {
-  background: var(--surface-hover);
-}
-
-.leakRank {
-  inline-size: 18px;
-  flex: none;
-}
-
-.leakNames {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-inline-size: 0;
-}
-
-.leakCount {
-  text-align: end;
-  white-space: nowrap;
-}
-
-.leakDue {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.leakValue {
-  text-align: end;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.leakChevron {
-  color: var(--text-secondary);
-  font-size: var(--font-size-lg);
-  transition: transform var(--dur-2) var(--ease-standard);
-}
-
-.leakChevron[data-open] {
-  transform: rotate(90deg);
-}
-
-.leakPanelNew {
-  margin: 2px 6px 10px 42px;
-  padding: var(--space-4);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-4);
-  background: var(--surface-inset);
-}
-
-.detailNew {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.detailTop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-5);
-}
-
-.mixBars {
-  display: flex;
-  flex: 1 1 320px;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-inline-size: 0;
-}
-
-.mixLine {
-  display: grid;
-  grid-template-columns: 140px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.mixKeys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  padding-inline-start: 148px;
-}
-
-@media (max-width: 760px) {
-  .leaksList .leakLine {
-    grid-template-columns: 18px 8px minmax(0, 1fr) 16px 84px 12px;
-  }
-
-  .leakBar,
-  .leakCount,
-  .leakDue {
-    display: none;
-  }
-
-  .leakPanelNew {
-    margin-inline-start: 6px;
-  }
-
-  .mixKeys {
-    padding-inline-start: 0;
-  }
-}
-
-/* ------------------------------------------------- trend chart, arriving
- * The line draws itself from the left, the interval band and the dots fade
- * in behind it, the volume bars rise. Once, when the chart mounts; nothing
- * moves under `prefers-reduced-motion`.
- */
-/* A phone: the name across the row, the EV lost and the confidence under it. */
-@media (max-width: 640px) {
-  .leaksList .leakLine {
-    grid-template-areas:
-      "rank dot names names chev"
-      ". . value conf chev";
-    grid-template-columns: 18px 8px minmax(0, 1fr) auto 12px;
-    gap: var(--space-1) var(--space-2);
-    padding-block: var(--space-3);
-  }
-
-  .leakRank { grid-area: rank; }
-  .leakNames { grid-area: names; }
-  .leakValue {
-    grid-area: value;
-    text-align: start;
-  }
-
-  .leakChevron { grid-area: chev; }
-
-  .leaksList .leakLine > i { grid-area: dot; }
-  .leaksList .leakLine > [title] { grid-area: conf; }
-
-  .leakPanelNew {
-    margin: 0 0 var(--space-3);
-    padding: var(--space-3);
-  }
-
-  .mixLine {
-    grid-template-columns: 96px minmax(0, 1fr);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .lineIn {
-    stroke-dasharray: 1;
-    animation: trend-draw 900ms var(--ease-out) 120ms backwards;
-  }
-
-  .bandIn {
-    animation: trend-fade 700ms var(--ease-out) 300ms backwards;
-  }
-
-  .dotIn {
-    animation: trend-fade var(--dur-3) var(--ease-out) 700ms backwards;
-  }
-
-  .volIn {
-    transform-box: fill-box;
-    transform-origin: center bottom;
-    animation: trend-rise 600ms var(--ease-out) backwards;
   }
 }
 

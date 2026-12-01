@@ -3,9 +3,8 @@ import { bbFloored, betterAlternative, modelCaveat, outOfRange, referenceMix } f
 import type { DecisionAnalysis, Flag, OptionAnalysis, SensitivityFacts, SpotFacts } from "../../analysis/types";
 import { plural } from "../plural";
 import type { Dict } from "../types";
-import { reportsHr } from "./analysisReports.hr";
 import { icmHr, icmFormHr, icmApproximationsHr, icmSentencesHr, tournamentReasonLabelsHr, tournamentReasonsHr } from "./analysisIcm.hr";
-import { leaksHr, progressHr, summaryHr, topLeaksHr } from "./analysisLeaks.hr";
+import { leaksHr, summaryHr, topLeaksHr } from "./analysisLeaks.hr";
 import { trainHr } from "./analysisTrain.hr";
 import { shareHr } from "./analysisShare.hr";
 import { planHr } from "./analysisPlan.hr";
@@ -25,11 +24,6 @@ const num = (value: number, digits = 0) =>
   value.toLocaleString("hr-HR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 /** Nominativ: 1 ruka, 2 ruke, 5 ruku. */
 const hands = (count: number) => `${num(count)} ${plural(count, "ruka", "ruke", "ruku")}`;
-/** Genitiv, iza "od": od 1 ruke, od 2 ruke, od 5 ruku. */
-const handsGen = (count: number) => `${num(count)} ${plural(count, "ruke", "ruke", "ruku")}`;
-/** 1 odluka, 2 odluke, 5 odluka. */
-const decisions = (count: number) => `${num(count)} ${plural(count, "odluka", "odluke", "odluka")}`;
-const decisionsGen = (count: number) => `${num(count)} ${plural(count, "odluke", "odluke", "odluka")}`;
 const pct = (value: number) => `${num(Math.round(value * 100))} %`;
 const pct1 = (value: number) => {
   const p = value * 100;
@@ -911,65 +905,6 @@ export const analysisHr: Dict["analysis"] = {
     browse: "Pregledaj chartove",
   },
 
-  run: {
-    button: "Pokreni analizu",
-    again: "Analiziraj nove ruke",
-    update: "Ažuriraj analizu",
-    stop: "Zaustavi",
-    running: (done: number, target: number) =>
-      target > 0 ? `Analiziram… ${num(Math.min(done, target))} od ${handsGen(target)}` : `Analiziram… ${hands(done)}`,
-    finished: (count: number) => `Analizirano: ${hands(count)}.`,
-    /** Nakon "Analiziram… 120 od 900 ruku": preostalo vrijeme po dosadašnjem tempu. */
-    eta: (seconds: number) =>
-      seconds < 60 ? "— još manje od minute" : `— još oko ${num(Math.round(seconds / 60))} min`,
-    scopeLabel: "Analiziraj",
-    scopeAll: (count: number) => `sve (${hands(count)})`,
-    scopeRecent: (count: number) => `prvo najnovijih ${num(count)}`,
-    stopped: "Zaustavljeno. Pokreni ponovno i nastavit će gdje je stala.",
-    failed: (message: string) => `Analiza se zaustavila: ${message}`,
-    unreadable: (count: number) =>
-      `${num(count)} ${plural(count, "ruku", "ruke", "ruku")} nije bilo moguće pročitati — to je bug u konverteru, ne u tvojoj datoteci.`,
-    missing: (count: number, total: number) => `${num(count)} od ${handsGen(total)} još nije analizirano.`,
-    versionChanged: (count: number, version: string) =>
-      `Analiza se promijenila otkad su ove ruke analizirane (${hands(count)}, sada ${version}). Pokreni je ponovno da ih ažuriraš.`,
-    note: "Radi u ovoj kartici. Tvoje ruke čitaju se iz tvoje biblioteke, a rezultati se u nju spremaju — kao ti.",
-  },
-
-  overview: {
-    coverage: "Pokrivenost",
-    full: { label: "Potpuno analizirane", hint: "Svaka odluka ima svoje činjenice i provjere" },
-    partial: { label: "Djelomično analizirane", hint: "Neke odluke su preskočene — vidi dolje" },
-    notAnalysed: { label: "Nisu analizirane", hint: "Izvan onoga što analiza pokriva" },
-    hands,
-    decisions,
-    analysedDecisions: (analysed: number, total: number) => `analizirano ${num(analysed)} od ${decisionsGen(total)}`,
-    reasonsHeading: "Zašto ruke nisu analizirane",
-    skippedHeading: "Zašto su odluke preskočene",
-    flagsHeading: "Oznake",
-    flagsNote: "Provjere koje vrijede bez obzira na strategiju. Bilješke, ne ocjene — čitaj ih s otvorenom rukom.",
-    noFlags: "U ovom uzorku ništa nije označeno.",
-    flaggedHands: (count: number) => `${hands(count)} s oznakom`,
-    streetsHeading: "Po streetovima",
-    defenceNote:
-      "Obranjeno: koliko si često nastavio/la (call ili raise) protiv beta, uz prosječni MDF tih betova. Jedan uzorak tvojih ruku — smjer, ne presuda.",
-    approximationsHeading: "Aproksimacije",
-    gradesHeading: "Ocjene",
-    score: "Bodovi",
-    scoreHint: "Prosjek ocijenjenih poteza, 0–100",
-    evLoss100: "Gubitak EV-a / 100 ruku",
-    evLoss100Hint: (count: number) => `na ${handsGen(count)} s ocijenjenim potezom`,
-    moves: "Ocijenjeni potezi",
-    movesHint: (total: number) => `od ${decisionsGen(total)}`,
-    badHands: (count: number) => `${hands(count)} s greškom ili grubom greškom`,
-    showBad: "Prikaži ih",
-    noGrades:
-      "U ovom uzorku još ništa nije ocijenjeno. Preflop odluke ocjenjuju se gdje chartovi pokrivaju situaciju (od dva do devet igrača, 40–200 bb, bez open limpera), turn i river odluke u heads-up potovima solverom, a multiway call ili fold na flopu, turnu ili riveru približno.",
-    byStreet: "Po streetovima",
-    bb2: (value: number) => `${num(value, 2)} bb`,
-    distribution: (parts: string[]) => parts.join(", "),
-    share: (word: string, share: number) => `${word} ${pct1(share)}`,
-  },
-
   reasons: {
     "no-hero": "Nema heroja (promatrani stol)",
     variant: "Nije Hold'em",
@@ -1100,105 +1035,6 @@ export const analysisHr: Dict["analysis"] = {
   actions: { fold: "Fold", check: "Check", call: "Call", bet: "Bet", raise: "Raise" } as Record<string, string>,
   letters: { fold: "F", check: "X", call: "C", bet: "B", raise: "R" } as Record<string, string>,
 
-  table: {
-    street: "Street",
-    decisions: "Odluke",
-    analysed: "Analizirano",
-    flagged: "Označeno",
-    facingBet: "Protiv beta",
-    defended: "Obranjeno",
-    mdf: "MDF",
-    hands: "Ruke",
-    count: "Broj",
-    flag: "Oznaka",
-    graded: "Ocijenjeno",
-    evLoss: "Gubitak EV-a",
-    score: "Bodovi",
-    distribution: "Savršeno → Gruba greška",
-  },
-
-  breakdown: {
-    heading: "Raščlamba",
-    loading: "Učitavam raščlambu…",
-    splitBy: "Podijeli po",
-    groups: {
-      street: "Streetu",
-      position: "Poziciji",
-      pot_type: "Vrsti pota",
-      preflop_scenario: "Preflop situaciji",
-      scenario: "Situaciji",
-    } as Record<string, string>,
-    gradesTitle: "Ocjene",
-    flagsTitle: "Oznake i obrana",
-    unknown: "Nepoznato",
-    scenario: (key: string) => {
-      if (preflopScenarios[key]) return preflopScenarios[key];
-      const parts = key.split("-");
-      const multiway = parts[1] === "mw";
-      const [role, where, ...rest] = multiway ? [parts[0], ...parts.slice(2)] : parts;
-      const facingKey = rest.join("-");
-      const side = multiway ? (where === "ip" ? "multiway, zadnji" : "multiway") : where === "ip" ? "IP" : "OOP";
-      return `${roles[role] ?? role}, ${side}, ${facing[facingKey] ?? facingKey}`;
-    },
-  },
-
-  filters: {
-    ariaLabel: "Filtriraj analizirane ruke",
-    format: "Igra",
-    street: "Street",
-    anyStreet: "Bilo koji",
-    flag: "Oznaka",
-    anyFlag: "Bilo koja",
-    flaggedOnly: "Bilo koja oznaka",
-    status: "Pokrivenost",
-    anyStatus: "Bilo koja",
-    position: "Pozicija",
-    anyPosition: "Bilo koja",
-    potType: "Pot",
-    anyPot: "Bilo koji",
-    grade: "Ocjena",
-    anyGrade: "Bilo koja",
-    badGrades: "Greška ili gore",
-    sort: "Poredak",
-    sorts: {
-      recent: "Najnovije prvo",
-      oldest: "Najstarije prvo",
-      flags: "Najviše oznaka",
-      ev_loss: "Najveći gubitak EV-a (bb)",
-      ev_loss_pot: "Najveći gubitak EV-a (% pota)",
-      score: "Najmanje bodova",
-      result: "Najveći gubitak",
-    } as Record<string, string>,
-    clear: "Očisti filtre",
-  },
-
-  list: {
-    heading: "Ruke",
-    loading: "Učitavam ruke…",
-    total: (count: number) => hands(count),
-    when: "Odigrano",
-    hand: "Ruka",
-    position: "Poz.",
-    pot: "Pot",
-    actions: "Odluke",
-    flags: "Oznake",
-    result: "Rezultat",
-    grade: "Ocjena",
-    score: "Bodovi",
-    evLoss: "Gubitak EV-a",
-    evLossPot: "% pota",
-    open: (cards: string) => `Otvori analizu ruke ${cards}`,
-    empty: "Nijedna analizirana ruka ne odgovara ovim filtrima.",
-    previous: "Prethodna",
-    next: "Sljedeća",
-    page: (from: number, to: number, total: number) => `${num(from)}–${num(to)} od ${num(total)}`,
-    noDate: "—",
-    stripLabel: (parts: string[]) => parts.join(", "),
-    decisionLabel: (street: string, action: string, mark: string | null) =>
-      `${street} ${action.toLowerCase()}${mark ? ` — ${mark.toLowerCase()}` : ""}`,
-    notAnalysed: "nije analizirano",
-  },
-
   sheet: {
     title: "Analiza",
     toggle: "Analiza",
@@ -1300,8 +1136,10 @@ export const analysisHr: Dict["analysis"] = {
 
   hand: {
     back: "Natrag na analizu",
-    backToSession: "Natrag na pregled sesije",
     backToStat: "Natrag na statistiku",
+    backToHands: "Natrag na Ruke",
+    replay: "Pogledaj ruku",
+    failed: (message: string) => `Ruka se nije mogla analizirati: ${message}`,
     loading: "Učitavam ruku…",
     notFound: "Ova ruka nije u tvojoj biblioteci.",
     notSynced: "Ova ruka još nije u tvojoj web biblioteci. Desktop aplikacija je šalje pri sljedećoj sinkronizaciji: otvori je ponovno za minutu.",
@@ -1318,7 +1156,7 @@ export const analysisHr: Dict["analysis"] = {
   river: {
     study: "Prouči river",
     hideStudy: "Sakrij proučavanje",
-    openSolver: "Otvori u Solver libraryju",
+    openSolver: "Otvori u Solveru",
     loading: "Rješavam river…",
     failed: (message: string) => `Proučavanje rivera nije se učitalo: ${message}`,
     unavailable: "Solver nije mogao ponovno složiti ovu situaciju.",
@@ -1485,10 +1323,8 @@ export const analysisHr: Dict["analysis"] = {
     freq: pct1,
   },
 
-  reports: reportsHr,
 
   leaks: leaksHr,
-  progress: progressHr,
   summary: summaryHr,
   topLeaks: topLeaksHr,
 

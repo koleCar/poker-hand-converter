@@ -133,7 +133,7 @@ export function WebTrainer({ query }: { query: Record<string, string | string[] 
       // The open session in the address, so a reload or a bookmark comes back to it.
       onSession: (id) => {
         const search = id ? `?${new URLSearchParams({ session: id }).toString()}` : "";
-        window.history.replaceState(window.history.state, "", `${paths.analysisTrain()}${search}`);
+        window.history.replaceState(window.history.state, "", `${paths.trainer()}${search}`);
       },
       study: (graded, spot) => <WebStudy graded={graded} spot={spot} />,
       // "Play it ▸": the hand and its analysis, as the hand's analysis page loads them.
@@ -146,7 +146,7 @@ export function WebTrainer({ query }: { query: Record<string, string | string[] 
       analyticsHref: (stat) => paths.analysisStat(stat),
       aside: signedIn ? <PlanCard generation={kept} /> : null,
       extraModes: signedIn ? (
-        <Link href={paths.analysisTrain(trainQuery({ ...DEFAULT_TRAIN_STATE, mode: "drills" }))} className={own.modeLink}>
+        <Link href={paths.trainer(trainQuery({ ...DEFAULT_TRAIN_STATE, mode: "drills" }))} className={own.modeLink}>
           {dict.analysis.train.modes.drills}
         </Link>
       ) : null,

@@ -1,27 +1,21 @@
 /**
- * Strings for the redesigned Analysis screens, Croatian. Same shape as
+ * Strings for the Analysis tab row, Croatian. Same shape as
  * `analysisUi.en.ts`.
  */
 
+import { plural } from "../plural";
 import type { Dict } from "../types";
 
-const num = (value: number, digits = 0) =>
-  value.toLocaleString("hr-HR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const num = (value: number) => value.toLocaleString("hr-HR");
 
 export const uiHr: Dict["analysis"]["ui"] = {
+  /** The desktop app's Analysis tabs (`app/src/i18n/hr.ts` analysis.tabs). */
   nav: {
-    label: "Analiza",
-    overview: "Pregled",
-    session: "Sesije",
-    leaks: "Leakovi",
+    label: "Dijelovi analize",
     stats: "Analitika",
-    progress: "Trendovi",
-    reports: "Izvještaji",
-    train: "Vježbaj",
-    charts: "Chartovi",
+    leaks: "Najveći leakovi",
     multiway: "Multiway ≈",
     bomb: "Bomb potovi ≈",
-    concepts: "Pojmovi",
   },
   run: {
     behind: (count: number) => `${num(count)} novih`,
@@ -33,56 +27,9 @@ export const uiHr: Dict["analysis"]["ui"] = {
     recent: (count: number) => `Zadnjih ${num(count)}`,
     all: "Sve",
     failed: "Analiza nije uspjela",
-  },
-  scope: {
-    position: "Pozicija",
-    pot: "Pot",
-    any: "Sve",
-  },
-  kpi: {
-    outOf: "/100",
-    score: "Ocjena",
-    evLost: "Izgubljeni EV",
-    per100: "bb/100",
-    mistakes: "Greške",
-    graded: "Ocijenjeni potezi",
-    gradedOf: (hands: number) => `${num(hands)} ruku`,
-  },
-  grades: {
-    label: "Ocjene",
-    clear: "Očisti",
-    filter: (grade: string, share: string) => `Prikaži ruke kojima je najgori potez ${grade} (${share})`,
-  },
-  heat: {
-    title: "Gdje odlazi EV",
-    rows: { position: "Pozicija", pot: "Vrsta pota" },
-    metrics: { ev: "Izgubljeni EV", score: "Ocjena", mistakes: "Greške %" },
-    low: "Malo",
-    high: "Puno",
-    hint: "Klikni polje za filtriranje ruku",
-    decisions: (count: number) => `${num(count)} odl.`,
-    cell: (row: string, street: string, ev: string, score: string, mistakes: string, graded: number) =>
-      `${row} · ${street}: ${ev} bb/100 izgubljeno, ocjena ${score}, ${mistakes} grešaka u ${num(graded)} ocijenjenih poteza`,
-    none: "Ovdje još ništa nije ocijenjeno",
-  },
-  hands: {
-    title: "Ruke",
-    count: (count: number) => `${num(count)}`,
-    cols: { hand: "Ruka", pos: "Poz.", spot: "Situacija", line: "Linija", worst: "Najgore", evLost: "Izgubljeni EV", result: "Rezultat", when: "Kada" },
-    more: "Više filtera",
-    clear: "Očisti",
-    empty: "Ovdje nema ruku",
-  },
-  empty: { upload: "Učitaj ruke" },
-  side: {
-    topLeaks: "Najveći leakovi",
-    allTime: "cijelo vrijeme",
-    allLeaks: "Svi leakovi",
-    drills: "Drillovi na redu",
-    now: "sada",
-    train: "Vježbaj",
-    week: "Ovaj tjedan",
-    tasks: (done: number, total: number) => `${done} / ${total}`,
-    buildPlan: "Složi plan za ovaj tjedan",
+    eta: (seconds: number) => (seconds < 60 ? "— još manje od minute" : `— još oko ${num(Math.round(seconds / 60))} min`),
+    scopeLabel: "Analiziraj",
+    versionChanged: (count: number, version: string) =>
+      `Analiza se promijenila otkad su ove ruke analizirane (${num(count)} ${plural(count, "ruka", "ruke", "ruku")}, sada ${version}). Pokreni je ponovno da ih ažuriraš.`,
   },
 };

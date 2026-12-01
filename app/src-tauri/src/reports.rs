@@ -185,6 +185,9 @@ pub struct UnitsDto {
     symbol: Option<String>,
     /// Minor units per unit (100 for cents).
     minor_units: Option<i64>,
+    /// The hands span more than one currency and the money is converted
+    /// into `currency` at each day's ECB rate (`rail_store::fx`).
+    converted: bool,
 }
 
 impl From<&Units> for UnitsDto {
@@ -195,6 +198,7 @@ impl From<&Units> for UnitsDto {
             currency: units.currency.clone(),
             symbol: units.symbol.clone(),
             minor_units: units.minor_units,
+            converted: units.converted,
         }
     }
 }
@@ -413,7 +417,8 @@ impl From<&Graph> for GraphDto {
                 pending: graph.ev_pending,
             },
             mixed_unit_kind: graph.units.mixed_kind,
-            mixed_currency: graph.units.mixed_currency,
+            // Converted money is shown: the graph has nothing to withhold.
+            mixed_currency: graph.units.mixed_currency && !graph.units.converted,
         }
     }
 }
