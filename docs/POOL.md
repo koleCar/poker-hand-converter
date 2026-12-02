@@ -2,6 +2,10 @@
 
 Plan, 2026-11-27. The owner's choices are in [§2](#2-decisions).
 
+**Changed 2026-12-02:** the pool is only the player's own hands. The shared
+pool from every Rail user's hands (P4, the "Rail field" columns) is dropped
+and will not be built.
+
 ## 1. Why
 
 The web works a hand out only after a screen asks for it. Each tab catches up
@@ -36,23 +40,19 @@ about the web and the shared server side.
 
 | | Choice |
 |---|---|
-| Whose hands make the pool | **Every Rail user's hands, anonymised**: a population pool per field. The player's own pool stays beside it. |
+| Whose hands make the pool | **Only the player's own hands** (2026-12-02): the opponents in hands the player played, in their own account. No other user's hands are read, written or summed for it. The first choice, a shared pool of every Rail user's hands, anonymised, was dropped. |
 | What a field is | **Room · format (cash / MTT / SNG) · game and limit · table size · currency · stake.** Example: GG · cash · NLHE · 6-max · USD · 0.25/0.50. A coarser view (room + stake, room) is a sum of fields. |
 | When a hand is worked out | **On arrival, on the server.** A queue fills on insert. The upload drains its own hands at once, and a scheduled worker drains everything else (desktop sync, old hands, version changes). |
 
-**Still open (the owner's call before step P4):**
-1. **Consent for the shared pool:** on by default with a switch to turn it
-   off (opt-out), or off until the user turns it on (opt-in). Either way the
-   privacy policy (`docs/legal`) needs a paragraph before P4 ships.
-2. **The worker's credential:** a scheduled route can work for every user
-   only through a privileged key. The plan gives the worker no table access:
-   it may call only three definer functions (`derive_claim`, `derive_save`,
-   `derive_fail`) through a dedicated role. The service role is never used.
-3. **Thresholds for showing a field:** default at least 5 contributing
-   accounts, 50 distinct players and 2,000 hands. Below that the field shows
-   "Not enough hands yet".
-4. **Free / Pro:** the player's own pool is Pro (as now). The shared field
-   pool could be Pro too, or a Free teaser showing only the reg : fish ratio.
+**The worker's credential:** a scheduled route can work for every user only
+through a privileged key. The worker has no table access: it may call only
+three definer functions (`derive_claim`, `derive_save`, `derive_fail`)
+through a dedicated role. The service role is never used. It works each
+hand out into its own owner's rows only.
+
+The questions that were open for the shared pool (consent, thresholds for
+showing a field, Free / Pro for it) went with it. The player's own pool stays
+Pro.
 
 ## 3. Shape
 
@@ -67,28 +67,25 @@ derive_queue (hand_id, owner_id, reason, tries, claimed_at)
 one parse ─► hand_stats · hand_facts · hand_ev · checker rows · hero_report_rows
           └► pool_hand_seats (per hand: field, each named seat's rates + result)
                     │
-        ┌───────────┴────────────┐
-        ▼                        ▼
-owner rollups per field    field_hands (one row per hand_key, deduplicated
-(pool_players +            across accounts; players as salted hashes)
- pool_player_stats,                 │  nightly pg_cron
- field column; a delete             ▼
- subtracts, never wipes)    field_pool (field × type × stat sums)
-        │                   field_player_types
-        ▼                           │
-player_types (owner)                ▼
-        │                   Pool tab: "Rail field" columns
-        ▼
+                    ▼
+owner rollups per field (pool_players + pool_player_stats, field column;
+a delete subtracts, never wipes)
+                    │
+                    ▼
+player_types (owner)
+                    │
+                    ▼
 Pool tab: "Your pool" columns; "with a fish / regs only" read from
 hero_report_rows.opp_mix
+
+Every row above carries the owner; every reader filters on auth.uid().
 ```
 
 ## 4. Data
 
 - **`hands.field_key`:** text, derived by `hands_normalize` from the columns
   the report segment already uses (room, format, variant, limit, size class,
-  currency, blinds). The same key everywhere: rollups, the picker,
-  `field_hands`.
+  currency, blinds). The same key everywhere: the rollups and the picker.
 - **`derive_queue`:** one row per hand per reason (`new`, `stats/N`,
   `facts/N`, `analytics/N`). A version bump enqueues by a single `insert …
   select`, in batches, out of hours. `derive_pending(owner)` reads a counter
@@ -109,25 +106,11 @@ hero_report_rows.opp_mix
   `player_types` when the row is written, and re-tagged nightly for the
   owner's players whose type changed. "You with a fish" and "You, regs only"
   become one more column on the existing rollups, not a second `report_open`.
-- **Shared pool:**
-  - `field_hands (hand_key primary key, field_key, seats jsonb, first_seen)`:
-    each player is `hmac(site || name, pool_salt)`. The salt lives in Vault
-    and is never readable by clients. The first contributor's copy is kept and
-    later uploads of the same `hand_key` add nothing.
-  - `field_contributors (hand_key, owner_id)`: who gave it. When a user
-    deletes the hand or their account, or turns consent off, their link
-    goes. A hand with no links left goes in the nightly job.
-  - `field_pool (field_key, kind, stat, made, opp)` plus
-    `field_pool_results (field_key, kind, players, hands, net_bb, net_bb_sq)`
-    and `field_player_types`: rebuilt nightly by `field_pool_refresh()`
-    (pg_cron, 03:xx UTC) from `field_hands`. A full GROUP BY: at a million
-    hands that is minutes, out of hours, and needs no undo logic.
-  - Clients read only `field_pool_read(field_keys[])`. It refuses fields
-    under the thresholds and never returns a player or a hash.
-- **RLS:** every new table is owner-select only, or no client grant at all
-  for `field_*`. Entitlement gates and `account_data_inventory` rows follow
-  the pattern of `20271122100000`. `field_hands` is listed as `derived,
-  anonymised, not exported`.
+- **No shared tables.** There is no table that holds hands or players from
+  more than one account (the planned `field_hands` / `field_pool` were
+  dropped on 2026-12-02).
+- **RLS:** every new table is owner-select only. Entitlement gates and
+  `account_data_inventory` rows follow the pattern of `20271122100000`.
 
 ## 5. Steps
 
@@ -426,33 +409,26 @@ Status: done in 089fba55 (2026-11-27)
     changed; the re-tag (worker, nightly) puts the tags back. Rare; until
     then the two figures read low for that account.
 
-### P4 — The shared field pool (after the consent decision)
+### P4 — The shared field pool: dropped (2026-12-02)
 
-- Consent setting (`profiles.share_field_pool`, the Settings switch, HR +
-  EN), privacy policy paragraph.
-- `field_hands`, `field_contributors`, the salt in Vault, the one pass also
-  writing `field_hands` when consent is on, `field_pool_refresh()` on
-  pg_cron, `field_pool_read`.
-- **Done when:** two test accounts that uploaded the same hand count it
-  once. A field under the thresholds says so. Turning consent off removes
-  the account's hands at the next refresh. pgTAP covers that no client role
-  can read `field_hands` or a player hash.
+The owner decided the pool is only the player's own hands. No consent
+setting, no `field_hands` / `field_contributors` / `field_pool`, no
+`field_pool_refresh()` or `field_pool_read`, no privacy-policy paragraph for
+it.
 
 ### P5 — The Pool tab
 
 - Canvas first: an Ideas page with the field picker and the columns You ·
-  Your pool (regs / fish) · Rail field (regs / fish). The exploit sentence
-  compares the target with the field when the player's own pool is too
-  small. Code only after the owner picks a design.
+  Your pool (regs / fish). When the player's own pool is too small for a
+  rate, the exploit sentence says so rather than reading anything into it.
+  Code only after the owner picks a design.
 - Same component on web and desktop (`packages/ui/analytics/Pool.tsx`).
 
 ### P6 — Desktop
 
 - `rail_store::pool` gets the field split (its background step already
-  counts once).
-- Signed-in Pro reads `field_pool_read` for the Rail field columns. Hands
-  synced from the desktop enter the queue like any other insert, so they are
-  contributed under the same consent.
+  counts once). It reads the local store only: the hands in that app's
+  store where the player is the hero.
 
 ### P7 — Rollout
 
@@ -513,13 +489,12 @@ Status: done in 089fba55 (2026-11-27)
      null;` is 0 and `select count(*) from public.player_type_changes;` stays
      small.
 - Version-bump enqueue and `field_key` backfill in batches, out of hours.
-- The first `field_pool_refresh()` by hand, then pg_cron.
 - `docs/DATABASE.md`, `docs/GUIDE.md` (Pool), `docs/ANALYTICS.md` Step 10
   points here.
 
 ## 6. Not in this plan
 
 - Composition stats from shown hands (Step 10 left them out).
-- Per-player reads of the shared pool. They are never offered: the shared
-  pool answers only "how does this field play", never "how does this
-  player play".
+- A pool from other users' hands, in any form (shared, anonymised or
+  per field). Dropped on 2026-12-02: each player's pool is their own hands
+  only.
