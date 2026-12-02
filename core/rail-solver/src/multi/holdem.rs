@@ -4,7 +4,7 @@
 
 use rail_core::eval::{STANDARD, evaluate_masks};
 
-use super::game::{Betting, GameSpec, Hands, MultiGame, Street, build};
+use super::game::{Betting, GameSpec, Hands, MultiGame, Street, TreeCounts, build, count};
 use crate::betting::BetMenu;
 use crate::cards::{NUM_COMBOS, combo_cards};
 use crate::tree::Rake;
@@ -44,6 +44,21 @@ fn holdem_strength(board: &[u8], hand: [u8; 2]) -> f64 {
 /// On a board of other than 3–5 cards, a menu or cap missing for a street,
 /// a range of the wrong length, or one that is empty on the board.
 pub fn build_holdem(spot: &HoldemSpot) -> Result<MultiGame, SolverInputError> {
+    build(&spec_of(spot)?)
+}
+
+/// The spot's tree counted without building it, and each player's hands:
+/// what [`super::memory_estimate`] reads.
+///
+/// # Errors
+/// As [`build_holdem`].
+pub fn count_holdem(spot: &HoldemSpot) -> Result<(TreeCounts, Vec<usize>), SolverInputError> {
+    let spec = spec_of(spot)?;
+    let hands = spec.hands.iter().map(Hands::len).collect();
+    Ok((count(&spec)?, hands))
+}
+
+fn spec_of(spot: &HoldemSpot) -> Result<GameSpec, SolverInputError> {
     let players = spot.ranges.len();
     if !(3..=5).contains(&spot.board.len()) {
         return input_error("a hold'em spot starts on the flop, turn or river");
@@ -91,7 +106,7 @@ pub fn build_holdem(spot: &HoldemSpot) -> Result<MultiGame, SolverInputError> {
             },
         })
         .collect();
-    build(&GameSpec {
+    Ok(GameSpec {
         players,
         deck: (0..52).collect(),
         hands,

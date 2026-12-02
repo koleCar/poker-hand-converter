@@ -3,14 +3,28 @@
 //! games to check it on.
 //!
 //! The app is its only user, so unlike the heads-up engine this has no
-//! TypeScript twin and no parity rule; its reference is its own brute-force
-//! terminals (`cfr.rs`) and the known answers of Kuhn and Leduc poker.
+//! TypeScript twin and no parity rule. Its references are the brute-force
+//! solver of M1 (`reference.rs`, whose terminals the fast ones of
+//! `terminal.rs` are tested against) and the known answers of Kuhn and
+//! Leduc poker.
 
-pub mod cfr;
 pub mod game;
 pub mod holdem;
+pub mod reference;
+pub mod solver;
+pub mod spot;
+pub(crate) mod terminal;
 pub mod toy;
 
-pub use cfr::{MultiSolver, NashConv};
-pub use game::{Betting, GameSpec, Hands, MAX_PLAYERS, MultiGame, NO_CARD, Node, Street, build};
-pub use holdem::{HoldemSpot, build_holdem};
+pub use game::{
+    Betting, GameSpec, Hands, MAX_PLAYERS, MultiGame, NO_CARD, Node, Street, TreeCounts, build,
+    count,
+};
+pub use holdem::{HoldemSpot, build_holdem, count_holdem};
+pub use reference::{RefSolver, brute_terminal};
+pub use solver::{
+    MultiConfig, MultiProgress, MultiRunOptions, MultiRunResult, MultiSolver, MultiStoppedBy,
+    NashConv, Storage, iterations_to, memory_estimate, plateaued,
+};
+pub use spot::{MultiSpotInput, choose_storage};
+pub use terminal::fast_terminal;

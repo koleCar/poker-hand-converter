@@ -187,12 +187,72 @@ impl MultiGame {
     }
 }
 
+/// What a tree holds, counted without building it (`count`): what a solve's
+/// memory is estimated from before anything is allocated.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TreeCounts {
+    pub nodes: usize,
+    pub actions: usize,
+    pub chance: usize,
+    pub terminals: usize,
+    /// Children of action and chance nodes.
+    pub edges: usize,
+    /// Strategy entries: each action node's children times its player's hands.
+    pub entries: u64,
+    pub boards: usize,
+    pub max_children: usize,
+}
+
 /// Builds the game.
 ///
 /// # Errors
 /// On two players or fewer than two, hands that do not match the players,
 /// a street list that is empty, or a board card that is not in the deck.
 pub fn build(spec: &GameSpec) -> Result<MultiGame, SolverInputError> {
+    let held = check(spec)?;
+    let mut b = Builder::new(spec, held, false);
+    let p = spec.players;
+    let root = b.street_start(root_state(spec));
+    let mut hands = spec.hands.clone();
+    // Hands that hold a root board card can never be dealt.
+    let root_mask = spec.board.iter().fold(0, |m, &c| m | card_bit(c));
+    for h in &mut hands {
+        for (w, m) in h.weights.iter_mut().zip(&h.masks) {
+            if m & root_mask != 0 {
+                *w = 0.0;
+            }
+        }
+    }
+    let root_pot = spec.dead + spec.contrib.iter().sum::<f64>();
+    Ok(MultiGame {
+        players: p,
+        nodes: b.nodes,
+        root,
+        hands,
+        boards: b.boards,
+        board_masks: b.board_masks,
+        strength: b.strength,
+        dead: spec.dead,
+        rake: spec.rake,
+        root_pot,
+    })
+}
+
+/// Counts the game's tree without building it (no nodes kept, no hand
+/// scored): fast, and small in memory.
+///
+/// # Errors
+/// As [`build`].
+pub fn count(spec: &GameSpec) -> Result<TreeCounts, SolverInputError> {
+    let held = check(spec)?;
+    let mut b = Builder::new(spec, held, true);
+    b.street_start(root_state(spec));
+    let mut counts = b.counting.unwrap_or_default();
+    counts.boards = b.boards.len();
+    Ok(counts)
+}
+
+fn check(spec: &GameSpec) -> Result<usize, SolverInputError> {
     let p = spec.players;
     if !(2..=MAX_PLAYERS).contains(&p) {
         return input_error(format!("{p} players: a game has 2 or 3"));
@@ -222,31 +282,15 @@ pub fn build(spec: &GameSpec) -> Result<MultiGame, SolverInputError> {
             return input_error("one bet menu per player");
         }
     }
+    Ok(held)
+}
 
-    let mut b = Builder {
-        spec,
-        held,
-        nodes: Vec::new(),
-        boards: Vec::new(),
-        board_masks: Vec::new(),
-        board_ids: HashMap::new(),
-        strength: Vec::new(),
-        scored: Vec::new(),
-    };
-    let mut hands = spec.hands.clone();
-    // Hands that hold a root board card can never be dealt.
-    let root_mask = spec.board.iter().fold(0, |m, &c| m | card_bit(c));
-    for h in &mut hands {
-        for (w, m) in h.weights.iter_mut().zip(&h.masks) {
-            if m & root_mask != 0 {
-                *w = 0.0;
-            }
-        }
-    }
+fn root_state(spec: &GameSpec) -> State {
+    let p = spec.players;
     let mut contrib = [0.0; MAX_PLAYERS];
     contrib[..p].copy_from_slice(&spec.contrib);
     let all = u8::try_from((1_u16 << p) - 1).unwrap_or(u8::MAX);
-    let st = State {
+    State {
         street: 0,
         board: spec.board.clone(),
         total: contrib,
@@ -256,21 +300,7 @@ pub fn build(spec: &GameSpec) -> Result<MultiGame, SolverInputError> {
         raises: 0,
         last_inc: 0.0,
         to_act: 0,
-    };
-    let root = b.street_start(st);
-    let root_pot = spec.dead + spec.contrib.iter().sum::<f64>();
-    Ok(MultiGame {
-        players: p,
-        nodes: b.nodes,
-        root,
-        hands,
-        boards: b.boards,
-        board_masks: b.board_masks,
-        strength: b.strength,
-        dead: spec.dead,
-        rake: spec.rake,
-        root_pot,
-    })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -307,14 +337,50 @@ struct Builder<'s> {
     board_ids: HashMap<Vec<u8>, u32>,
     strength: Vec<Vec<Vec<f64>>>,
     scored: Vec<bool>,
+    /// Count the tree instead of building it (`count`).
+    counting: Option<TreeCounts>,
 }
 
-impl Builder<'_> {
+impl<'s> Builder<'s> {
+    fn new(spec: &'s GameSpec, held: usize, counting: bool) -> Self {
+        Self {
+            spec,
+            held,
+            nodes: Vec::new(),
+            boards: Vec::new(),
+            board_masks: Vec::new(),
+            board_ids: HashMap::new(),
+            strength: Vec::new(),
+            scored: Vec::new(),
+            counting: counting.then(TreeCounts::default),
+        }
+    }
+
     fn players(&self) -> usize {
         self.spec.players
     }
 
     fn push(&mut self, node: Node) -> usize {
+        if let Some(c) = &mut self.counting {
+            c.nodes += 1;
+            match &node {
+                Node::Action {
+                    player, children, ..
+                } => {
+                    c.actions += 1;
+                    c.edges += children.len();
+                    c.entries +=
+                        (children.len() * self.spec.hands[usize::from(*player)].len()) as u64;
+                    c.max_children = c.max_children.max(children.len());
+                }
+                Node::Chance { children, .. } => {
+                    c.chance += 1;
+                    c.edges += children.len();
+                }
+                Node::Terminal { .. } => c.terminals += 1,
+            }
+            return c.nodes - 1;
+        }
         self.nodes.push(node);
         self.nodes.len() - 1
     }
@@ -349,14 +415,16 @@ impl Builder<'_> {
             self.boards.push(board.to_vec());
             self.board_masks
                 .push(board.iter().fold(0, |m, &c| m | card_bit(c)));
-            self.strength
-                .push(self.spec.hands.iter().map(|h| vec![0.0; h.len()]).collect());
+            if self.counting.is_none() {
+                self.strength
+                    .push(self.spec.hands.iter().map(|h| vec![0.0; h.len()]).collect());
+            }
             self.scored.push(false);
             id
         };
         let i = id as usize;
         let mask = self.board_masks[i];
-        if !self.scored[i] {
+        if self.counting.is_none() && !self.scored[i] {
             for (p, hands) in self.spec.hands.iter().enumerate() {
                 for (h, (&cards, &m)) in hands.cards.iter().zip(&hands.masks).enumerate() {
                     self.strength[i][p][h] = if m & mask != 0 {
