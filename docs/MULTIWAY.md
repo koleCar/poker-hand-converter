@@ -1,10 +1,11 @@
 # Multiway solver (desktop app only) — plan
 
-Status (2026-12-02): **M0** on the canvas (page `ideas-multiway`, MW-A…E),
-waiting for the owner's comments. **M1, M2, M3 and M4 built**
-(`core/rail-solver/src/multi`, tests `core/rail-solver/tests/multi.rs` and
-`multi_chunk.rs`, the decoder `web/src/lib/solver/multiway.ts`; the app's
-backend `app/src-tauri/src/multiway_solve.rs`, store migration 34; §5).
+Status (2026-12-02): **M0** on the canvas (page `ideas-multiway`, MW-A…E);
+the owner left no comments, so its defaults are applied (§6). **M1–M5
+built** (`core/rail-solver/src/multi`, tests `core/rail-solver/tests/multi.rs`
+and `multi_chunk.rs`, the decoder `web/src/lib/solver/multiway.ts`; the app's
+backend `app/src-tauri/src/multiway_solve.rs`, store migration 34; the app's
+Multiway tab `app/src/solver/multiway/`; §5). Next: M6, the result view.
 M2's benchmark (§4): **go**, Fast to 2.5% as the default (5–6 min on a
 single-raised pot), Standard as the slower choice (10–11 min). M3's result
 chunk stores the flop and every turn (7–21 MB a solve, §5).
@@ -616,12 +617,147 @@ cannot yet start with a seat folded (`GameSpec` has no live mask at the
 root), so M6 adds one or plays the two live seats with the folder's
 blockers dropped.
 
+**M5 as built (2026-12-02).** The app's UI: the Library's door, the
+**Multiway** tab, the setup prefilled from the line, the solve and its
+progress, how it ended. No result view yet (M6). Built on the canvas boards
+MW-A (the "card" door), MW-B, MW-C and MW-E.
+
+- **What the user sees.** (1) The Library walked to a three-way flop (UTG
+  opens, BTN and BB call): the old notice becomes a card - "A 3-way flop:
+  UTG, BTN and BB. The library solves heads-up flops only; this one you can
+  solve on this computer." - with the three seats (order after the flop, a
+  13×13 thumbnail of the chart range in the seat's colour, % and combos) and
+  **Solve this 3-way spot** ("Opens the Multiway tab. Nothing starts yet.").
+  A line with four or more players says why Multiway cannot take it. The
+  switch gains **3 Multiway** while that line is on screen. (2) The button
+  opens `#/solver/multiway`: the tree of saved multiway solves on the left
+  (`NodelockTree scope="multiway"`), the setup on the right - Spot (the
+  seats' preflop acts as pills, who folded, pot, stack, rake, an optional
+  name, default `UTG · BTN · BB · Q♠7♥2♦`), Ranges (the three seats as
+  pickers, "From chart" / "Edited"; the Custom solver's `RangeEditor` with
+  From chart and Saved ranges), Flop (the Custom solver's deck, Random,
+  Clear), Sizes (**Fast** | Standard | Custom sizes; the bets and raises per
+  street as chips, editable on Custom), Accuracy (**Quick · 2.5%** | Fine ·
+  1%), and a footer: the memory bar against the computer's memory with the
+  tick at two fifths ("About 5 GB of 17.2 GB · float32"), a rough time
+  ("About 4–7 min here · an estimate") and **Solve on this computer** ("Pick
+  three flop cards" until there is a flop). A tree over two fifths shows the
+  backend's refusal in red and Solve stays off; a nodelock or Custom solve
+  running says so ("A nodelock is solving (…). Start this one when it is
+  done.") and Solve waits. (3) Solve: the row is saved, the route becomes
+  `#/solver/multiway=<id>` (the row selected in the tree, a spinner on the
+  tab and the row), and the progress panel shows the bar (busy until the
+  engine has a pace, then the share), "62% · about 1:20 left · 3.1% of the
+  pot", a log-scale sparkline of the accuracy by iteration with the target
+  dashed, Cancel, and Iteration / Accuracy / Elapsed / Left / Memory /
+  Target. "Saving the solve…" while the chunk is stored. (4) Done: the same
+  route shows how it ended - a badge (green "Accuracy 2.31%" at the target,
+  amber "Stopped at 3.4%" on a plateau or the cap, red Cancelled / Failed),
+  iterations, time and peak memory, each seat's EV (share of the pot, bb,
+  bordered in the seat's colour), "The three players' strategies open
+  here." (M6's place) and **Solve again** (the spot back in the setup).
+  New spot (top row) goes back to the setup.
+- **The range walk past two seats.** `multiwayLineSpot(charts, lineKey)` in
+  `web/src/lib/analysis/flopJob.ts`: every player who sees the flop, first
+  to act after it first, each seat's range read as `lineSpot`'s walk does
+  (`preflopRangeOf` before the first postflop action), the pot, each seat's
+  stack behind, the effective (smallest) stack and the set's rake. It gives
+  the M2 benchmark fixtures exactly and `lineSpot`'s ranges on heads-up
+  lines (tests). The app reaches it through `solver/door.ts`.
+- **The door.** A new host slot `multiway?: (end) => ReactNode` (`host.tsx`,
+  `SolverMultiwayEnd { set, line, players }`), rendered by `SolverLibrary`
+  where the preflop end is `multiway`; the web sets none and keeps its
+  notice. The app's `multiwayDoor` (`MultiwayDoor.tsx`) reads the line's
+  ranges (`lineInput`, cached per line) for the seat chips and notes the line
+  as three-way for the switch.
+- **The tab's rule** (`multiwayTabShown`): shown while it is the tab open,
+  the Library's line ends three-way (set by the door, cleared by the next
+  library view of another line), a multiway solve runs, or saved multiway
+  solves exist (`multiway_list`, read when the Solver opens and after each
+  solve). Route: `#/solver/multiway`, `#/solver/multiway=<id>`
+  (`MULTIWAY_PARAM`, `multiwayParam`, `multiwayIdOf`).
+- **The request** (`spot.ts`, pure): `setupFromLine` → `MultiwaySetup` (seats,
+  acts, folded, chart ranges, ranges, pot, stack, rake, board, preset,
+  Custom's sizes, target, name) → `spotOf` / `multiwayRequestOf`. Every
+  seat the same menu: Fast flop 33%, turn and river 75%; Standard flop 33%
+  and 75%; all-in up to 3 pots; no raises (`raiseCaps` 0, or 1 on a street
+  where Custom has raise sizes); all-in threshold 0.1, minimum bet 1; the
+  set's rake; `storage: "auto"`; `source` `{ set, line, seats, acts, folded,
+  preset }` (so Edit spot as new / Solve again can rebuild the pills:
+  `setupFromLock`). `timeEstimate`: M2's figures (≈ 6.5 ns an entry an
+  iteration over 9 threads + 0.3 s; 80 iterations to 2.5%, 130 to 1%),
+  shown as a range ×0.75–×1.4 and labelled an estimate.
+- **The store** (`session.ts`, a small external store as the nodelock's):
+  the form (kept across tabs), the running solve (progress, the accuracy
+  samples, the share), the last end, the saved count, the three-way line.
+  `attachMultiway()` (the Solver's mount) listens to `multiway://progress` /
+  `done` for the window's life and asks `multiway_solve_status`: the tab
+  opened again, or another window, finds the running solve and follows it.
+  `startMultiway(req)` runs `solveMultiway` (its own progress; the events
+  cover a re-attached solve) and resolves at the start's answer: a refusal
+  comes back as its message. `cancelMultiway` aborts its own request or
+  calls `multiway_solve_cancel` for a re-attached one.
+- **The tree** (`NodelockTree`, scope `multiway`): its home param, "No
+  multiway solves yet", the label "Multiway solves"; a row opens its tab at
+  any status (progress, or how it ended); the running multiway solve gives
+  the row its spinner, bar and Cancel; Edit spot as new fills the setup from
+  `lock_json`; no nodelock queue rows, no import auto-open. Hover cards hide a
+  multiway row's line hash and name its preset.
+- **Files.** New `app/src/solver/multiway/{spot.ts, session.ts, seats.tsx,
+  MultiwayDoor.tsx, MultiwaySetup.tsx, MultiwayProgress.tsx, MultiwayTab.tsx,
+  multiway.module.css}`; changed `screens/Solver.tsx`,
+  `nodelock/SolverTabs.tsx` (the fourth tab, its "3" and spinner),
+  `nodelock/tree/{NodelockTree,HoverCard}.tsx`, `custom/CustomSetup.tsx`
+  (`BoardPicker`, `PresetMenu` exported), `solver/door.ts`, `i18n/{en,hr}.ts`
+  (`nodelock.multiway`), and on the web side `components/solver/{host.tsx,
+  SolverLibrary.tsx}`, `lib/analysis/flopJob.ts`.
+- **Tests.** `tests/test/appMultiwayTab.test.ts` (25): the walk equals the
+  three M2 fixtures (UTG–BTN–BB, CO–BTN–BB, the 3-bet pot) to 1e-6, the
+  seats' order, `lineSpot` on heads-up lines; the tab's rule and route, the
+  switch with and without the tab; the form from the screenshot's line and
+  its Fast request (menus, caps, rake, name, source), Standard, Custom,
+  problems, `setupFromLock` round trip, the time estimate; the store - a
+  solve started, its progress samples and share, its end, a refusal, a solve
+  re-attached; and rendered: the setup (line, presets, memory and time, a
+  refusal, another solve, no flop), the progress, the end (target, plateau,
+  cancelled), the door (three seats and four). `appI18n` takes "Multiway"
+  as the same word in Croatian.
+- **Seen in a browser** (the app's Vite server with Tauri's IPC mocked in
+  the page): the Library door on `rffcfc`, the setup, a random flop with the
+  memory line and estimate, Standard refused at 7.8 GB, Custom's chips, a
+  solve's progress and its end with the row selected.
+
+**For M6.** The result view plugs into `MultiwayTab.tsx`'s `SavedSolve`:
+where the row is `solved`, open it with `multiwayData.open(id)` (row +
+`decodeMultiwayChunk`) and render the three-seat view below (or in place of)
+`EndPanel`; the line "The three players' strategies open here." marks the
+spot. It has the row (`lock_json` = `MultiwayLockJson`: spot, seats,
+preset, target, `source` with set, line, acts, folded), `summary_json`
+(`MultiwayStats`: iterations, nashConvPct, stoppedBy, values, gains, seats)
+and the chunk. The seat colours are `seatClass(order)` in `seats.tsx`
+(`--seat`: check blue, bet-small amber, call green), first to act first.
+The route stays `#/solver/multiway=<id>`; M6 adds its view params after it
+(as `lockParam` does) if it keeps a node.
+
+**Left for later (M5).** The canvas' "new" dot on the tab until it is first
+opened; the sidebar's solving card for a multiway solve (the tab and the
+row show it); a Windows memory refusal (the backend's, §5 M4); a nodelock
+started while a multiway solve runs is refused by the backend and shows the
+nodelock's own start error.
+
 ## 6. Decisions for the owner
+
+The owner left no comments on the canvas, so the recommended defaults are
+**applied in M5 (2026-12-02)**; each can still be changed.
 
 1. **The tab**: shown only when the Library line is 3-way (and while a
    multiway solve runs, or saved ones exist) - recommended - or always.
-2. **Free or Pro**: the Custom solver has no gate today.
+   *Applied: the recommendation (`multiwayTabShown`).*
+2. **Free or Pro**: the Custom solver has no gate today. *Applied: no gate.*
 3. **Default preset and accuracy**: Standard at 1% of the pot, or Fast / 2.5%.
-   M2 measured it (§4.1): Fast / 2.5% recommended.
+   M2 measured it (§4.1): Fast / 2.5% recommended. *Applied: Fast at 2.5%;
+   Standard and Custom sizes offered, 1% offered.*
 4. **Stacks**: one effective stack in v1 (no side pots) - recommended.
+   *Applied: the smallest stack behind among the three.*
 5. **Ranges**: from the charts and editable (recommended), or charts only.
+   *Applied: from the charts, editable per seat, From chart puts one back.*
