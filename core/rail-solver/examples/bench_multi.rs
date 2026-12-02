@@ -6,7 +6,8 @@
 //!     core/rail-solver/tests/fixtures/multiway-utg-btn-bb-srp.json \
 //!     [--board Ks5h3s] [--preset fast|standard] [--storage f32|i16] \
 //!     [--threads 9] [--target 1] [--max 1000] [--check-every 20] \
-//!     [--limit-s 1200] [--count-only]
+//!     [--limit-s 1200] [--count-only] [--gamma 3] \
+//!     [--chunk out.bin [--streets 2]]
 //! ```
 //!
 //! The spot files are what `npm run solver:fixtures` writes from the 6-max
@@ -14,7 +15,10 @@
 //! preflop range, the pot and the stack. Presets (§4): **fast** bets 33% on
 //! the flop and 75% on the turn and river, **standard** 33% and 75% on the
 //! flop; all-in on every street (at most 3 pots), no raises, all-in threshold
-//! 0.1, minimum bet 1, the chart set's rake.
+//! 0.1, minimum bet 1, the chart set's rake. DCFR is `MULTI_DCFR` (γ 3)
+//! unless `--gamma` says otherwise. `--chunk` writes the solve's chunk
+//! (`multi::chunk`, M3) with `--streets` streets (default 2: flop and turn)
+//! and prints its size and what encoding it took.
 
 #![allow(
     clippy::float_arithmetic,
@@ -30,7 +34,8 @@ use rail_solver::betting::BetMenu;
 use rail_solver::cards::{CardInput, RangeInput, split_cards};
 use rail_solver::cfr::{ChanceSampling, DcfrParams};
 use rail_solver::multi::{
-    MultiConfig, MultiRunOptions, MultiSolver, MultiSpotInput, Storage, memory_estimate,
+    MULTI_DCFR, MultiChunkInput, MultiConfig, MultiRunOptions, MultiSolver, MultiSpotInput,
+    Storage, encode_multi_chunk, memory_estimate,
 };
 use rail_solver::tree::Rake;
 
@@ -65,7 +70,7 @@ fn main() {
     let max: u32 = arg(&args, "--max").map_or(1000, |s| s.parse().unwrap());
     let every: u32 = arg(&args, "--check-every").map_or(20, |s| s.parse().unwrap());
     let limit_s: f64 = arg(&args, "--limit-s").map_or(1200.0, |s| s.parse().unwrap());
-    let gamma: f64 = arg(&args, "--gamma").map_or(2.0, |s| s.parse().unwrap());
+    let gamma: f64 = arg(&args, "--gamma").map_or(MULTI_DCFR.gamma, |s| s.parse().unwrap());
     // `--sample 4` or `--sample 4,200`: river strata, sampled up to an iteration.
     let sampling = arg(&args, "--sample").map(|s| {
         let mut it = s.split(',').map(|x| x.parse::<u32>().unwrap());
@@ -224,4 +229,50 @@ fn main() {
         .map(|(t, p)| format!("{t}:{p:.3}"))
         .collect();
     println!("history {}", history.join(" "));
+    if let Some(out) = arg(&args, "--chunk") {
+        // `--streets 1,2`: a chunk each (`out.1.bin`, `out.2.bin` when more than one).
+        let list: Vec<usize> = arg(&args, "--streets").map_or(vec![2], |s| {
+            s.split(',').map(|x| x.parse().unwrap()).collect()
+        });
+        let seats: Vec<String> = fx["players"].as_array().map_or_else(
+            || (0..seats).map(|p| format!("P{p}")).collect(),
+            |a| {
+                a.iter()
+                    .map(|x| x.as_str().unwrap_or("?").to_owned())
+                    .collect()
+            },
+        );
+        for &streets in &list {
+            let out = if list.len() > 1 {
+                out.replace(".bin", &format!(".{streets}.bin"))
+            } else {
+                out.clone()
+            };
+            let started = Instant::now();
+            let bytes = encode_multi_chunk(
+                &mut solver,
+                &MultiChunkInput {
+                    spot: &input,
+                    seats: &seats,
+                    run: Some(&result),
+                    streets,
+                    dcfr: DcfrParams {
+                        alpha: 1.5,
+                        beta: 0.0,
+                        gamma,
+                    },
+                    source: None,
+                },
+            )
+            .unwrap();
+            let header = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
+            println!(
+                "chunk {out}: {streets} streets, {:.2} MB ({:.2} MB header JSON), encoded in {:.1}s",
+                bytes.len() as f64 / 1e6,
+                f64::from(header) / 1e6,
+                started.elapsed().as_secs_f64()
+            );
+            std::fs::write(&out, &bytes).unwrap();
+        }
+    }
 }

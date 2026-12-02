@@ -31,6 +31,15 @@ use crate::cfr::{ChanceSampling, DcfrParams};
 use super::game::{MAX_PLAYERS, MultiGame, Node, TreeCounts};
 use super::terminal::{Tables, Terms};
 
+/// The multiway engine's DCFR parameters: the library's turn solve's
+/// (`TURN_DCFR`, γ 3), 12–15% lower NashConv than γ 2 at every check on a
+/// three-way flop (docs/MULTIWAY.md §4.1).
+pub const MULTI_DCFR: DcfrParams = DcfrParams {
+    alpha: 1.5,
+    beta: 0.0,
+    gamma: 3.0,
+};
+
 /// How regrets and average strategies are stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -583,6 +592,47 @@ pub struct MultiSolver {
     sampling: Option<ChanceSampling>,
     rng: u32,
     cycle: Vec<u8>,
+    /// While `node_values` runs: where each kept node's values go.
+    rec: Option<Recording>,
+}
+
+/// Per action node and player, where its values start in `buf` (`NONE_AT`
+/// where none are kept); `node_values` fills it.
+#[derive(Debug, Default)]
+struct Recording {
+    off: Vec<usize>,
+    buf: Vec<f64>,
+}
+
+const NONE_AT: usize = usize::MAX;
+
+#[derive(Debug, Clone, Copy)]
+struct RecRaw {
+    off: *const usize,
+    buf: *mut f64,
+}
+
+// SAFETY: as `Raw`: a walk writes only the blocks of the nodes it owns.
+unsafe impl Send for RecRaw {}
+unsafe impl Sync for RecRaw {}
+
+/// Each player's EV per hand at the action nodes `node_values` kept, under
+/// the average profile.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NodeValues {
+    /// `(node, player)` to its values: the actor's per action
+    /// (`[action][hand]`), every other player still in at the node
+    /// (`[hand]`). A folded player has none.
+    pub values: std::collections::HashMap<(usize, usize), Vec<f64>>,
+    /// Each player's EV of the game (as `values`).
+    pub root: Vec<f64>,
+}
+
+impl NodeValues {
+    #[must_use]
+    pub fn get(&self, node: usize, player: usize) -> Option<&[f64]> {
+        self.values.get(&(node, player)).map(Vec::as_slice)
+    }
 }
 
 impl std::fmt::Debug for MultiSolver {
@@ -759,6 +809,7 @@ impl MultiSolver {
             sampling: config.sampling,
             rng: config.sampling.and_then(|c| c.seed).unwrap_or(0x5a17),
             cycle: Vec::new(),
+            rec: None,
             sh,
             game,
         };
@@ -969,8 +1020,90 @@ impl MultiSolver {
         }
     }
 
+    /// Who is still in at every node (a bit per player): everyone at the
+    /// root, less each player that folded on the way.
+    #[must_use]
+    pub fn live(&self) -> Vec<u8> {
+        let f = &self.sh.flat;
+        let all = u8::try_from((1_u16 << self.sh.players) - 1).unwrap_or(u8::MAX);
+        let mut live = vec![0_u8; f.kind.len()];
+        live[f.root] = all;
+        let mut stack = vec![f.root];
+        while let Some(node) = stack.pop() {
+            for e in f.edges(node) {
+                let child = f.children[e] as usize;
+                live[child] = if f.fold[e] == NONE {
+                    live[node]
+                } else {
+                    live[node] & !(1 << f.who[node])
+                };
+                stack.push(child);
+            }
+        }
+        live
+    }
+
+    /// Each player's EV per hand at the action nodes `keep` selects (indexed
+    /// by node), under the average profile: the actor's per action, every
+    /// other player still in at the node. An EV is net chips from the root
+    /// given that the hand is held here: the counterfactual value over the
+    /// weight of the opponents' deals compatible with it, 0 where there is
+    /// none (a node no opponent's range reaches is never walked: all 0).
+    /// One evaluation walk per player.
+    ///
+    /// # Panics
+    /// When `keep` is not one flag per node.
+    pub fn node_values(&mut self, keep: &[bool]) -> NodeValues {
+        let f = &self.sh.flat;
+        assert_eq!(keep.len(), f.kind.len(), "one flag per node");
+        let live = self.live();
+        let players = self.sh.players;
+        let actions = f.offset.len().saturating_sub(1);
+        let mut off = vec![NONE_AT; actions * MAX_PLAYERS];
+        let mut len = 0;
+        let mut kept = Vec::new();
+        for (node, &k) in keep.iter().enumerate() {
+            if !k || f.kind[node] != ACTION {
+                continue;
+            }
+            let ai = f.index[node] as usize;
+            let a = usize::from(f.who[node]);
+            for p in 0..players {
+                let size = if p == a {
+                    usize::from(f.count[node]) * self.sh.n[p]
+                } else if live[node] & (1 << p) != 0 {
+                    self.sh.n[p]
+                } else {
+                    continue;
+                };
+                off[ai * MAX_PLAYERS + p] = len;
+                kept.push((node, p, len, size));
+                len += size;
+            }
+        }
+        self.rec = Some(Recording {
+            off,
+            buf: vec![0.0; len],
+        });
+        let root = (0..players)
+            .map(|p| self.root_value(p, Mode::Eval))
+            .collect();
+        let rec = self.rec.take().unwrap_or_default();
+        NodeValues {
+            root,
+            values: kept
+                .into_iter()
+                .map(|(node, p, at, size)| ((node, p), rec.buf[at..at + size].to_vec()))
+                .collect(),
+        }
+    }
+
     /// One traversal from the root into `root_out`.
     fn traverse(&mut self, pass: Pass) {
+        let rec = self.rec.as_mut().map(|r| RecRaw {
+            off: r.off.as_ptr(),
+            buf: r.buf.as_mut_ptr(),
+        });
         let raw = self.st.raw(self.storage);
         let sraw = SlotRaw {
             results: self.slots.results.as_mut_ptr(),
@@ -983,6 +1116,7 @@ impl MultiSolver {
             raw,
             slots: sraw,
             ps: pass,
+            rec,
         };
         let reach0: [&[f64]; MAX_PLAYERS] = std::array::from_fn(|x| {
             if x < sh.players {
@@ -1054,9 +1188,46 @@ struct Walker<'a> {
     raw: Raw,
     slots: SlotRaw,
     ps: Pass,
+    rec: Option<RecRaw>,
 }
 
 impl Walker<'_> {
+    /// `node_values`: the traverser's values at a kept node (`k` blocks of
+    /// `[hand]` counterfactual values), each over the weight of the
+    /// opponents' deals compatible with the hand.
+    fn record(&self, node: usize, term: &mut Terms, reach: [&[f64]; MAX_PLAYERS], cfv: &[f64]) {
+        let Some(rec) = self.rec else {
+            return;
+        };
+        if self.ps.mode != Mode::Eval {
+            return;
+        }
+        let sh = self.sh;
+        let p = self.ps.trav;
+        let ai = sh.flat.index[node] as usize;
+        // SAFETY: `off` has a slot per action node and player, read only.
+        let at = unsafe { *rec.off.add(ai * MAX_PLAYERS + p) };
+        if at == NONE_AT {
+            return;
+        }
+        let n = sh.n[p];
+        let mut norm = vec![0.0; n];
+        let lists: [&[u32]; MAX_PLAYERS] = std::array::from_fn(|x| {
+            if x < sh.players {
+                sh.tables.all[x].as_slice()
+            } else {
+                &[][..]
+            }
+        });
+        term.compatible(&sh.tables, lists, p, reach, 1.0, &mut norm);
+        // SAFETY: this node's block for p, written by this walk alone.
+        let out = unsafe { block(rec.buf, at, cfv.len()) };
+        for (k, (o, &v)) in out.iter_mut().zip(cfv).enumerate() {
+            let w = norm[k % n];
+            *o = if w > 0.0 { v / w } else { 0.0 };
+        }
+    }
+
     fn opponents_reach(&self, reach: &[&[f64]; MAX_PLAYERS]) -> bool {
         (0..self.sh.players)
             .filter(|&q| q != self.ps.trav)
@@ -1184,6 +1355,14 @@ impl Walker<'_> {
             *self.slots.valid.add(e) = u8::from(any);
         }
         if !any {
+            if self.ps.mode == Mode::Cfr {
+                self.sums_only(
+                    f.children[e] as usize,
+                    deeper,
+                    &mut scratch.sum,
+                    reach[self.ps.trav],
+                );
+            }
             return;
         }
         let n = sh.n[self.ps.trav];
@@ -1197,6 +1376,89 @@ impl Walker<'_> {
             out,
             false,
         );
+    }
+
+    /// A subtree no opponent reaches this iteration: its values are all 0, so
+    /// the walk skips it, but the traverser's decisions in it still get what
+    /// a full walk gives them - their regrets discounted (plus 0 - 0) and
+    /// their strategy sums the current strategy weighted by its own reach.
+    /// Without it the average leaves out every iteration in which an
+    /// opponent did not reach the node, and a solve stalls (a heads-up turn
+    /// with raises at 0.9% of the pot, `two_seats_value_a_spot_as_the_heads_up_engine`).
+    /// No terminal is evaluated.
+    fn sums_only(&self, node: usize, levels: &mut [Level], sum: &mut [f64], own: &[f64]) {
+        let sh = self.sh;
+        let f = &sh.flat;
+        let ps = &self.ps;
+        let p = ps.trav;
+        let n = sh.n[p];
+        match f.kind[node] {
+            TERMINAL => {}
+            CHANCE => {
+                let Some((lvl, deeper)) = levels.split_first_mut() else {
+                    return;
+                };
+                // Sampled below the split, as `chance`.
+                let sample = sh.split_slot[node] == NONE && ps.group < sh.groups;
+                for e in f.edges(node) {
+                    let card = f.edge_card[e];
+                    if sample && sh.card_group[usize::from(card)] != ps.group {
+                        continue;
+                    }
+                    let to = &mut lvl.reach[..n];
+                    to.copy_from_slice(&own[..n]);
+                    for &h in &sh.holding[p][usize::from(card)] {
+                        to[h as usize] = 0.0;
+                    }
+                    self.sums_only(f.children[e] as usize, deeper, sum, &lvl.reach[..n]);
+                }
+            }
+            _ => {
+                let start = f.first[node] as usize;
+                let k = usize::from(f.count[node]);
+                if usize::from(f.who[node]) != p {
+                    for c in 0..k {
+                        self.sums_only(f.children[start + c] as usize, levels, sum, own);
+                    }
+                    return;
+                }
+                let Some((lvl, deeper)) = levels.split_first_mut() else {
+                    return;
+                };
+                let ai = f.index[node] as usize;
+                let off = f.offset[ai] as usize;
+                let buf = &mut lvl.buf[..k * n];
+                // SAFETY: the node's own block, owned by this walk.
+                unsafe {
+                    self.raw.load_regrets(ai, off, buf);
+                    regret_match(buf, k, n, &mut lvl.strat, sum);
+                    for r in buf.iter_mut() {
+                        *r = if *r > 0.0 {
+                            *r * ps.d_pos
+                        } else {
+                            *r * ps.d_neg
+                        };
+                    }
+                    self.raw.store_regrets(ai, off, buf);
+                    self.raw.load_sums(ai, off, buf);
+                    for c in 0..k {
+                        for i in 0..n {
+                            buf[c * n + i] += ps.w_strat * own[i] * lvl.strat[c * n + i];
+                        }
+                    }
+                    self.raw.store_sums(ai, off, buf);
+                }
+                for c in 0..k {
+                    if f.fold[start + c] != NONE {
+                        continue;
+                    }
+                    for i in 0..n {
+                        lvl.reach[i] = own[i] * lvl.strat[c * n + i];
+                    }
+                    self.sums_only(f.children[start + c] as usize, deeper, sum, &lvl.reach[..n]);
+                }
+            }
+        }
     }
 
     fn walk(
@@ -1278,6 +1540,9 @@ impl Walker<'_> {
                     }
                 });
                 if !self.opponents_reach(&next) {
+                    if self.ps.mode == Mode::Cfr {
+                        self.sums_only(f.children[e] as usize, deeper, sum, next[p]);
+                    }
                     continue;
                 }
                 self.walk(
@@ -1395,6 +1660,7 @@ impl Walker<'_> {
                     out[i] += strat[c * n + i] * cfv[c * n + i];
                 }
             }
+            self.record(node, term, reach, cfv);
             if ps.mode == Mode::Cfr {
                 let ai = f.index[node] as usize;
                 let off = f.offset[ai] as usize;
@@ -1478,6 +1744,9 @@ impl Walker<'_> {
                 }
             }
             if !any {
+                if ps.mode == Mode::Cfr {
+                    self.sums_only(f.children[start + c] as usize, deeper, sum, reach[p]);
+                }
                 continue;
             }
             let mut next = reach;
@@ -1495,6 +1764,7 @@ impl Walker<'_> {
                 out[i] += lvl.cfv[i];
             }
         }
+        self.record(node, term, reach, out);
     }
 }
 

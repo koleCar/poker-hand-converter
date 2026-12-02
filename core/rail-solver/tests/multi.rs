@@ -706,3 +706,117 @@ fn storage_and_eta_follow_the_figures() {
         "not falling"
     );
 }
+
+/// §3.5: two seats of the multiway engine are the heads-up engine. A river
+/// and a turn, the same ranges, pot, stack and menus: both solved close to
+/// equilibrium, each player's value of the game (unique in a two-player
+/// constant-sum game) is the same.
+#[test]
+fn two_seats_value_a_spot_as_the_heads_up_engine() {
+    use rail_solver::cards::{CardInput, RangeInput, split_cards};
+    use rail_solver::cfr::{RunOptions, Storage as HuStorage};
+    use rail_solver::multi::MULTI_DCFR;
+    use rail_solver::spot::{SolveOptions, solve};
+    use rail_solver::subgame::SpotInput;
+
+    let ranges = [
+        range(&[
+            "QhJh", "7c7d", "AhKh", "6h5h", "9h8h", "Ac3c", "JdTd", "4c4d", "KdQc", "Th9h",
+        ]),
+        range(&[
+            "AdQd", "KcKd", "JcTc", "AcKs", "8d8c", "5c5d", "QcJc", "TdTh", "AsJs", "6c6d",
+        ]),
+    ];
+    for (board, pot, stack) in [("Qs7h2d9c4s", 10.0, 25.0), ("Qs7h2d9c", 8.0, 20.0)] {
+        let menu = |bet: f64| BetMenu {
+            bet: vec![bet],
+            raise: vec![1.0],
+            all_in: true,
+            all_in_max_pot: None,
+        };
+        let streets = 6 - board.len() / 2;
+        let hu = SpotInput {
+            board: split_cards(board).into_iter().collect::<Vec<CardInput>>(),
+            ranges: [
+                RangeInput::Weights(ranges[0].clone()),
+                RangeInput::Weights(ranges[1].clone()),
+            ],
+            pot,
+            stack,
+            first_to_act: None,
+            menus: [menu(0.5), menu(0.5)],
+            raise_cap: Some(1),
+            all_in_threshold: Some(0.1),
+            min_bet: Some(1.0),
+            rake: None,
+            big_blind: None,
+            turn_menus: None,
+            river_menus: (streets == 2).then(|| [menu(0.75), menu(0.75)]),
+            turn_raise_cap: None,
+            river_raise_cap: (streets == 2).then_some(0),
+            isomorphism: None,
+            node_actions: None,
+            deep_info: None,
+            symmetry: None,
+        };
+        let solved = solve(
+            &hu,
+            &SolveOptions {
+                run: RunOptions {
+                    max_iterations: 1000,
+                    target_exploitability: 0.02,
+                    check_every: 50,
+                    check_from: None,
+                },
+                storage: HuStorage::F32,
+                ..SolveOptions::default()
+            },
+            None,
+            None,
+            |_| true,
+        )
+        .unwrap();
+        let multi = MultiSpotInput {
+            board: split_cards(board).into_iter().collect::<Vec<CardInput>>(),
+            ranges: vec![
+                RangeInput::Weights(ranges[0].clone()),
+                RangeInput::Weights(ranges[1].clone()),
+            ],
+            pot,
+            stack,
+            menus: if streets == 1 {
+                vec![vec![menu(0.5); 2]]
+            } else {
+                vec![vec![menu(0.5); 2], vec![menu(0.75); 2]]
+            },
+            raise_caps: Some(if streets == 1 { vec![1] } else { vec![1, 0] }),
+            all_in_threshold: Some(0.1),
+            min_bet: Some(1.0),
+            rake: None,
+        };
+        let mut s = MultiSolver::new(
+            multi.build().unwrap(),
+            MULTI_DCFR,
+            MultiConfig {
+                storage: Storage::F64,
+                threads: 1,
+                sampling: None,
+            },
+        );
+        s.iterate(600);
+        let nc = s.nash_conv();
+        assert!(
+            nc.percent_pot < 0.1,
+            "{board}: NashConv {}% of the pot",
+            nc.percent_pot
+        );
+        for p in 0..2 {
+            assert!(
+                (nc.values[p] - solved.result.value[p]).abs() < 0.002 * pot,
+                "{board} player {p}: multiway {} vs heads-up {}",
+                nc.values[p],
+                solved.result.value[p]
+            );
+        }
+    }
+}

@@ -25,6 +25,7 @@
  * nodelock.ts     the nodelock model (LockSet, lockHash) and the locked solve (§1, §2.3-2.4)
  * rangeLock.ts    range locks: the ranges a nodelock solves the flop from (§9)
  * customSpot.ts   a custom spot: the user's own flop, ranges and sizes, solved as a nodelock with no locks
+ * multiway.ts     MULTIWAY_VERSION: a three-way solve's chunk (the native engine writes it), decode
  * ```
  *
  * **Import rule: this module may import only `lib/phf/types`, `lib/cards` and
@@ -269,6 +270,18 @@ export {
   type FlopManifest,
   type FlopManifestEntry,
 } from "./flopLibrary";
+export {
+  decodeMultiwayChunk,
+  isMultiwayChunk,
+  MULTIWAY_VERSION,
+  MultiwayChunkFormatError,
+  multiwayChunkHeader,
+  type MultiwayChunk,
+  type MultiwayChunkHeader,
+  type MultiwayHeaderNode,
+  type MultiwayMenu,
+  type MultiwayNode,
+} from "./multiway";
 export {
   classCombos,
   ExploreError,

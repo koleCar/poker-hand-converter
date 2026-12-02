@@ -8,6 +8,7 @@
 //! `terminal.rs` are tested against) and the known answers of Kuhn and
 //! Leduc poker.
 
+pub mod chunk;
 pub mod game;
 pub mod holdem;
 pub mod reference;
@@ -16,6 +17,11 @@ pub mod spot;
 pub(crate) mod terminal;
 pub mod toy;
 
+pub use chunk::{
+    MULTIWAY_VERSION, MultiChunk, MultiChunkError, MultiChunkHeader, MultiChunkInput,
+    MultiChunkNode, MultiChunkTree, MultiNodeData, decode_multi_chunk, encode_multi_chunk,
+    multi_chunk_header, stored_nodes,
+};
 pub use game::{
     Betting, GameSpec, Hands, MAX_PLAYERS, MultiGame, NO_CARD, Node, Street, TreeCounts, build,
     count,
@@ -23,8 +29,8 @@ pub use game::{
 pub use holdem::{HoldemSpot, build_holdem, count_holdem};
 pub use reference::{RefSolver, brute_terminal};
 pub use solver::{
-    MultiConfig, MultiProgress, MultiRunOptions, MultiRunResult, MultiSolver, MultiStoppedBy,
-    NashConv, Storage, iterations_to, memory_estimate, plateaued,
+    MULTI_DCFR, MultiConfig, MultiProgress, MultiRunOptions, MultiRunResult, MultiSolver,
+    MultiStoppedBy, NashConv, NodeValues, Storage, iterations_to, memory_estimate, plateaued,
 };
 pub use spot::{MultiSpotInput, choose_storage};
 pub use terminal::fast_terminal;
