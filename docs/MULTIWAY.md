@@ -1,10 +1,12 @@
 # Multiway solver (desktop app only) — plan
 
 Status (2026-12-02): **M0** on the canvas (page `ideas-multiway`, MW-A…E),
-waiting for the owner's comments. **M1 and M2 built**
-(`core/rail-solver/src/multi`, tests `core/rail-solver/tests/multi.rs`,
-§5). M2's benchmark (§4): **go**, Fast to 2.5% as the default (5–6 min on
-a single-raised pot), Standard as the slower choice (10–11 min).
+waiting for the owner's comments. **M1, M2 and M3 built**
+(`core/rail-solver/src/multi`, tests `core/rail-solver/tests/multi.rs` and
+`multi_chunk.rs`, the decoder `web/src/lib/solver/multiway.ts`; §5). M2's
+benchmark (§4): **go**, Fast to 2.5% as the default (5–6 min on a
+single-raised pot), Standard as the slower choice (10–11 min). M3's result
+chunk stores the flop and every turn (7–21 MB a solve, §5).
 
 The owner's brief (2026-12-01):
 
@@ -104,6 +106,23 @@ brute-force evaluator in its own tests (§3.5).
   the traverser's own reach (it weighs the average strategy), regrets are
   discounted when a node is next updated (as the heads-up engine), and a
   subtree is skipped once an opponent can no longer be in it.
+- **A skipped subtree still updates the traverser** (M3, 2026-12-02). Its
+  values are all 0, so it is not valued, but the traverser's decisions in
+  it get what a full walk gives them: the regrets discounted and the
+  strategy sums the current strategy weighted by its own reach
+  (`sums_only`, no terminal evaluated). M1/M2 skipped them outright, so the
+  average left out every iteration in which an opponent did not reach a
+  node, and a solve could stall: a heads-up turn with raises sat at 0.9%
+  of the pot from 200 to 500 iterations (0.02% with the fix, bit for bit
+  the result of walking everything). On the M2 spots it costs nothing
+  an iteration and lowers the figure a little at every check: UTG Fast
+  (γ 3) 2.75/1.63/1.09/0.78% at 60/80/100/120 iterations against
+  2.81/1.69/1.12/0.81%, 3.6 s an iteration both; the 3-bet pot's Fast
+  8.9/2.3/0.97% at 20/40/60 against 9.9/2.4/1.01% (1% at 60 iterations
+  instead of 80). The M1 reference solver
+  (`reference.rs`) still skips; it is only used for values and best
+  responses of a given profile. Since M3 the default parameters are
+  `MULTI_DCFR` (γ 3, §4.1).
 - **Parallel turns** as §2.2 of `NODELOCK.md`: collect above the turn
   deals, solve each turn subtree on its own thread, back up in order,
   deterministic for any thread count.
@@ -166,7 +185,10 @@ for `f32` and 16-bit solves.
 - Terminal evaluator against brute force: random ranges, boards, every
   terminal kind, to 1e-9.
 - Heads-up subgame consistency: a 3-way tree in which one seat always folds
-  equals the heads-up engine's solve of the rest (within float noise).
+  equals the heads-up engine's solve of the rest (within float noise). As
+  built (M3): the engine with **two seats** against the heads-up engine on
+  a river and a turn with raises: each player's value of the game within
+  0.2% of the pot, NashConv under 0.1% (it caught the stall above).
 - Determinism: 1, 3 and 9 threads give the same bits.
 
 ## 4. Trees and cost
@@ -317,6 +339,131 @@ memory estimate within 0.8-1.5× of what the solver holds. The benchmark:
 (`tests/scripts/rail-solver/multiway.test.ts` writes them). Not yet: the
 heads-up subgame consistency test of §3.5 (a seat that always folds against
 the heads-up engine), and per-node EVs and ranges for the result (M3).
+
+**M3 as built (2026-12-02).** The result chunk: `multi/chunk.rs`
+(`encode_multi_chunk`, a decoder for tests and the app's backend,
+`stored_nodes`), `MultiSolver::node_values` (per-node EVs) and the
+TypeScript decoder `web/src/lib/solver/multiway.ts` (`decodeMultiwayChunk`,
+exported from `lib/solver`), which the app reads it with. No TypeScript
+encoder (§3: no twin).
+
+- **A sibling of the flop library chunk, not a new layout of it.** The
+  envelope is `flopLibrary.ts`'s byte for byte (magic, u16 layout, u16,
+  u32 header length, a JSON header, the binary padded to 4), with its own
+  magic `RMWY` and the u16 after the layout holding the player count
+  (`RFLB` keeps a reserved 0 there). The body is not an `encodeSolution`
+  (three seats, chance nodes, two streets), so a layout 2 of `RFLB` would
+  have every heads-up reader branch on the layout for a body it cannot
+  read. With a magic of its own every heads-up reader, of any app version,
+  refuses it at the first four bytes ("not a flop library chunk"; this
+  build's `chunkHeader` and the native `chunk::decode` name it: "a
+  3-player multiway chunk, not a heads-up …"), and the multiway reader
+  refuses a heads-up chunk the same way. Header `version: "multiway/1"`;
+  another layout, version or a player count other than 2 or 3 is refused
+  by name ("multiway chunk layout 2, this build reads 1", "a 4-player
+  chunk: this build reads 2 or 3 players"), as are cut-short and run-on
+  bytes. An older app that finds such a row (`openLock`) does not open it:
+  `decodeChunk` throws and it returns false.
+- **Header** (`MultiChunkHeader`): `version`, `players`, `seats` (names,
+  first to act first), `board`, `pot` (no one's) and `stack` (each seat's
+  chips behind), `rake`, `tree` (the menus per street and seat, raise caps,
+  all-in threshold, minimum bet: what a re-solve below the stored streets
+  needs), `streets` (stored, e.g. `["flop", "turn"]`), `iterations`,
+  `stoppedBy`, `nashConvPct`, `gains`, `values` (each seat's EV of the
+  game), `storage`, `dcfr`, `n` (hands per seat), `source` (free-form: what
+  the app solved it from - set, line, names) and `nodes`. A node: `kind`,
+  `player` (-1 for a deal), `street`, `labels` (an action node's:
+  `F X C B6.6 R20 A97.5`, a bet's street total as the heads-up labels),
+  `children` (chunk indices, -1 where the hand ends; `[]` for a deal below
+  the stored streets), `contrib` (each seat's chips in since the root) and
+  `live` (a bit per seat still in). Nodes are in pre-order from the root;
+  a parent is not stored (its children say it) and a deal's `cards` only
+  when they are not every card off the board in card order (today they
+  always are). The decoder fills in parents, paths (`X-X-B2.64-C-C|Td|X`,
+  as the heads-up chunk's), the pot, to-call, behind and each action's
+  `ActionInfo` (amount, street total, size in pots) from the
+  contributions.
+- **Per hand**: each seat's combo indices (u16) and initial weights (f32);
+  then per action node the actor's average strategy `[action][hand]` as
+  u16 (1/65535, renormalised on decode, as the heads-up chunk), the
+  actor's **EV per action** and every other live seat's **EV at the node**
+  as i16 blocks with an f32 scale each (max |EV| / 32767: 0.003 bb at
+  100 bb). EVs are net chips from the root given the hand is held at the
+  node (the heads-up chunk's convention: the counterfactual value over the
+  weight of the opponents' deals compatible with the hand), from one
+  evaluation walk per player recording at the stored nodes. 16 bits, not
+  the heads-up chunk's float32: they are half of a turn chunk, and nothing
+  grades hands against a multiway solve. A folded seat has no EV block; the
+  actor's EV at the node is its strategy times its action EVs. **Ranges are
+  not stored**: a seat's reach at a node is its initial weight times its
+  own strategy along the path, the hands holding a dealt card removed
+  (`ranges(node)`; within the strategies' quantisation, under 1e-3).
+- **No compression in the format**, as the heads-up chunk. gzip takes a
+  flop-and-turn chunk to 55–60% (zstd -3 the same); the app may keep it
+  zstd-compressed at rest (`rail-store` links zstd) if the size matters.
+- **Which streets: the flop and the turn, rivers re-solved** (the app's
+  `streets: 2`; `1` stores the flop only, `3` everything). Measured with
+  `examples/bench_multi.rs --chunk` on the M2 spots (Fast and the 3-bet
+  pot solved to 2.5%; Standard single-raised pots encoded unsolved, the
+  same bytes but for the numbers):
+
+  | Spot | Preset | Turn decisions | Flop only | Flop and turn (JSON of it) | gzip |
+  |---|---|---|---|---|---|
+  | UTG–BTN–BB SRP | Fast | 3,528 | 37 KB | 9.2 MB (0.7) | 5.5 MB |
+  | | Standard | 6,468 | 60 KB | 16.8 MB (1.3) | - |
+  | CO–BTN–BB SRP | Fast | 3,528 | 46 KB | 11.2 MB (0.7) | 6.9 MB |
+  | | Standard | 6,468 | 80 KB | 20.5 MB (1.3) | - |
+  | CO–BTN–BB 3-bet pot | Fast | 3,969 | 44 KB | 7.3 MB (0.9) | 4.0 MB |
+  | | Standard | 6,909 | 63 KB | 12.6 MB (1.5) | 6.7 MB |
+
+  Every street of the 3-bet pot's Fast tree is **581 MB** (304 gzipped):
+  the rivers are 98–99% of a tree's strategy entries (1.18 M river
+  decisions against 3,528 turn ones on UTG Fast), so they cannot be
+  stored. The flop alone is tiny but leaves every turn to a re-solve that
+  differs from the solve the user waited for. Stored turns show every turn
+  card exactly as solved, at once; a river is then a three-way river
+  re-solved from the stored ranges at its deal (not measured: by UTG
+  Fast's figures one river subtree is about 0.25 ms of one core an
+  iteration, 3.5 s × 9 threads over ~134,000 of them, so a few hundred
+  iterations well under a second). Encoding takes 1–8 s (one evaluation walk per player)
+  inside the solve's memory (UTG Fast: 4.93 GB peak against the 4.99 GB
+  estimate); decoding 60 ms (UTG Fast) to 110 ms (3-bet Standard) in
+  TypeScript, and a node's strategy, EVs and ranges under 0.2 ms.
+- **Tests.** `tests/multi_chunk.rs`: a three-way turn with a raise
+  encoded with every street and with the turn only (the river deals cut)
+  decodes to the solver's tree, strategies (5e-5), EVs (one 16-bit
+  quantum) and reach (1e-3); the EVs are consistent (a fold's EV is minus
+  what the actor put in, an action's EV is the actor's EV at the decision
+  below, the seats' values add to the pot less rake, folded seats have
+  none); a run's measurement and the `source` reach the header; bad bytes
+  are refused by name, and the heads-up decoder refuses the chunk. The
+  fixture `tests/fixtures/multiway-chunk.{bin,json}` - a three-way flop
+  stored as the app stores it, with the solver's own numbers - is decoded
+  by `tests/test/solver/multiwayChunk.test.ts` (TypeScript: the tree, the
+  numbers within quantisation, the betting, the cut river deals, and the
+  refusals of the heads-up readers, of an app before M3 and of the
+  multiway reader) and by the Rust test. `RAIL_MULTIWAY_FIXTURE=1 cargo
+  test --release -p rail-solver --test multi_chunk write_the_fixture --
+  --ignored` rewrites it.
+- **Engine follow-ups.** `MULTI_DCFR` (γ 3) is the multiway default
+  (§4.1; `bench_multi` uses it). The §3.5 consistency test (two seats
+  against the heads-up engine) found the stall of §3.2, now fixed.
+
+**For M4–M6.** M4: after `run`, `encode_multi_chunk(&mut solver,
+&MultiChunkInput { spot, seats, run: Some(&result), streets: 2, dcfr:
+MULTI_DCFR, source })` gives the row's `result` (set_id `multiway`); a
+`.railsolve` carries it as any chunk. An app before M4 lists rows of any
+set: make sure it does not offer a `multiway` row as a nodelock (it would
+fail to open it, cleanly). M6: `decodeMultiwayChunk` gives the tree and,
+per node, the actor's strategy and action EVs, every live seat's EV and
+every seat's reach. A river is a deal with `cut: true`: re-solve it from
+`ranges(deal)` (each seat's hands are `hands[seat]`, combo indices), the
+board plus the path's cards, pot `header.pot + Σ contrib`, stack
+`header.stack - contrib` of a live seat, `header.tree`'s last-street menus
+and rake. A seat that folded earlier still blocks cards there: the game
+cannot yet start with a seat folded (`GameSpec` has no live mask at the
+root), so M6 adds one or plays the two live seats with the folder's
+blockers dropped.
 
 ## 6. Decisions for the owner
 

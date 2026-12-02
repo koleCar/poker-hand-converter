@@ -7,7 +7,9 @@
 //! **A traversal for player p** carries every player's reach: the two
 //! opponents' (their product is the weight of a deal; card conflicts are
 //! settled at the terminals) and p's own, which only weighs p's average
-//! strategy. A subtree in which an opponent can no longer be is skipped.
+//! strategy. A subtree in which an opponent can no longer be is not valued
+//! (its values are 0), but the traverser's decisions in it are still
+//! discounted and averaged (`sums_only`).
 //! Regrets are discounted when a node is next updated (as the heads-up
 //! engine), the average strategy weighs iteration t by `t^γ`.
 //!
