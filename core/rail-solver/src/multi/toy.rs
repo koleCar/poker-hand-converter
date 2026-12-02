@@ -39,6 +39,7 @@ pub fn kuhn(players: usize) -> Result<MultiGame, SolverInputError> {
         dead: 0.0,
         stack: 100.0,
         rake: None,
+        folded: 0,
         strength: kuhn_strength,
     })
 }
@@ -88,6 +89,7 @@ pub fn leduc(players: usize) -> Result<MultiGame, SolverInputError> {
         dead: 0.0,
         stack: 100.0,
         rake: None,
+        folded: 0,
         strength: leduc_strength,
     })
 }

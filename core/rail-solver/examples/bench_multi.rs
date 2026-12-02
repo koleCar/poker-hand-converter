@@ -116,6 +116,7 @@ fn main() {
             percent: fx["rake"]["percent"].as_f64().unwrap_or(0.05),
             cap: fx["rake"]["cap"].as_f64().unwrap_or(3.0),
         }),
+        folded: Vec::new(),
     };
     let started = Instant::now();
     let (counts, hands) = input.counts().unwrap();

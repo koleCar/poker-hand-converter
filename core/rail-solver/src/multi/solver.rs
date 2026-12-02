@@ -934,6 +934,10 @@ impl MultiSolver {
                 groups
             };
             for p in 0..self.sh.players {
+                // A player out at the root has no decision to learn.
+                if self.game.root_live & (1 << p) == 0 {
+                    continue;
+                }
                 self.traverse(Pass {
                     trav: p,
                     mode: Mode::Cfr,
@@ -981,6 +985,10 @@ impl MultiSolver {
     }
 
     fn root_value(&mut self, p: usize, mode: Mode) -> f64 {
+        if self.game.root_live & (1 << p) == 0 {
+            // Out at the root: it loses what it put in, whatever follows.
+            return -folder_loss(&self.game, self.game.root, p);
+        }
         self.traverse(Pass {
             trav: p,
             mode,
@@ -1005,8 +1013,15 @@ impl MultiSolver {
     /// NashConv of the average profile.
     pub fn nash_conv(&mut self) -> NashConv {
         let values = self.values();
+        // A player out at the root has nothing to change: it gains nothing.
         let gains: Vec<f64> = (0..self.sh.players)
-            .map(|p| (self.root_value(p, Mode::Best) - values[p]).max(0.0))
+            .map(|p| {
+                if self.game.root_live & (1 << p) == 0 {
+                    0.0
+                } else {
+                    (self.root_value(p, Mode::Best) - values[p]).max(0.0)
+                }
+            })
             .collect();
         let total: f64 = gains.iter().sum();
         let percent_pot = if self.game.root_pot > 0.0 {
@@ -1022,14 +1037,13 @@ impl MultiSolver {
         }
     }
 
-    /// Who is still in at every node (a bit per player): everyone at the
-    /// root, less each player that folded on the way.
+    /// Who is still in at every node (a bit per player): everyone in at the
+    /// root (`MultiGame::root_live`), less each player that folded on the way.
     #[must_use]
     pub fn live(&self) -> Vec<u8> {
         let f = &self.sh.flat;
-        let all = u8::try_from((1_u16 << self.sh.players) - 1).unwrap_or(u8::MAX);
         let mut live = vec![0_u8; f.kind.len()];
-        live[f.root] = all;
+        live[f.root] = self.game.root_live;
         let mut stack = vec![f.root];
         while let Some(node) = stack.pop() {
             for e in f.edges(node) {

@@ -71,6 +71,7 @@ fn turn_spot() -> MultiSpotInput {
             percent: 0.05,
             cap: 3.0,
         }),
+        folded: Vec::new(),
     }
 }
 
@@ -469,6 +470,7 @@ fn fixture_spot() -> MultiSpotInput {
             percent: 0.05,
             cap: 3.0,
         }),
+        folded: Vec::new(),
     }
 }
 

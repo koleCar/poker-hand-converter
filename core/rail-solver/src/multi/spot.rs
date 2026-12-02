@@ -17,7 +17,8 @@
 //! }
 //! ```
 //!
-//! Seats are in postflop order, first to act first (BB, UTG, BTN).
+//! Seats are in postflop order, first to act first (BB, UTG, BTN). A river
+//! re-solved below a fold adds `"folded": [0]` (the seats already out).
 
 use crate::betting::BetMenu;
 use crate::cards::{CardInput, RangeInput, parse_cards, to_range};
@@ -53,6 +54,12 @@ pub struct MultiSpotInput {
     pub min_bet: Option<f64>,
     #[serde(default)]
     pub rake: Option<Rake>,
+    /// Seats already out (folded before the root): they never act, their
+    /// range (the reach where they folded) only blocks cards. Two seats or
+    /// more must be left. A river re-solved below a fold (§5 M6); empty for
+    /// a solve from the flop, and then not written (a spot's hash is as before).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folded: Vec<usize>,
 }
 
 impl MultiSpotInput {
@@ -76,6 +83,13 @@ impl MultiSpotInput {
             .iter()
             .map(to_range)
             .collect::<Result<Vec<_>, _>>()?;
+        let mut folded = 0_u8;
+        for &seat in &self.folded {
+            if seat >= self.ranges.len() {
+                return input_error(format!("folded seat {seat}: there is no such seat"));
+            }
+            folded |= 1 << seat;
+        }
         let streets = 6_usize.saturating_sub(board.len());
         let raise_caps = self.raise_caps.clone().unwrap_or_else(|| vec![0; streets]);
         Ok(HoldemSpot {
@@ -88,6 +102,7 @@ impl MultiSpotInput {
             all_in_threshold: self.all_in_threshold.unwrap_or(0.1),
             min_bet: self.min_bet.unwrap_or(1.0),
             rake: self.rake,
+            folded,
         })
     }
 

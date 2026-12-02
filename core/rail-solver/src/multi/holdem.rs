@@ -28,6 +28,8 @@ pub struct HoldemSpot {
     pub all_in_threshold: f64,
     pub min_bet: f64,
     pub rake: Option<Rake>,
+    /// Players already out at the root, a bit each (`GameSpec::folded`).
+    pub folded: u8,
 }
 
 fn holdem_strength(board: &[u8], hand: [u8; 2]) -> f64 {
@@ -117,5 +119,6 @@ fn spec_of(spot: &HoldemSpot) -> Result<GameSpec, SolverInputError> {
         stack: spot.stack,
         rake: spot.rake,
         strength: holdem_strength,
+        folded: spot.folded,
     })
 }

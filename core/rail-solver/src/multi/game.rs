@@ -146,6 +146,11 @@ pub struct GameSpec {
     pub stack: f64,
     pub rake: Option<Rake>,
     pub strength: StrengthFn,
+    /// Players already out at the root, a bit each (0: everyone in): a
+    /// river re-solved below an earlier fold (docs/MULTIWAY.md §5 M6). Such
+    /// a player never acts; its hands still block cards, weighted by its
+    /// `hands` (its reach where it folded), as below a fold in the tree.
+    pub folded: u8,
 }
 
 /// A built game.
@@ -163,6 +168,8 @@ pub struct MultiGame {
     pub rake: Option<Rake>,
     /// The pot at the root (dead money and what the players put in).
     pub root_pot: f64,
+    /// Who is in at the root, a bit per player (`GameSpec::folded` cleared).
+    pub root_live: u8,
 }
 
 impl MultiGame {
@@ -235,6 +242,7 @@ pub fn build(spec: &GameSpec) -> Result<MultiGame, SolverInputError> {
         dead: spec.dead,
         rake: spec.rake,
         root_pot,
+        root_live: root_state(spec).live,
     })
 }
 
@@ -266,6 +274,13 @@ fn check(spec: &GameSpec) -> Result<usize, SolverInputError> {
     if spec.hands.iter().any(Hands::is_empty) {
         return input_error("a player has no hands");
     }
+    let all = (1_u16 << p) - 1;
+    if u16::from(spec.folded) & !all != 0 {
+        return input_error("a folded player that is not in the game");
+    }
+    if (all & !u16::from(spec.folded)).count_ones() < 2 {
+        return input_error("two players or more are in at the root");
+    }
     let held = spec.hands[0].cards_each();
     if spec.hands.iter().any(|h| h.cards_each() != held) {
         return input_error("every hand holds the same number of cards");
@@ -295,7 +310,7 @@ fn root_state(spec: &GameSpec) -> State {
         board: spec.board.clone(),
         total: contrib,
         put: [0.0; MAX_PLAYERS],
-        live: all,
+        live: all & !spec.folded,
         pending: 0,
         raises: 0,
         last_inc: 0.0,

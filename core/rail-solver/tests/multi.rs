@@ -188,6 +188,7 @@ fn river_spot() -> HoldemSpot {
         all_in_threshold: 0.1,
         min_bet: 1.0,
         rake: None,
+        folded: 0,
     }
 }
 
@@ -289,6 +290,7 @@ fn holdem(board: &[u8], ranges: Vec<Vec<f64>>, rake: Option<Rake>, raise: &[f64]
         all_in_threshold: 0.1,
         min_bet: 1.0,
         rake,
+        folded: 0,
     }
 }
 
@@ -793,6 +795,7 @@ fn two_seats_value_a_spot_as_the_heads_up_engine() {
             all_in_threshold: Some(0.1),
             min_bet: Some(1.0),
             rake: None,
+            folded: Vec::new(),
         };
         let mut s = MultiSolver::new(
             multi.build().unwrap(),
@@ -819,4 +822,304 @@ fn two_seats_value_a_spot_as_the_heads_up_engine() {
             );
         }
     }
+}
+
+/* --------------------------------------------- a seat out at the root (M6) - */
+
+/// A seat folded before the root never acts and its hand only blocks cards:
+/// when it blocks none of the others' hands on a river, the other two play
+/// exactly the two-seat game - the same tree, strategies and values.
+#[test]
+fn a_seat_out_at_the_root_that_blocks_nothing_leaves_the_two_seat_game() {
+    let three = {
+        let mut spot = river_spot();
+        // The folder holds 3c3h: no hand of the other two holds either card.
+        spot.ranges[0] = range(&["3c3h"]);
+        spot.folded = 1;
+        build_holdem(&spot).unwrap()
+    };
+    let two = {
+        let mut spot = river_spot();
+        spot.ranges.remove(0);
+        spot.menus[0].pop();
+        build_holdem(&spot).unwrap()
+    };
+    assert_eq!(three.root_live, 0b110);
+    assert_eq!(three.nodes.len(), two.nodes.len(), "the same tree");
+    let mut a = solver(&three, Storage::F64, 1);
+    let mut b = solver(&two, Storage::F64, 1);
+    a.iterate(200);
+    b.iterate(200);
+    for (k, (x, y)) in three.nodes.iter().zip(&two.nodes).enumerate() {
+        match (x, y) {
+            (
+                Node::Action {
+                    player: p3,
+                    labels: l3,
+                    ..
+                },
+                Node::Action {
+                    player: p2,
+                    labels: l2,
+                    ..
+                },
+            ) => {
+                assert_eq!((*p3, l3), (p2 + 1, l2), "node {k}");
+                for (s3, s2) in a.average(k).iter().zip(b.average(k)) {
+                    assert!((s3 - s2).abs() < 1e-9, "node {k}: {s3} vs {s2}");
+                }
+            }
+            (Node::Terminal { live: l3, .. }, Node::Terminal { live: l2, .. }) => {
+                assert_eq!(*l3, l2 << 1, "node {k}");
+            }
+            _ => panic!("node {k}: the trees differ"),
+        }
+    }
+    let (n3, n2) = (a.nash_conv(), b.nash_conv());
+    assert_eq!(n3.values[0], 0.0, "the folder put nothing in at the root");
+    assert_eq!(n3.gains[0], 0.0);
+    for p in 0..2 {
+        assert!(
+            (n3.values[p + 1] - n2.values[p]).abs() < 1e-9,
+            "{n3:?} vs {n2:?}"
+        );
+        assert!(
+            (n3.gains[p + 1] - n2.gains[p]).abs() < 1e-9,
+            "{n3:?} vs {n2:?}"
+        );
+    }
+    // The folder is out at every node.
+    assert!(a.live().iter().all(|&l| l & 1 == 0));
+}
+
+/// A folder whose hands do block cards: the fast engine values a profile
+/// (the uniform one, before any iteration, as
+/// `the_engine_values_a_profile_as_the_reference_does`) and best-responds to
+/// it as the brute-force reference does, which walks every seat and
+/// brute-forces the folder's terminals; then it solves the spot, the folder
+/// never acting.
+#[test]
+fn a_seat_out_at_the_root_blocks_cards_as_the_reference_says() {
+    let mut rng = Rng(7);
+    let board = cards(&["8c", "8d", "5h", "5s", "Jc"]);
+    let ranges = (0..3)
+        .map(|_| random_range(&mut rng, &board, 0.08))
+        .collect();
+    let mut spot = holdem(
+        &board,
+        ranges,
+        Some(Rake {
+            percent: 0.05,
+            cap: 3.0,
+        }),
+        &[0.5],
+    );
+    for folded in [0b001, 0b010, 0b100] {
+        spot.folded = folded;
+        let game = build_holdem(&spot).unwrap();
+        let r = RefSolver::new(&game, DEFAULT_DCFR).nash_conv();
+        let mut fast = solver(&game, Storage::F64, 1);
+        let f = fast.nash_conv();
+        for p in 0..3 {
+            assert!(
+                (f.values[p] - r.values[p]).abs() < 1e-9,
+                "{folded:b}: {f:?} vs {r:?}"
+            );
+            assert!(
+                (f.gains[p] - r.gains[p]).abs() < 1e-9,
+                "{folded:b}: {f:?} vs {r:?}"
+            );
+        }
+        for (k, node) in game.nodes.iter().enumerate() {
+            if let Node::Action { player, .. } = node {
+                assert_eq!(folded & (1 << player), 0, "the folder acts at {k}");
+            }
+        }
+        fast.iterate(400);
+        let solved = fast.nash_conv();
+        assert!(solved.percent_pot < 0.5, "{folded:b}: {solved:?}");
+        let live: f64 = (0..3)
+            .filter(|p| folded & (1 << p) == 0)
+            .map(|p| solved.values[p])
+            .sum();
+        let pot = 8.0;
+        // The two seats in share the pot less rake (the folder put nothing in here).
+        assert!(
+            live <= pot + 1e-9 && live >= pot - 3.0 - 1e-9,
+            "{folded:b}: {solved:?}"
+        );
+    }
+}
+
+/// A seat folded at the root is refused when it leaves fewer than two in or
+/// is not a seat.
+#[test]
+fn a_root_fold_leaves_two_seats_in() {
+    let mut spot = river_spot();
+    spot.folded = 0b011;
+    assert!(build_holdem(&spot).is_err());
+    spot.folded = 0b1000;
+    assert!(build_holdem(&spot).is_err());
+    let json = serde_json::json!({
+        "board": ["Qs", "7h", "2d", "9c", "4s"],
+        "ranges": [range(&["3c3h"]), range(&["AdQd"]), range(&["QcJc"])],
+        "pot": 8, "stack": 30,
+        "menus": [[{"bet": [0.75], "raise": [], "allIn": true}, {"bet": [0.75], "raise": [], "allIn": true}, {"bet": [0.75], "raise": [], "allIn": true}]],
+        "folded": [3]
+    });
+    let input: MultiSpotInput = serde_json::from_value(json.clone()).unwrap();
+    assert!(input.build().is_err(), "no seat 3");
+    let mut json = json;
+    json["folded"] = serde_json::json!([0]);
+    let input: MultiSpotInput = serde_json::from_value(json).unwrap();
+    assert_eq!(input.build().unwrap().root_live, 0b110);
+    // An empty list is not written: a flop solve's spot (and its hash) is as before.
+    let mut flop = input;
+    flop.folded.clear();
+    assert!(!serde_json::to_string(&flop).unwrap().contains("folded"));
+}
+
+/// The river below a fold, re-solved from the ranges where it is dealt
+/// with the folder out at the root, values the two seats left as the whole
+/// tree's solve does at the same river decision (both near an equilibrium
+/// of the same two-seat river: within a small share of the pot).
+#[test]
+fn a_river_below_a_fold_resolved_matches_the_whole_tree() {
+    let board = cards(&["Qs", "7h", "2d", "9c"]);
+    let turn = HoldemSpot {
+        board: board.clone(),
+        ranges: vec![
+            range(&[
+                "QhJh", "7c7d", "AhKh", "6h5h", "9h8h", "Ac3c", "JdTd", "4c4d", "KdQc", "Th9h",
+            ]),
+            range(&[
+                "AdQd", "KcKd", "JcTc", "AcKs", "8d8c", "5c5d", "QcTc", "TdTh", "AsJs", "6c6d",
+            ]),
+            range(&[
+                "QdJc", "9d9h", "KsQh", "8s8h", "Kh9s", "AcJd", "Td8d", "3s3d", "5s4s", "JhJs",
+            ]),
+        ],
+        pot: 12.0,
+        stack: 40.0,
+        menus: vec![vec![menu(&[0.5], &[]); 3], vec![menu(&[0.75], &[]); 3]],
+        raise_caps: vec![0, 0],
+        all_in_threshold: 0.1,
+        min_bet: 1.0,
+        rake: None,
+        folded: 0,
+    };
+    let game = build_holdem(&turn).unwrap();
+    let mut whole = solver(&game, Storage::F64, 1);
+    whole.iterate(1500);
+    assert!(whole.nash_conv().percent_pot < 0.5);
+    // BB checks, UTG bets 6, BTN folds, BB calls: the river is dealt.
+    let path = ["X", "B6", "F", "C"];
+    let mut reach: Vec<Vec<f64>> = game.hands.iter().map(|h| h.weights.clone()).collect();
+    let mut at = game.root;
+    for step in path {
+        let Node::Action {
+            player,
+            children,
+            labels,
+        } = &game.nodes[at]
+        else {
+            panic!("{step}");
+        };
+        let a = usize::from(*player);
+        let edge = labels.iter().position(|l| l == step).unwrap();
+        let n = game.hands[a].len();
+        let avg = whole.average(at);
+        for (h, r) in reach[a].iter_mut().enumerate() {
+            *r *= avg[edge * n + h];
+        }
+        at = children[edge];
+    }
+    let Node::Chance {
+        children,
+        cards: dealt,
+        ..
+    } = &game.nodes[at]
+    else {
+        panic!("not the river's deal");
+    };
+    let river_card = card_index("3h").unwrap();
+    let k = dealt.iter().position(|&c| c == river_card).unwrap();
+    let below = children[k];
+    let contrib = [6.0, 6.0, 0.0];
+
+    let mut spot = turn.clone();
+    spot.board.push(river_card);
+    spot.ranges = (0..3)
+        .map(|p| {
+            let mut w = vec![0.0; NUM_COMBOS];
+            for (h, &[x, y]) in game.hands[p].cards.iter().enumerate() {
+                w[combo_index(x, y)] = reach[p][h];
+            }
+            w
+        })
+        .collect();
+    spot.pot = turn.pot + contrib.iter().sum::<f64>();
+    spot.stack = turn.stack - contrib[0];
+    spot.menus = vec![turn.menus[1].clone()];
+    spot.raise_caps = vec![0];
+    spot.folded = 0b100;
+    let river = build_holdem(&spot).unwrap();
+    let mut part = solver(&river, Storage::F64, 1);
+    part.iterate(1500);
+    assert!(part.nash_conv().percent_pot < 0.1);
+
+    let mut keep = vec![false; game.nodes.len()];
+    keep[below] = true;
+    let tree = whole.node_values(&keep);
+    let mut keep = vec![false; river.nodes.len()];
+    keep[river.root] = true;
+    let resolved = part.node_values(&keep);
+    // Each live seat's EV over its own reach at the river's first decision.
+    let mean = |g: &MultiGame, s: &MultiSolver, v: &[f64], node: usize, p: usize, offset: f64| {
+        let n = g.hands[p].len();
+        let actor =
+            matches!(g.nodes[node], Node::Action { player, .. } if usize::from(player) == p);
+        let avg = s.average(node);
+        let (mut sum, mut weight) = (0.0, 0.0);
+        for (h, &[x, y]) in g.hands[p].cards.iter().enumerate() {
+            if x == river_card || y == river_card {
+                continue;
+            }
+            let r = reach[p][game.hands[p]
+                .cards
+                .iter()
+                .position(|&c| c == [x, y])
+                .unwrap()];
+            let ev = if actor {
+                (0..v.len() / n)
+                    .map(|a| avg[a * n + h] * v[a * n + h])
+                    .sum()
+            } else {
+                v[h]
+            };
+            sum += r * (ev + offset);
+            weight += r;
+        }
+        sum / weight
+    };
+    for (p, &put) in contrib.iter().enumerate().take(2) {
+        let a = mean(&game, &whole, tree.get(below, p).unwrap(), below, p, 0.0);
+        let b = mean(
+            &river,
+            &part,
+            resolved.get(river.root, p).unwrap(),
+            river.root,
+            p,
+            -put,
+        );
+        assert!(
+            (a - b).abs() < 0.02 * spot.pot,
+            "seat {p}: the tree {a:.3} vs re-solved {b:.3} (pot {})",
+            spot.pot
+        );
+    }
+    assert!(
+        resolved.get(river.root, 2).is_none(),
+        "the folder has no EV"
+    );
 }
