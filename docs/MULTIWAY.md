@@ -1,13 +1,15 @@
 # Multiway solver (desktop app only) — plan
 
-Status (2026-12-02): **M0** on the canvas (page `ideas-multiway`, MW-A…E);
-the owner left no comments, so its defaults are applied (§6). **M1–M6
-built** (`core/rail-solver/src/multi`, tests `core/rail-solver/tests/multi.rs`
-and `multi_chunk.rs`, the decoder `web/src/lib/solver/multiway.ts`; the app's
-backend `app/src-tauri/src/multiway_solve.rs`, store migration 34; the app's
-Multiway tab `app/src/solver/multiway/` with the result view and the river
-re-solve; §5). Next: the owner walks a solved spot to the river (M6's done
-when); M7 (live turns with finer sizes) is optional.
+Status (2026-12-02): **M0–M7 built on `prestaging`**. M0 on the canvas
+(page `ideas-multiway`, MW-A…E); the owner left no comments, so its
+defaults are applied (§6). M1–M7: the engine `core/rail-solver/src/multi`
+(tests `core/rail-solver/tests/multi.rs` and `multi_chunk.rs`), the decoder
+`web/src/lib/solver/multiway.ts`, the app's backend
+`app/src-tauri/src/multiway_solve.rs` and store migration 34, the app's
+Multiway tab `app/src/solver/multiway/` with the result view, river
+re-solves and live turns with finer sizes (§5). Next: the owner walks a
+solved spot to the river in the real app (M6's done-when, not yet seen in
+the Tauri window or on Windows); the known gaps are listed under M7.
 M2's benchmark (§4): **go**, Fast to 2.5% as the default (5–6 min on a
 single-raised pot), Standard as the slower choice (10–11 min). M3's result
 chunk stores the flop and every turn (7–21 MB a solve, §5).
@@ -55,9 +57,11 @@ or a stop. What we do **not** take in v1: buckets (§3.4).
   flop is (strategy, EV, ranges per player, every turn and river).
 - Saved on this computer (folders, rename, delete, `.railsolve` export and
   import), never synced.
+- Turns re-solved live with finer turn and river sizes (§5 M7, built after
+  the optional step was run).
 
 **Not in v1** (later, each its own decision): nodelock on a multiway solve;
-live turn re-solves with finer sizes (§5 M7); 4+ players; card buckets;
+4+ players; card buckets;
 opening a 3-way hand from the replayer or Analysis in this tab; side pots
 (unequal stacks); anything on the web (the web keeps its notice). The web
 follows the app elsewhere (`web-follows-app`); here the owner chose app only.
@@ -304,7 +308,7 @@ and merged when CI is green; benchmarks and long solves only outside Mon–Fri
 | **M4** | App backend: `multiway_solve_start / result / cancel`, `multiway://progress` and `done` events, one solve at a time (shared with the nodelock's lock), memory refusal; rows in `node_locks` with `set_id = 'multiway'`, folders with scope `multiway` (migration 0034); `.railsolve` carries them | commands and store tests; export → import → same chunk (done, below) |
 | **M5** | App UI: the notice's button, the **Multiway** tab, the setup prefilled from the line (charts' ranges for the three seats - the range walk extended past two seats), presets, solve and progress | from the screenshot's line (UTG open, BTN call, BB call) to a running solve |
 | **M6** | Result view: three seats on the strip, the actor's strategy grid, EV and ranges for each player, filters, turns and rivers from the solve | the owner walks a solved spot to the river |
-| **M7** (optional) | Live turn re-solve with finer turn and river sizes, as the library's live turns | measured after M6 |
+| **M7** (optional) | Live turn re-solve with finer turn and river sizes, as the library's live turns | measured after M6 (done: below) |
 
 M1 and M2 are the risk; nothing in the app starts before M2's go/no-go.
 
@@ -892,6 +896,162 @@ are in `source`; left out for a quieter strip); the hovered-hand zoom's
 "made hand" label per class (`category`, needs `filterData` per class);
 equity (no three-way equity table: the Ranges tab shows ranges and EVs,
 not equities); the canvas' "Players here" block (the EV chips carry it).
+
+**M7 as built (2026-12-02).** Live turns with finer sizes, as the
+Library's live turns: a turn of a three-way solve re-solved on this
+computer with the user's own turn and river sizes, from each seat's range
+where the turn is dealt; its rivers then re-solved from it.
+
+- **What the user sees.** Once the walk reaches a turn of the stored solve
+  (the turn's deck, a turn card, or anything below it) a bar sits under the
+  strip: **Turn sizes [As solved | Finer]**, then the sizes in force ("Turn
+  75% · all-in · River 75% · all-in", or "Turn 33 · 75 · 125% · all-in ·
+  raise 75% · River 33 · 75 · 125% · all-in") and, on Finer, **Edit sizes**:
+  the setup's chips (`SizesRow`, Bets / Raises × Turn / River, three a kind
+  at most), the memory and a rough time ("About 0.3 GB · 15–40 s here · an
+  estimate", "Too big for a live turn: choose fewer sizes") and **Solve with
+  these sizes**. With Finer on, every turn card walked is re-solved: the
+  strip's turn card shows the card and "Solving 45%" with a bar (the
+  Library's), the body the Library's live-turn block - spinner, "Solving
+  the turn · A♣", the bar, "Iteration 40 · 1.6% of the pot", "Solved on this
+  computer from the flop's ranges with your sizes, kept for this session.",
+  **Cancel** (back to the solve's own turn). Then the turn walks as a stored
+  one - its decisions in the finer sizes, the turn card tagged **live**
+  (tooltip: the sizes), each seat's EV net from the flop - and a river below
+  it is re-solved from the live turn with its river sizes. A failure shows
+  why, **Try again** and **Use the solve's turn**. As solved goes back to the
+  stored turn at the same steps. Names follow the Library's (`solving.*`
+  strings, the strip card, "live").
+- **Default finer sizes** (`LIVE_TURN_SIZES`): turn 33/75/125% and a 75%
+  raise (one raise), river 33/75/125%, no river raise; all-in on both up to
+  the stored tree's limit (3 pots). A river raise as well is a click away,
+  but roughly doubles the tree and the time (below). The last sizes used
+  are kept for the window.
+- **Accuracy**: NashConv 1% of the turn's pot (`TURN_TARGET_PCT`), at most
+  400 iterations, a measurement every 10, the plateau stop; about a third of
+  a percent a player, tighter than the Library's live turns (0.5%
+  exploitability, half a heads-up NashConv). Rivers below it to 0.3% as
+  M6's.
+- **Backend** (`multiway_solve.rs`). `multiway_turn_solve(req)` (`TurnRequest`:
+  `key`, `spot` - four cards, each seat's reach at the deal as 1,326
+  weights, the pot then, the chips behind, the turn and river menus and
+  caps, the chunk's threshold, minimum bet and rake, `folded` - `seats`,
+  `targetPct?`, `maxIterations?`, `threads?`) → the turn's own `RMWY` chunk:
+  **the turn stored, its river deals cut** (`streets: 1` of a turn root; EVs
+  net from the turn). With every street it would be 10–100× bigger (the
+  rivers are 98–99% of a tree's entries, §5 M3) for nothing a river re-solve
+  does not give in well under a second. `multiway_turn_cancel(key?)` → bool.
+  Progress `multiway://turn-progress` `{ key, iteration, percentPot,
+  elapsedMs, targetPct, maxIterations }` (ten a second at most, and every
+  measurement). Refused: not four cards, seats that do not match, a tree
+  whose float32 estimate is over **2 GB or two fifths of this computer's
+  memory** ("this turn needs about 2.3 GB; a live turn may take 2.0 GB.
+  Choose fewer sizes.") - checked before anything is built.
+- **The slot**: a live turn **takes the solve slot** (`Running`, new kind
+  `LiveTurn`) and every core but one, float32. Measured: seconds on a 3-bet
+  pot, 15–40 s and 0.2–0.4 GB on a wide single-raised pot's turn - too much
+  to run beside a five-minute flop solve on its cores, and too slow on one
+  core (M6's river exemption is one thread for 7–95 ms). So while a
+  multiway, nodelock or Custom solve runs a live turn is refused ("a
+  multiway solve is running: wait for it to finish or cancel it", shown in
+  the view with Try again) and while a live turn runs those starts are
+  refused ("a multiway turn is being re-solved: wait a moment or cancel
+  it"). A live turn asked while another runs cancels it and takes its slot
+  (the Library's one at a time), waiting up to 10 s for it to stop. The
+  nodelock's warm solver is kept (a live turn is small).
+- **Frontend.** `turn.ts`: `LIVE_TURN_SIZES`, `turnSizesText` /
+  `parseTurnSizes` (`33-75-125r75_33-75-125`), `turnRequestOf(chunk, deal,
+  card, sizes, key)` (pure; `river.ts`'s `spotAtDeal` shared with
+  `riverRequestOf`), `solveTurn` (12 kept per solve, deal, card and sizes;
+  the same key joins the running solve, another cancels it; a failure is not
+  kept; progress for its own key), `cancelTurn`, `turnShare`,
+  `turnTimeEstimate` (about 110 iterations at 7 ns an entry an iteration over
+  9 threads). `walk.ts`: a third layer - `walk(stored, steps, river, live)`
+  with `live` the live turn's chunk (null while it solves: the place `turn`)
+  - stored flop → live turn → river; each layer's EV offset is the one above
+  less what each seat had in where it was dealt (`Walk.layers`); deals and
+  pending rivers carry their layer. `LiveTurn.tsx`: `TurnSizesBar`,
+  `TurnSolving`. The route keeps the sizes: `#/solver/multiway=<id>&at=…&live=
+  33-75-125r75_33-75-125`; a reload solves the live turn again (as the
+  Library's live turns: nothing is stored).
+- **Measured** (2026-12-02, 06:25-06:30, before working hours; M2 Pro, 9
+  threads, release; `live_turns_of_a_real_chunk` on the M3/M6 real chunks,
+  the default finer sizes to 1%; time · iterations · float32 estimate ·
+  chunk; a river below each 2–95 ms on one thread):
+
+  | Spot (real chunk) | Checked to the turn | Flop bet called | Heads-up below a flop fold |
+  |---|---|---|---|
+  | CO–BTN–BB 3-bet pot (pot 45.5) | 2.5–2.8 s · 70 it · 56–61 MB · 195–210 KB | 0.6 s · 50 it · 25–27 MB · 77–82 KB | 0.06 s · 40 it · 14–16 MB · 13 KB |
+  | UTG–BTN–BB SRP (pot 8) | 21–28 s · 100–120 it · 281–305 MB · 281–304 KB | 14–22 s · 100–150 it · 184–195 MB | 1.2–1.3 s · 80–90 it · 46–50 MB |
+  | CO–BTN–BB SRP (pot 8) | 32–40 s · 110–150 it · 349–376 MB · 345–371 KB | 18–21 s · 110–120 it · 214–227 MB | 1.3–1.7 s · 70–100 it · 60–65 MB |
+
+  The process peaked at 494 MB (the CO run, the decoded 11 MB stored chunk
+  included). With the preflop ranges at the turn (an upper bound, `bench_multi
+  --bets 0.33,0.75,1.25:0.33,0.75,1.25 --raises 0.75:` on Ks5h3s2d): the 3-bet
+  pot 4.2 s and 56 MB, UTG SRP 36 s and 0.30 GB to 0.5%; a river raise too
+  makes UTG SRP 0.73 GB and over two minutes (0.73% at 120 s) - why the
+  default has none. `bench_multi` takes `--bets` / `--raises` per street now.
+- **Tests.** Rust (`multiway_solve::tests`): `a_live_turn_meets_the_stored_turn`
+  (a flop solve stored with its turns, each seat's value at a live turn with
+  the stored turn's own menus equals the stored turn's - measured 0.04% of
+  the pot heads-up below a flop fold, 0.5% three-way; tolerance 1% and 1.5%;
+  the chunk the turn only, its river deals cut, the folded seat out at the
+  root without an EV, a river below it re-solved), `live_turn_refusals_and_the_slot`
+  (four cards, seats, the memory cap; refused while a multiway solve holds
+  the slot, a nodelock refused while a live turn does, a second live turn
+  cancels the first and takes the slot, cancel by key, a cancelled run
+  answers "cancelled"), `the_turn_fixture_is_current` (the fixture
+  `core/rail-solver/tests/fixtures/multiway-turn.{json,bin}`: the M3
+  fixture's first three-way turn and the request the view builds with the
+  default sizes, and its chunk; `RAIL_MULTIWAY_FIXTURE=1 cargo test -p
+  rail-app --lib the_turn_fixture` rewrites it), and the commands test now
+  solves a live turn through `multiway_turn_solve` on the mock runtime
+  (progress under its key, three cards refused, refused while a multiway
+  solve runs). Ignored: `live_turns_of_a_real_chunk` (the table above,
+  `RAIL_MULTIWAY_CHUNK=<file>`), `turn_from_file` (the browser check's
+  backend). Vitest `tests/test/appMultiwayTurn.test.ts` (12): **`turnRequestOf`
+  equal to the backend's request** (the fixture, ranges to 1e-9), the sizes'
+  text, the walk's third layer (pending, walked, the offsets added up, a
+  river below the live turn with the live river's sizes), `storedTurnAt`, the
+  cache (once, joined, another cancels, no failure kept, progress by key),
+  the share and the time, the route, and rendered: the sizes bar (stored,
+  Finer with the editor), a live turn being solved, a live turn walked with
+  its tag. `appMultiwayResult.test.ts` follows the layered places.
+- **End to end (2026-12-02, 06:45-06:50).** The app's Vite server with
+  Tauri's IPC mocked in the page (a throwaway config, not committed) on M6's
+  real 3-bet pot row: `multiway_turn_solve` and `multiway_river_solve`
+  answered by the backend functions (`turn_from_file`, `river_from_file`,
+  the release test binary per request; the progress events were the mock's,
+  the real ones are the mock-runtime test's). Finer → the turn 2♠ after
+  three checks solved in 3.2 s (BB checks 58%, bets 33% 41%, 75% 1.5%; EVs
+  BB +19.04, CO +12.32, BTN +11.18, adding to the pot less the rake), its
+  decisions in the finer sizes, the river 7♥ below it re-solved with the
+  live river's sizes (BB checks 79%, 75% 0.1%, 125% 1.2%, all-in 20%), As
+  solved back to the stored turn's river (M6's +16.8 / +13.42 / +12.48), a
+  reload of a live route (`X-X-B15.02-C-C-Ac&live=…`) solving its turn again
+  (0.6 s), Edit sizes with a 75% river raise added and solved. Not seen in
+  the real Tauri window nor on Windows; Cancel was seen only in the tests
+  (the 3-bet pot's turns finish before a click).
+- **Known gaps (the whole multiway program).**
+  - **Not seen in the real app window (Tauri) nor on Windows**: every end to
+    end check ran through Tauri's mock runtime or the Vite server with the
+    IPC mocked. The owner's walk of a solved spot (M6's done-when) is open.
+  - **Windows (and Linux) memory**: the OS is asked on macOS only - a
+    Windows flop solve is never refused and `auto` takes 16-bit; a live turn
+    there is capped at the fixed 2 GB (`GlobalMemoryStatusEx` would close it,
+    for the nodelock too).
+  - **Live turns hold the solve slot**: none while a flop solve runs (the
+    stored turns and rivers still open), and for its seconds a live turn
+    holds back a nodelock or Custom start; leaving the view does not cancel
+    one (the Library's behaviour: it finishes and is kept).
+  - **Live turns are not saved**: kept for the window (12), re-solved after
+    a reload or on another computer. Wide single-raised pots take 20–40 s a
+    turn with the default sizes; the time line is a rough estimate from the
+    tree's entries.
+  - No nodelock on a multiway solve (Lock off), no three-way equity table,
+    four or more players out of scope; M5's and M6's "left for later" (the
+    sidebar's solving card, the tab's "new" dot, the preflop summary card,
+    the made-hand label per class).
 
 ## 6. Decisions for the owner
 
