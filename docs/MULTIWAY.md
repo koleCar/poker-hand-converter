@@ -1,11 +1,13 @@
 # Multiway solver (desktop app only) — plan
 
 Status (2026-12-02): **M0** on the canvas (page `ideas-multiway`, MW-A…E);
-the owner left no comments, so its defaults are applied (§6). **M1–M5
+the owner left no comments, so its defaults are applied (§6). **M1–M6
 built** (`core/rail-solver/src/multi`, tests `core/rail-solver/tests/multi.rs`
 and `multi_chunk.rs`, the decoder `web/src/lib/solver/multiway.ts`; the app's
 backend `app/src-tauri/src/multiway_solve.rs`, store migration 34; the app's
-Multiway tab `app/src/solver/multiway/`; §5). Next: M6, the result view.
+Multiway tab `app/src/solver/multiway/` with the result view and the river
+re-solve; §5). Next: the owner walks a solved spot to the river (M6's done
+when); M7 (live turns with finer sizes) is optional.
 M2's benchmark (§4): **go**, Fast to 2.5% as the default (5–6 min on a
 single-raised pot), Standard as the slower choice (10–11 min). M3's result
 chunk stores the flop and every turn (7–21 MB a solve, §5).
@@ -744,6 +746,152 @@ opened; the sidebar's solving card for a multiway solve (the tab and the
 row show it); a Windows memory refusal (the backend's, §5 M4); a nodelock
 started while a multiway solve runs is refused by the backend and shows the
 nodelock's own start error.
+
+**M6 as built (2026-12-02).** The three-way result view, rivers re-solved
+natively when opened, and the engine's seat out at the root. Built on the
+canvas boards MW-D (result) and MW-E (states).
+
+- **What the user sees.** A solved row of the Multiway tab opens in place of
+  M5's end panel (`MultiwayTab.tsx` → `Solved` → `MultiwayResult.tsx`). (1)
+  **The strip** (the Library's `Strip` and card styles): the flop with its
+  pot, then a card per decision on the way - the seat in its colour (left
+  edge, `seatClass`), the pot, every option with its share of the seat's
+  range, the one taken lit; an option walks it, the seat goes back to that
+  decision. After a fold that leaves two, a dashed card "BTN folds ·
+  Heads-up from here: BB vs CO · BTN's hand still blocks cards". A dealt
+  card is a street card (click: pick another). The end is the card to pick
+  (the deck below the strip, four rows of thirteen, the board's cards off),
+  "River · Solving the river…" while a river is re-solved, or "Hand over ·
+  BB wins the pot" / "Showdown". (2) **The tools**: Strategy + EV | Ranges,
+  the hand filters' chips, each seat's **EV here** (signed and coloured, bb,
+  net from the flop; the actor's chip raised, a folded seat greyed
+  "folded"), the accuracy badge, Back, Flop, and **Lock** disabled (its
+  tooltip: nodelock on a 3-way solve comes after this version). (3) **Strategy
+  + EV**: the Library's `StrategyView` - the actor's 13×13 grid, the panel
+  (`BB to act · Pot 45.5 bb`, the mix bar, each action's combos, share and
+  EV, the hovered hand's combos) and the hand filters (made hands, draws,
+  suits; no equity buckets - there is no three-way equity table). (4)
+  **Ranges**: the three seats' ranges at the node side by side across the
+  width, each a 13×13 grid in the seat's colour, its combos and EV; a
+  folded seat's greyed ("Out of the hand; its hands still block cards").
+- **Route.** `#/solver/multiway=<id>&at=<steps>&view=ranges&in=…&out=…`
+  (`multiwayViewOf` / `multiwayViewParam` in `spot.ts`; defaults left out).
+  Steps are the edge labels and dealt cards from the flop joined by `-`
+  (`B15.02-F-C-2s-X-X-7h`); a step that does not fit the solve (an old link)
+  is dropped from the route.
+- **Pure parts.** `walk.ts`: `walk(stored, steps, river)` → the decisions
+  and deals passed and where it stands (`decision` in layer 0 the stored
+  chunk or 1 a river's, `deal` to pick, `river` to solve, `over`), a river
+  without decisions (an all-in called) is the showdown, not a re-solve.
+  `view.ts`: `strategyModel` (the `StrategyModel` the Library's grid reads),
+  `seatsAt` (each seat's range by class and EV), `filterData`/`filterMask`
+  (the hand filters on the actor's hands), `compatibleWeights`. EVs: a
+  chunk's hand EV is over the opponents' deals compatible with it, so a
+  seat's (and an action's) EV over its range weighs each hand by its reach
+  **times the weight of the other two seats' compatible deals** (by
+  inclusion-exclusion over the cards, O(n²)): at the root it equals the
+  header's `values` (the fixture's within 0.01 bb; the heads-up view's
+  own-reach mean was 0.18 bb off there). `river.ts`: `riverRequestOf` (as
+  M3's note: `ranges(deal)` as 1,326 weights, board + path cards + the river
+  card, pot `header.pot + Σ contrib`, stack `header.stack − contrib` of a seat
+  in, the last street's menus and raise cap, rake, `folded` for the seats
+  out), `riverOffset` (minus each seat's chips in at the deal: a river's EVs
+  read net from the flop), `solveRiver` (a promise per solve, deal and card
+  kept for the window's life, 96 at most; a failure is not kept).
+- **The river re-solve.** `multiway_river_solve(req)` (`RiverRequest`:
+  `spot`, `seats`, `targetPct?` 0.3, `maxIterations?` 600) → the river's own
+  `RMWY` chunk (`streets: ["river"]`, its root the river's first decision,
+  EVs net from the river), decoded by the same `decodeMultiwayChunk`.
+  `spawn_blocking`, float32, **one thread**, **not the solve slot**: a
+  river is small (refused over 512 MB, `RIVER_MEMORY_CAP`), so it runs beside
+  a running solve (a nodelock's or another multiway's) instead of waiting
+  for it. Measured on the real 3-bet pot below (each river single-threaded,
+  release): three-way rivers 7–34 ms (50–100 iterations to 0.07–0.26% of
+  the pot, 239/101/74 hands), rivers below a fold 1–2 ms (50 iterations to
+  0.09–0.17%), the river chunk 2–41 KB. The view's state while it solves is
+  the strip's river card and a loader; a failure shows the error and Try
+  again.
+- **A seat out at the root** (`core/rail-solver/src/multi/game.rs`):
+  `GameSpec::folded` (a bit per seat), `MultiGame::root_live`; `root_state`
+  starts with them out, `check` refuses a seat that is not one and fewer
+  than two in; `HoldemSpot::folded`, `MultiSpotInput::folded` (seat
+  indices, serde default, **not written when empty**, so the spot hash of
+  every M4 row is unchanged). The folded seat's hands are its range (its
+  reach where it folded): they block cards as below an in-tree fold and
+  weigh every terminal (the fast terminals already took a non-live
+  traverser and the two-way showdown with a third hand). `MultiSolver`:
+  `live()` starts from `root_live`; a seat out is never a traverser
+  (`iterate` skips it, `nash_conv` gives it no gain) and its value is minus
+  what it had put in (`root_value`). Chosen over playing the two seats
+  heads-up without the folder's blockers: exact, and a few lines.
+- **Tests.** Rust (`tests/multi.rs`): a seat out that blocks nothing leaves
+  exactly the two-seat game (the same tree, strategies and values to 1e-9
+  after 200 iterations); a seat out that blocks cards is valued and
+  best-responded to as the brute-force reference does (1e-9, each of the
+  three seats out), then solves to under 0.5% with the pot shared by the two
+  in; refusals (fewer than two in, no such seat, `folded` not written when
+  empty); and **a river below an in-tree fold re-solved from the ranges at
+  its deal values the two seats as the whole turn tree's solve does** (within
+  2% of the pot). `rail-app` (`multiway_solve::tests`):
+  `a_river_resolved_below_the_stored_turn` (a turn solve with its rivers
+  stored: re-solved below a fold the two seats get the stored river's values
+  within 2% of the pot, the folder out at the root and without an EV, a
+  three-way river to its target, the pot less rake shared; refusals: not
+  five cards, seats that do not match), `the_river_fixture_is_current` (the
+  fixture `core/rail-solver/tests/fixtures/multiway-river.{json,bin}`:
+  the request the backend builds below the M3 fixture's first turn fold
+  and the river's chunk; `RAIL_MULTIWAY_FIXTURE=1 cargo test -p rail-app
+  --lib the_river_fixture` rewrites it), and the commands test now
+  re-solves a river through `multiway_river_solve` on the mock runtime (and
+  refuses four cards). Ignored: `a_real_solve_through_the_commands` (below),
+  `rivers_of_a_real_chunk` (`RAIL_MULTIWAY_CHUNK=<file>`: rivers of a real
+  chunk timed), `river_from_file` (the browser check's backend). Vitest
+  `tests/test/appMultiwayResult.test.ts` (15): the walk (root, actions and
+  the turn card, a river pending then walked in its chunk, a fold to one
+  and an all-in's showdown, steps that do not fit, the route's steps),
+  **`riverRequestOf` equal to the backend's request** (the river fixture,
+  ranges to 1e-9), the river cache (once, a failure not kept), each seat's
+  EV and range (the root's equal the game's values; below the fold the
+  folder has none), the grid model (shares, classes, combos, a filter that
+  passes nothing), the route, and rendered: the root (three EV chips, Lock
+  off), a fold's heads-up card and the river deck, a river being solved,
+  the three ranges, a hand won.
+- **End to end (2026-12-02, 05:44, before working hours).** The CO-BTN-BB
+  3-bet pot of the M2 fixtures, Fast to 2.5%, **through the commands** on
+  Tauri's mock runtime with a store (`a_real_solve_through_the_commands`):
+  36.5 s on 9 threads, 40 iterations to 2.31%, float32, 944 MB at most,
+  7.34 MB chunk, saved, read back, decoded; eight rivers below its turns
+  re-solved through `multiway_river_solve` (times above). Then **the app's
+  Vite server with Tauri's IPC mocked in the page** (a throwaway config,
+  not committed) served that row and chunk, and `multiway_river_solve` was
+  answered by the same backend function (`river_from_file`, the test binary
+  run per request): the flop's decision (BB checks 28%, bets 33% 72%; EVs
+  BB +20.09, CO +13.51, BTN +8.91 = the solve's values), BB bets, CO folds,
+  BTN calls (the heads-up card), the turn 2♠ from the deck, checks, the
+  river 7♥ picked from the deck and re-solved (BB checks 85%, all-in 15%;
+  BB +3.9, CO folded, BTN +38.6 - the pot of 75.5 less rake and their
+  30.04), the Ranges tab, a three-way river (BB +16.8, CO +13.42, BTN
+  +12.48: the river chunk's own values), a hand won. Not seen in the real
+  app window (Tauri), nor on Windows.
+
+**For M7** (live turn re-solve with finer sizes, optional). The same shape
+as the river: `riverRequestOf` becomes a request at a turn deal (four board
+cards, `ranges(deal)`, the pot and stack at the deal, `folded`) with the
+user's finer turn and river menus; the backend solves turn and river
+(`streets: 2` of a turn root: a turn chunk is bigger - the M3 table's turn
+subtrees are 98–99% rivers, so a turn with two sizes is seconds and tens of
+MB, and it **should take the solve slot** (`Running`) or a smaller thread
+budget than the river's one-thread exemption); the walk gets a third layer
+(stored flop → live turn → its rivers, which then are stored in the live
+turn's chunk or re-solved from it as here), and the strip a way to pick the
+sizes (the Custom solver's chips). The EV offset is the same
+`riverOffset` at the turn deal.
+
+**Left for later (M6).** The preflop summary card of the canvas (the acts
+are in `source`; left out for a quieter strip); the hovered-hand zoom's
+"made hand" label per class (`category`, needs `filterData` per class);
+equity (no three-way equity table: the Ranges tab shows ranges and EVs,
+not equities); the canvas' "Players here" block (the EV chips carry it).
 
 ## 6. Decisions for the owner
 
