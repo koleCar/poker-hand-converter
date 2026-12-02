@@ -102,7 +102,7 @@ export {
   type CustomSpotProblem,
   type CustomStreet,
 } from "@rail/web-lib/solver";
-export { lineSpot } from "@rail/web-lib/analysis/flopJob";
+export { lineSpot, multiwayLineSpot, type MultiwayLineSpot } from "@rail/web-lib/analysis/flopJob";
 export { chartSetKind } from "@rail/web-lib/charts";
 export { TableSelect, type TableOption } from "@rail/web-solver/PreflopBar";
-export type { SolverCustom } from "@rail/web-solver/host";
+export type { SolverCustom, SolverMultiwayEnd } from "@rail/web-solver/host";

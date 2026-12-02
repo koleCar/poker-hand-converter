@@ -28,7 +28,9 @@ import { go } from "../../../lib/router";
 import { solverStyles, ToolButton } from "../../door";
 import { nodelockData, onNodelocksChanged, scopeOfRow, type NodeLockFolder, type NodeLockRow, type NodeLockScope } from "../data";
 import { progressLine } from "../progress";
-import { boardText, cancelAll, cancelSolve, CUSTOM_PARAM, editLock, LOCKS_PARAM, nodelockSession, openLock, parseRow, useNodelockSession } from "../session";
+import { boardText, cancelAll, cancelSolve, CUSTOM_PARAM, editLock, LOCKS_PARAM, nodelockSession, openLock, parseRow, useNodelockSession, type RunningSolve } from "../session";
+import { cancelMultiway, multiwayState, useMultiway, type MultiwayRunning } from "../../multiway/session";
+import { MULTIWAY_PARAM, multiwayParam } from "../../multiway/spot";
 import { HoverCard } from "./HoverCard";
 import {
   ancestors,
@@ -87,6 +89,21 @@ let carriedNote: string | null = null;
 /** A row is this tree's: the Custom solver's solves (and the locks on them), the Multiway tab's, or every other lock. */
 const inScope = (row: NodeLockRow, scope: NodeLockScope) => scopeOfRow(row) === scope;
 
+/** The Multiway tab's running solve as the tree shows a running solve (its row's spinner, bar and line). */
+function multiwayRunningSolve(running: MultiwayRunning | null): RunningSolve | null {
+  if (!running) return null;
+  const p = running.progress;
+  return {
+    id: running.id,
+    name: running.name ?? "",
+    key: "multiway",
+    startedAt: 0,
+    board: running.board.join(""),
+    progress: p ? { iteration: p.iteration, exploitabilityPct: p.percentPot, elapsedMs: p.elapsedMs, etaMs: p.etaMs, memoryMb: p.memoryMb } : null,
+    share: running.share,
+  };
+}
+
 /** What search matches: the name, the board (both ways of writing it), the line and the table. */
 function searchText(node: Node): string {
   if (node.kind === "folder") return node.item.name;
@@ -116,8 +133,11 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
   const t = useT().nodelock;
   const tt = t.tree;
   const kept = keptBy[scope];
-  const home = scope === "custom" ? CUSTOM_PARAM : LOCKS_PARAM;
+  const home = scope === "custom" ? CUSTOM_PARAM : scope === "multiway" ? MULTIWAY_PARAM : LOCKS_PARAM;
   const session = useNodelockSession();
+  const mw = useMultiway();
+  // The solve this tree's rows show running: the nodelock session's, or the Multiway tab's own.
+  const runningSolve = useMemo(() => (scope === "multiway" ? multiwayRunningSolve(mw.running) : session.running), [scope, mw.running, session.running]);
   const [loaded, setLoaded] = useState<Loaded>(() => keptBy[scope].loaded);
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<Set<string>>(readOpen);
@@ -168,7 +188,7 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
   // A solve starting or ending changes a row's status.
   useEffect(() => {
     read();
-  }, [read, session.running?.id, session.notice?.id]);
+  }, [read, session.running?.id, session.notice?.id, mw.running?.id, mw.finished]);
 
   const tree: Tree<NodeLockRow, NodeLockFolder> = useMemo(
     () => (loaded.status === "ready" ? buildTree(loaded.folders, loaded.rows) : buildTree<NodeLockRow, NodeLockFolder>([], [])),
@@ -210,7 +230,7 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
   }
 
   // A solve that starts opens its branch once, so its row (and progress) shows under its parent.
-  const runningId = session.running?.id ?? null;
+  const runningId = runningSolve?.id ?? null;
   const revealedRun = useRef<string | null>(null);
   useEffect(() => {
     if (!runningId || revealedRun.current === runningId || !tree.byKey.has(`l:${runningId}`)) return;
@@ -244,7 +264,13 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
   };
 
   const openRow = async (node: Node) => {
-    if (node.kind !== "lock" || node.item.status !== "solved") return;
+    if (node.kind !== "lock") return;
+    // A multiway solve opens in its tab whatever its state (its progress, or how it ended).
+    if (scope === "multiway") {
+      go("solver", multiwayParam(node.id));
+      return;
+    }
+    if (node.item.status !== "solved") return;
     setError(null);
     if (!(await openLock(node.id))) setError(t.openError);
   };
@@ -319,7 +345,7 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
     const { locks, folders } = deleteArgs(tree, keys);
     if (!locks.length && !folders.length) return;
     const going = locksUnder(tree, keys);
-    const running = nodelockSession().running?.id ?? null;
+    const running = scope === "multiway" ? (multiwayState().running?.id ?? null) : (nodelockSession().running?.id ?? null);
     const solving = running !== null && going.some((row) => row.id === running);
     let counts: { folders: number; locks: number; descendants: number };
     try {
@@ -349,7 +375,8 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
     const going = new Set(locksUnder(tree, deleting.keys).map((row) => row.id));
     try {
       // A solving lock is cancelled first, and its ending saved, before its row goes.
-      const running = nodelockSession().running?.id ?? null;
+      // (A multiway row deleted while it solves is cancelled by the backend: `deleted`.)
+      const running = scope === "multiway" ? null : (nodelockSession().running?.id ?? null);
       if (running !== null && going.has(running)) {
         cancelSolve();
         const until = Date.now() + 15_000;
@@ -394,6 +421,8 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
       const done = await nodelockData.importFile();
       if (!done) return;
       setFileNote(tt.imported(done.rows));
+      // The Multiway tab lists what came in; it opens a solve when clicked.
+      if (scope === "multiway") return;
       // The file's first solve opens, in its own tree (the Custom solver's or My nodelocks'): the note goes with it.
       carriedNote = tt.imported(done.rows);
       if (done.roots[0]) void openLock(done.roots[0]);
@@ -409,14 +438,16 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
     const movable = canMove(tree, keys);
     const choices = movable ? folderChoices(tree, keys) : [];
     // The solve running on this row is cancelled here (the sidebar only names it, #406).
-    const solving = single?.kind === "lock" && session.running?.id === single.item.id;
-    const cancel: MenuItem[] = solving
-      ? [{ label: tt.cancelSolve, onSelect: cancelSolve }, ...(session.queue.length ? [{ label: tt.cancelQueue, onSelect: cancelAll }] : [])]
-      : [];
+    const solving = single?.kind === "lock" && runningSolve?.id === single.item.id;
+    const cancel: MenuItem[] = !solving
+      ? []
+      : scope === "multiway"
+        ? [{ label: tt.cancelSolve, onSelect: cancelMultiway }]
+        : [{ label: tt.cancelSolve, onSelect: cancelSolve }, ...(session.queue.length ? [{ label: tt.cancelQueue, onSelect: cancelAll }] : [])];
     return [
       {
         label: t.open,
-        disabled: !(single?.kind === "lock" && single.item.status === "solved"),
+        disabled: !(single?.kind === "lock" && (single.item.status === "solved" || scope === "multiway")),
         onSelect: () => single && void openRow(single),
       },
       ...cancel,
@@ -448,7 +479,10 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
       },
       // A custom solve's spot opens in the form again; a lock is edited on its decision.
       single?.kind === "lock" && onEditSpot && single.item.parent_id === null
-        ? { label: t.customSolver.editSpot, onSelect: () => onEditSpot(single.item, t.copyName(single.item.name)) }
+        ? {
+            label: scope === "multiway" ? t.multiway.editSpot : t.customSolver.editSpot,
+            onSelect: () => onEditSpot(single.item, t.copyName(single.item.name)),
+          }
         : {
             label: t.duplicate,
             disabled: !(single?.kind === "lock" && parseRow(single.item)) || scope === "custom",
@@ -697,7 +731,7 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
   };
 
   // ---- render -------------------------------------------------------------
-  const running = session.running;
+  const running = runningSolve;
   const hovered = hover ? tree.byKey.get(hover.key) : undefined;
   const dropKey = drag?.landing && drag.at && drag.at.kind !== "top" ? drag.at.key : null;
   const dropKind = drag?.landing && drag.at ? drag.at.kind : null;
@@ -837,7 +871,7 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
   };
 
   const empty = loaded.status === "ready" && !loaded.rows.length && !loaded.folders.length;
-  const queued = session.queue.filter((request) => (request.lockSet.custom !== undefined) === (scope === "custom"));
+  const queued = scope === "multiway" ? [] : session.queue.filter((request) => (request.lockSet.custom !== undefined) === (scope === "custom"));
 
   return (
     <div className={styles.tree}>
@@ -906,7 +940,7 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
         ref={listRef}
         className={`${styles.list} ${drag?.at?.kind === "top" && drag.landing ? styles.dropTop : ""}`}
         role="tree"
-        aria-label={scope === "custom" ? t.customSolver.tab : tt.label}
+        aria-label={scope === "custom" ? t.customSolver.tab : scope === "multiway" ? t.multiway.treeLabel : tt.label}
         aria-multiselectable="true"
         onKeyDown={onKeyDown}
         onScroll={(event) => {
@@ -928,7 +962,7 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
             </ToolButton>
           </div>
         ) : empty ? (
-          <p className={styles.quiet}>{scope === "custom" ? t.customSolver.none : tt.none}</p>
+          <p className={styles.quiet}>{scope === "custom" ? t.customSolver.none : scope === "multiway" ? t.multiway.none : tt.none}</p>
         ) : rows.length ? (
           rows.map(renderRow)
         ) : (
@@ -968,7 +1002,8 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
           anchor={hover.rect}
           onGo={() => {
             setHover(null);
-            void openLock(hovered.id);
+            if (scope === "multiway") go("solver", multiwayParam(hovered.id));
+            else void openLock(hovered.id);
           }}
           onEnter={clearHoverTimer}
           onLeave={onRowLeave}

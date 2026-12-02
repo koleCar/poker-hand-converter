@@ -156,7 +156,7 @@ export function SolverLibrary(props: SolverLibraryProps) {
 }
 
 function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTurn, initialPath, initialWalk, onView, hero = null }: SolverLibraryProps) {
-  const { t, loader, fullSolveBase, nodelock, top, side, link, flops: gate, lockedTools, custom = null } = useSolverHost();
+  const { t, loader, fullSolveBase, nodelock, top, side, link, flops: gate, lockedTools, custom = null, multiway } = useSolverHost();
   const [setId, setSetId] = useState<string>(
     initialSet && SOLVER_SETS.includes(initialSet) ? initialSet : SOLVER_SETS.includes(DEFAULT_CHART_SET) ? DEFAULT_CHART_SET : SOLVER_SETS[0],
   );
@@ -536,7 +536,10 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
   } else if (end?.kind === "allin") {
     body = <p className={styles.message}>{t.preflop.allin}</p>;
   } else if (end?.kind === "multiway") {
-    body = <p className={styles.message}>{t.preflop.multiway(end.players.join(", "))}</p>;
+    // The app's door to its Multiway tab, else the notice.
+    body = (state ? multiway?.({ set: setId, line: state.line, players: end.players }) : null) ?? (
+      <p className={styles.message}>{t.preflop.multiway(end.players.join(", "))}</p>
+    );
   } else if (end?.kind === "flop" && solved.length === 0 && manifest) {
     body = (
       <p className={styles.message}>

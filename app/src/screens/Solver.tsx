@@ -23,7 +23,14 @@
  *   the library's view with its own flop and no preflop; a lock made on it is
  *   its child in that tree.
  *
- * The switch is the first thing of the top row in all three.
+ * - Multiway (`docs/MULTIWAY.md` §5 M5): three-way flops solved on this
+ *   computer, beside the tree of the saved ones (`#/solver/multiway`, a solve
+ *   `#/solver/multiway=<id>`). The Library's notice where a line ends
+ *   three-way is its door (`MultiwayDoor`, the library's `multiway` slot); the
+ *   tab shows while that line is on screen, a multiway solve runs, or saved
+ *   ones exist (`multiwayTabShown`).
+ *
+ * The switch is the first thing of the top row in all of them.
  *
  * (Free tier) While plans are enforced and the plan lacks every flop, the
  * library asks before a flop's strategy shows (`solver/gate.tsx`, the host's
@@ -55,6 +62,10 @@ import {
   type ActiveLock,
 } from "../solver/nodelock/session";
 import { useNodelockSlot } from "../solver/nodelock/slot";
+import { multiwayDoor } from "../solver/multiway/MultiwayDoor";
+import { MultiwayTab } from "../solver/multiway/MultiwayTab";
+import { attachMultiway, editMultiwayAsNew, noteLibraryView, useMultiway } from "../solver/multiway/session";
+import { isMultiwayParam, MULTIWAY_PARAM, multiwayIdOf, multiwayTabShown } from "../solver/multiway/spot";
 import { SolverTabs, type SolverTab } from "../solver/nodelock/SolverTabs";
 import { NodelockSide } from "../solver/nodelock/tree/NodelockSplit";
 import treeStyles from "../solver/nodelock/tree/tree.module.css";
@@ -66,45 +77,68 @@ let lastView: string | null = null;
 let lastLocks: string = LOCKS_PARAM;
 /** The Custom solver's last place (its form, or a solve open). */
 let lastCustom: string = CUSTOM_PARAM;
+/** The Multiway tab's last place (its setup, or a solve). */
+let lastMultiway: string = MULTIWAY_PARAM;
 
 export function Solver() {
   const t = useT().nodelock;
   const param = useRouteParam();
   const session = useNodelockSession();
   const base = useSolverHost();
-  const lockId = lockIdOf(param);
-  const custom = isCustomParam(param);
-  const locks = !custom && (param === LOCKS_PARAM || lockId !== null);
-  const tab: SolverTab = custom ? "custom" : locks ? "mine" : "library";
+  const mw = useMultiway();
+  const multiway = isMultiwayParam(param);
+  const multiwayId = multiway ? multiwayIdOf(param) : null;
+  const lockId = multiway ? null : lockIdOf(param);
+  const custom = !multiway && isCustomParam(param);
+  const locks = !multiway && !custom && (param === LOCKS_PARAM || lockId !== null);
+  const tab: SolverTab = multiway ? "multiway" : custom ? "custom" : locks ? "mine" : "library";
   useEffect(() => {
     if (locks && param) lastLocks = param;
     if (custom && param) lastCustom = param;
-  }, [locks, custom, param]);
+    if (multiway && param) lastMultiway = param;
+  }, [locks, custom, multiway, param]);
+  // The multiway solves: the one running (a window opened while it runs), the saved count.
+  useEffect(() => attachMultiway(), []);
   // A custom spot's solves (and the locks on them) run on the `custom/…` spot.
   const running = session.running;
-  const solving = running ? (running.key.startsWith("custom/") ? "custom" : "mine") : null;
+  const solving = mw.running ? "multiway" : running ? (running.key.startsWith("custom/") ? "custom" : "mine") : null;
+  const multiwayShown = multiwayTabShown({ open: multiway, threeWayLine: mw.threeWayLine !== null, running: mw.running !== null, saved: mw.saved });
   // Kept while nothing it shows changes: the library's host is rebuilt when it does (a solve's progress must not).
   const libraryParam = lastView;
   const locksParam = lastLocks;
   const customParam = lastCustom;
+  const multiwayParam = lastMultiway;
   // A link from a hand (`handSpot.ts`) opens the library afresh on its spot, even with the tab already open.
-  const link = param && !locks && /(?:^|&)(?:walk|path|hero)=/.test(param) ? param : null;
+  const link = param && !locks && !multiway && /(?:^|&)(?:walk|path|hero)=/.test(param) ? param : null;
   const [opened, setOpened] = useState(link);
   if (link && link !== opened) setOpened(link);
   const note = useMemo(() => (opened ? parseSolverParam(opened) : null), [opened]);
   const tabs = useMemo(
     () => (
       <>
-        <SolverTabs tab={tab} libraryParam={libraryParam} locksParam={locksParam} customParam={customParam} solving={solving} />
+        <SolverTabs
+          tab={tab}
+          libraryParam={libraryParam}
+          locksParam={locksParam}
+          customParam={customParam}
+          multiwayParam={multiwayParam}
+          multiwayShown={multiwayShown}
+          solving={solving}
+        />
         {tab === "library" && note ? <LinkNote approx={note.approx} set={note.set} handDepth={note.handDepth} /> : null}
         {tab === "custom" && param !== CUSTOM_PARAM ? <NewSpot /> : null}
+        {tab === "multiway" && param !== MULTIWAY_PARAM && !mw.running ? <NewSpot to={MULTIWAY_PARAM} label={t.multiway.newSpot} /> : null}
       </>
     ),
-    [tab, libraryParam, locksParam, customParam, solving, note, param],
+    [tab, libraryParam, locksParam, customParam, multiwayParam, multiwayShown, solving, note, param, t, mw.running],
   );
   return (
     <div className={styles.screen}>
-      {lockId ? (
+      {multiway ? (
+        <Shell top={tabs} side={<NodelockSide openId={multiwayId} scope="multiway" onEditSpot={editMultiwayAsNew} />}>
+          <MultiwayTab id={multiwayId} />
+        </Shell>
+      ) : lockId ? (
         <OpenLock key={lockId} id={lockId} top={tabs} custom={custom} />
       ) : custom ? (
         <SolverHostProvider host={base}>
@@ -154,12 +188,12 @@ function Shell({ top, side, children }: { top: ReactNode; side: ReactNode; child
   );
 }
 
-/** The Custom solver with a solve open: back to the form for a new spot. */
-function NewSpot() {
+/** The Custom solver (or the Multiway tab) with a solve open: back to the form for a new spot. */
+function NewSpot({ to = CUSTOM_PARAM, label }: { to?: string; label?: string }) {
   const c = useT().nodelock.customSolver;
   return (
-    <ToolButton size="sm" onClick={() => go("solver", CUSTOM_PARAM)}>
-      {c.newSpot}
+    <ToolButton size="sm" onClick={() => go("solver", to)}>
+      {label ?? c.newSpot}
     </ToolButton>
   );
 }
@@ -229,7 +263,7 @@ function Library({ lock, top = null, side = null }: { lock: ActiveLock | null; t
   const nodelock = useNodelockSlot(lock, view);
   const flops = useAppFlopGate();
   const custom = useCustomView(lock);
-  const host = useMemo(() => ({ ...base, nodelock, top, side, flops, custom }), [base, nodelock, top, side, flops, custom]);
+  const host = useMemo(() => ({ ...base, nodelock, top, side, flops, custom, multiway: multiwayDoor }), [base, nodelock, top, side, flops, custom]);
   const lockId = lock?.row.id ?? null;
   const isCustom = custom !== undefined;
   const onView = useCallback(
@@ -240,6 +274,7 @@ function Library({ lock, top = null, side = null }: { lock: ActiveLock | null; t
       } else {
         lastView = shown.current;
         replaceParam("solver", lastView);
+        noteLibraryView(next.set, next.line);
       }
     },
     [lockId, isCustom],

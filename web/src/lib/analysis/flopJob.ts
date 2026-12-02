@@ -16,13 +16,13 @@
  * scripting of `lib/training`, which the analysis worker does not need.
  */
 
-import type { ChartSet } from "../charts";
+import type { ChartPosition, ChartSet } from "../charts";
 import { flopCards, FLOPLIB_VERSION, SOLVER_VERSION, type FlopChunkHeader, type FlopSpot } from "../solver";
 import { buildContext } from "../stats/context";
 import { HEADS_UP_SCRIPT_POSITIONS, NINE_SCRIPT_POSITIONS, scriptHand, scriptMoney, seatOf, type HandScript } from "../training/handText";
 import { lineActs } from "../training/preflop";
 import { chartLineHash, FLOP_PROFILE, flopLinesFor, flopPlayersOf, libraryLineById, lineSeats, type FlopLine, type FlopProfile } from "./flopLibrary";
-import { walkRanges } from "./rangeWalk";
+import { preflopRangeOf, walkRanges } from "./rangeWalk";
 import { rakeOf } from "./river";
 
 export interface LineSpot {
@@ -73,6 +73,69 @@ export function lineSpot(charts: ChartSet, line: FlopLine): LineSpot {
   const behind: Partial<Record<string, number>> = money.streetBehind.flop ?? {};
   const stack = Math.min(behind[oop] ?? 0, behind[ip] ?? 0);
   return { line, players: [oop, ip], ranges: [walk.preflop.hero, walk.preflop.villain], pot, stack };
+}
+
+/** Every player who sees the flop on a preflop line, with the charts' ranges (`multiwayLineSpot`). */
+export interface MultiwayLineSpot {
+  /** The line key as walked (`rffcfc`). */
+  line: string;
+  /** The players who see the flop, first to act after it first (BB, UTG, BTN). */
+  players: ChartPosition[];
+  /** 1,326 weights each, in `players`' order, before any board card is removed. */
+  ranges: Float64Array[];
+  /** Pot at the flop and the effective stack behind (the smallest of the players'), bb. */
+  pot: number;
+  stack: number;
+  /** Each player's chips behind at the flop, in `players`' order: unequal when a seat started shorter. */
+  behind: number[];
+  /** The set's rake: `percent` a fraction, `cap` bb. */
+  rake: { percent: number; cap: number };
+}
+
+/**
+ * The range walk past two seats (docs/MULTIWAY.md §5 M5): every player who
+ * sees the flop on `line` (a chart line key, any number of players), each
+ * with the preflop range the charts play on the line - the reading of
+ * `lineSpot`'s walk (`preflopRangeOf` before the first postflop action),
+ * once per seat - and the pot, the stacks and the rake at the flop.
+ * Heads-up it gives `lineSpot`'s ranges. Throws when the line does not
+ * reach a flop or the charts give a seat no range.
+ */
+export function multiwayLineSpot(charts: ChartSet, line: string): MultiwayLineSpot {
+  const positions = charts.game.positions;
+  const seats = positions.length === 9 ? NINE_SCRIPT_POSITIONS : positions.length === 2 ? HEADS_UP_SCRIPT_POSITIONS : undefined;
+  const preflop = lineActs(charts, line);
+  const folded = new Set<string>(preflop.filter((act) => act.type === "fold").map((act) => act.position));
+  // Postflop the blinds act first, then the rest in preflop order; heads-up the big blind first.
+  const order: readonly ChartPosition[] = positions.length === 2 ? ["BB", "SB"] : [...positions.slice(-2), ...positions.slice(0, -2)];
+  const players = order.filter((position) => !folded.has(position));
+  if (players.length < 2) throw new Error(`line ${line}: no flop`);
+  const script: HandScript = {
+    id: `MW${line.replace(/[^a-z0-9]/gi, "") || "x"}`,
+    seats,
+    hero: players[0],
+    heroCards: null,
+    stackBb: charts.game.stackBb,
+    // An ante set's charts are read only for a hand that posts its ante.
+    ante: charts.game.ante,
+    preflop,
+    // Any flop will do: the preflop ranges are read before the board.
+    board: ["2c", "3d", "4h"],
+    flop: [{ position: players[0], type: "check" }],
+  };
+  const hand = scriptHand(script);
+  const context = buildContext(hand);
+  const cut = hand.actions.find((action) => action.street !== "preflop" && action.street !== "showdown")?.index ?? Number.MAX_SAFE_INTEGER;
+  const ranges = players.map((position) => {
+    const found = preflopRangeOf(hand, context, seatOf(position, seats), cut, charts);
+    if (!found || found.source !== "chart") throw new Error(`line ${line}: the charts give no range for ${position}`);
+    return found.range;
+  });
+  const money = scriptMoney({ ...script, flop: [] });
+  const behindAt: Partial<Record<string, number>> = money.streetBehind.flop ?? {};
+  const behind = players.map((position) => behindAt[position] ?? 0);
+  const rake = rakeOf(charts);
+  return { line, players, ranges, pot: money.streetPot.flop ?? 0, stack: Math.min(...behind), behind, rake: { percent: rake.percent, cap: rake.cap } };
 }
 
 export interface Job {

@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useLocale, useT } from "../../../i18n";
 import { liveDateFormat } from "../../../i18n/format";
 import { nodelockSuggestEn, nodelockSuggestHr, type Archetype } from "../../door";
-import type { NodeLockRow } from "../data";
+import { isMultiwayRow, type NodeLockRow } from "../data";
 import { boardText, parseRow } from "../session";
 import { rangesLineage } from "../editor/ranges";
 import { rowBoard } from "./rowBoard";
@@ -76,7 +76,8 @@ export function HoverCard({
             {summary.players[0]} – {summary.players[1]}
           </span>
         ) : null}
-        <span className={styles.cardMuted}>{row.line}</span>
+        {/* A multiway row's line is its spot's hash, not a line to read. */}
+        {isMultiwayRow(row) ? null : <span className={styles.cardMuted}>{row.line}</span>}
       </div>
       {/* The ranges first: the lineage's first step (§9.3). */}
       {summary?.ranges?.length ? <div className={styles.cardMuted}>{rangesLineage(summary.ranges, t.ranges)}</div> : null}
@@ -95,7 +96,7 @@ export function HoverCard({
       <div className={styles.cardMuted}>
         {[
           nodes > 1 ? t.tree.lockedNodes(nodes) : "",
-          row.preset ? (names[row.preset as Archetype] ?? row.preset) : t.custom,
+          row.preset ? (names[row.preset as Archetype] ?? (isMultiwayRow(row) ? t.multiway.presets[row.preset] : undefined) ?? row.preset) : t.custom,
         ]
           .filter(Boolean)
           .join(" · ")}
