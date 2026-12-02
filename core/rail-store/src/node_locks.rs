@@ -29,6 +29,14 @@
 //!   `cancelled`.
 //! - **Never synced**: nothing here marks a row dirty, and `rail-sync`
 //!   reads none of it (its tests say so).
+//! - **Multiway solves** (docs/MULTIWAY.md §5 M4, migration 34): rows with
+//!   `set_id = 'multiway'` ([`MULTIWAY_SET_ID`]), folders with scope
+//!   `multiway`. Their chunk is kept zstd-compressed: the writer compresses
+//!   it, [`Reader::node_lock`] gives it back as it was saved (any row's
+//!   blob that starts with zstd's magic is decompressed; a chunk's own
+//!   magic is ASCII, `RFLB` or `RMWY`). [`Reader::node_locks`] leaves them
+//!   out (the nodelock and Custom trees list it), [`Reader::multiway_solves`]
+//!   lists only them.
 
 use std::collections::HashSet;
 
@@ -178,8 +186,40 @@ pub const MAX_FIELD: usize = 512;
 pub const MAX_LOCK_BYTES: usize = 8 * 1024 * 1024;
 /// The largest `summary_json` (bytes).
 pub const MAX_SUMMARY_BYTES: usize = 256 * 1024;
-/// The largest chunk (bytes; a locked solve's is ~100 KB).
+/// The largest chunk (bytes; a locked solve's is ~100 KB, a multiway
+/// solve's 7 - 21 MB before compression). A compressed chunk is checked at
+/// its size before compression.
 pub const MAX_RESULT_BYTES: usize = 64 * 1024 * 1024;
+
+/// The set id of the Multiway solver's rows (migration 34).
+pub const MULTIWAY_SET_ID: &str = "multiway";
+
+/// The first bytes of a zstd frame: a stored chunk that starts with them is
+/// compressed (no chunk format starts so: theirs are ASCII magics).
+const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
+
+/// zstd's level for a multiway chunk (the PHF's: about 55 - 60% of a
+/// flop-and-turn chunk, docs/MULTIWAY.md §5 M3).
+const RESULT_ZSTD_LEVEL: i32 = 3;
+
+/// A row's chunk as stored: a multiway row's compressed, any other as is.
+fn stored_result(set_id: &str, result: Option<Vec<u8>>) -> Result<Option<Vec<u8>>> {
+    match result {
+        Some(bytes) if set_id == MULTIWAY_SET_ID && !bytes.starts_with(&ZSTD_MAGIC) => Ok(Some(
+            zstd::bulk::compress(&bytes, RESULT_ZSTD_LEVEL).map_err(Error::Compression)?,
+        )),
+        other => Ok(other),
+    }
+}
+
+/// A stored chunk back as it was saved: decompressed when it is a zstd frame.
+fn read_result(stored: Vec<u8>) -> Result<Vec<u8>> {
+    if stored.starts_with(&ZSTD_MAGIC) {
+        zstd::bulk::decompress(&stored, MAX_RESULT_BYTES).map_err(Error::Compression)
+    } else {
+        Ok(stored)
+    }
+}
 
 fn check(ok: bool, what: &'static str) -> Result<()> {
     if ok {
@@ -291,8 +331,12 @@ impl WriterHandle {
     /// deleted while its solve ran is not brought back) or, for a root, in
     /// `folder_id` (an unknown folder: the top level; a child has none). A
     /// later save keeps `folder_id`, `parent_id` and `sort` as stored.
-    pub fn save_node_lock(&self, row: NodeLockRow, now_ms: i64) -> Result<(i64, i64)> {
+    ///
+    /// A multiway row's chunk (`set_id` [`MULTIWAY_SET_ID`]) is stored
+    /// zstd-compressed, compressed here before the write.
+    pub fn save_node_lock(&self, mut row: NodeLockRow, now_ms: i64) -> Result<(i64, i64)> {
         check_row(&row)?;
+        row.result = stored_result(&row.set_id, row.result.take())?;
         self.write(move |tx| {
             let known = lock_place(tx, &row.id)?.is_some();
             let (folder_id, sort) = if known {
@@ -399,6 +443,20 @@ const COLUMNS: &str = "id, name, created_at, updated_at, set_id, line, flop, tur
 fn node_lock_row(row: &Row<'_>, with_result: bool) -> Result<NodeLockRow> {
     let street: String = row.get(9)?;
     let status: String = row.get(14)?;
+    // One row's chunk as it was saved (decompressed), and its size.
+    let result = if with_result {
+        row.get::<_, Option<Vec<u8>>>(26)?
+            .map(read_result)
+            .transpose()?
+    } else {
+        None
+    };
+    let result_size = match &result {
+        Some(bytes) => {
+            Some(i64::try_from(bytes.len()).map_err(|_| Error::OutOfRange("a nodelock's result"))?)
+        }
+        None => row.get(25)?,
+    };
     Ok(NodeLockRow {
         id: row.get(0)?,
         name: row.get(1)?,
@@ -422,8 +480,8 @@ fn node_lock_row(row: &Row<'_>, with_result: bool) -> Result<NodeLockRow> {
         seconds: row.get(19)?,
         peak_mb: row.get(20)?,
         summary_json: row.get(21)?,
-        result: if with_result { row.get(26)? } else { None },
-        result_size: row.get(25)?,
+        result,
+        result_size,
         folder_id: row.get(22)?,
         parent_id: row.get(23)?,
         sort: row.get(24)?,
@@ -431,8 +489,9 @@ fn node_lock_row(row: &Row<'_>, with_result: bool) -> Result<NodeLockRow> {
 }
 
 impl Reader {
-    /// The nodelock history, newest change first (then newest created),
-    /// without the chunks; `spot` keeps one spot's.
+    /// The nodelock history - nodelocks and Custom solves, never a multiway
+    /// solve (34) - newest change first (then newest created), without the
+    /// chunks; `spot` keeps one spot's.
     pub fn node_locks(&self, spot: Option<&NodeLockSpot>) -> Result<Vec<NodeLockRow>> {
         self.with(|conn| {
             let order = "ORDER BY updated_at DESC, created_at DESC, id";
@@ -441,18 +500,23 @@ impl Reader {
                 Some(spot) => {
                     let mut stmt = conn.prepare_cached(&format!(
                         "SELECT {COLUMNS}, length(result) FROM node_locks
-                         WHERE set_id = ?1 AND line = ?2 AND flop = ?3 {order}"
+                         WHERE set_id = ?1 AND line = ?2 AND flop = ?3 AND set_id <> ?4 {order}"
                     ))?;
-                    let mut rows = stmt.query(params![spot.set_id, spot.line, spot.flop])?;
+                    let mut rows = stmt.query(params![
+                        spot.set_id,
+                        spot.line,
+                        spot.flop,
+                        MULTIWAY_SET_ID
+                    ])?;
                     while let Some(row) = rows.next()? {
                         out.push(node_lock_row(row, false)?);
                     }
                 }
                 None => {
                     let mut stmt = conn.prepare_cached(&format!(
-                        "SELECT {COLUMNS}, length(result) FROM node_locks {order}"
+                        "SELECT {COLUMNS}, length(result) FROM node_locks WHERE set_id <> ?1 {order}"
                     ))?;
-                    let mut rows = stmt.query([])?;
+                    let mut rows = stmt.query([MULTIWAY_SET_ID])?;
                     while let Some(row) = rows.next()? {
                         out.push(node_lock_row(row, false)?);
                     }
@@ -462,7 +526,26 @@ impl Reader {
         })
     }
 
-    /// One nodelock with its chunk; `None` when there is none of that id.
+    /// The Multiway solver's solves (34), newest change first, without the
+    /// chunks (`result_size` is the stored, compressed size).
+    pub fn multiway_solves(&self) -> Result<Vec<NodeLockRow>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(&format!(
+                "SELECT {COLUMNS}, length(result) FROM node_locks WHERE set_id = ?1
+                 ORDER BY updated_at DESC, created_at DESC, id"
+            ))?;
+            let mut rows = stmt.query([MULTIWAY_SET_ID])?;
+            let mut out = Vec::new();
+            while let Some(row) = rows.next()? {
+                out.push(node_lock_row(row, false)?);
+            }
+            Ok(out)
+        })
+    }
+
+    /// One nodelock (or Custom or multiway solve) with its chunk as it was
+    /// saved (a compressed one decompressed, `result_size` its size);
+    /// `None` when there is none of that id.
     pub fn node_lock(&self, id: &str) -> Result<Option<NodeLockRow>> {
         self.with(|conn| {
             let mut stmt = conn.prepare_cached(&format!(
@@ -496,8 +579,9 @@ pub struct NodeLockFolder {
     pub created_at: i64,
     /// ms; the last save or move.
     pub updated_at: i64,
-    /// The tree it belongs to (migration 31): `locks` (My nodelocks) or
-    /// `custom` (the Custom solver's solves).
+    /// The tree it belongs to (migration 31): `locks` (My nodelocks),
+    /// `custom` (the Custom solver's solves) or (34) `multiway` (the
+    /// Multiway solver's).
     #[serde(default = "locks_scope")]
     pub scope: String,
 }
@@ -508,7 +592,7 @@ fn locks_scope() -> String {
 
 /// A folder scope the store takes (`node_lock_folders.scope`).
 fn scope_ok(scope: &str) -> bool {
-    matches!(scope, "locks" | "custom")
+    matches!(scope, "locks" | "custom" | "multiway")
 }
 
 /// What [`WriterHandle::save_node_lock_folder`] takes.
@@ -523,8 +607,8 @@ pub struct NodeLockFolderInput {
     /// Its place; `None`: the top of its list for a new folder or one that
     /// changes folder, else where it was.
     pub sort: Option<f64>,
-    /// A new folder's tree (`locks` or `custom`); `None`: `locks`, or the
-    /// parent's. An existing folder keeps its own.
+    /// A new folder's tree (`locks`, `custom` or `multiway`); `None`:
+    /// `locks`, or the parent's. An existing folder keeps its own.
     pub scope: Option<String>,
 }
 
@@ -2264,6 +2348,255 @@ mod tests {
         assert_eq!(reader.range_presets().expect("left").len(), 1);
         drop(writer);
         store.close();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn multiway(id: &str, chunk: Option<Vec<u8>>) -> NodeLockRow {
+        NodeLockRow {
+            name: format!("BB vs UTG vs BTN · K♠5♥3♠ · {id}"),
+            set_id: MULTIWAY_SET_ID.to_owned(),
+            line: "m-0123456789ab".to_owned(),
+            flop: "Ks5h3s".to_owned(),
+            node_path: String::new(),
+            lock_json: r#"{"version":1,"kind":"multiway"}"#.to_owned(),
+            status: if chunk.is_some() {
+                NodeLockStatus::Solved
+            } else {
+                NodeLockStatus::Solving
+            },
+            result: chunk,
+            ..lock(id, "Ks5h3s", NodeLockStatus::Draft)
+        }
+    }
+
+    /// A chunk that compresses: a multiway chunk's magic, then numbers.
+    fn chunk_bytes(len: usize) -> Vec<u8> {
+        let mut out = b"RMWY".to_vec();
+        out.extend((0..len).map(|i| u8::try_from((i * 7 / 5) % 251).unwrap_or(0)));
+        out
+    }
+
+    /// The stored blob of a row, as the table has it.
+    fn stored_blob(path: &std::path::Path, id: &str) -> Option<Vec<u8>> {
+        let conn = Connection::open(path).expect("open");
+        conn.query_row("SELECT result FROM node_locks WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })
+        .expect("row")
+    }
+
+    /// Migration 34: a multiway solve is a row of its own set, its chunk
+    /// stored zstd-compressed and read back byte for byte; the nodelock
+    /// history leaves it out and `multiway_solves` lists only it; its
+    /// folders have scope `multiway`; rename, move and delete work on it as
+    /// on any row; a nodelock's chunk is stored as it is.
+    #[test]
+    fn multiway_solves_are_compressed_and_kept_apart() {
+        let dir = scratch("multiway");
+        let path = dir.join(crate::FILE_NAME);
+        let store = Store::open(&path).expect("store");
+        let writer = store.writer().expect("writer");
+        let reader = store.reader();
+        let chunk = chunk_bytes(200_000);
+
+        writer
+            .save_node_lock(lock("n", "AcTc6d", NodeLockStatus::Solved), 1)
+            .expect("nodelock");
+        let mut nodelock = lock("n", "AcTc6d", NodeLockStatus::Solved);
+        nodelock.result = Some(chunk.clone());
+        writer.save_node_lock(nodelock, 2).expect("nodelock chunk");
+        writer
+            .save_node_lock(multiway("m", None), 3)
+            .expect("solving");
+        writer
+            .save_node_lock(multiway("m", Some(chunk.clone())), 4)
+            .expect("solved");
+
+        // Kept apart.
+        let history: Vec<String> = reader
+            .node_locks(None)
+            .expect("history")
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(history, ["n"], "the nodelock history has no multiway row");
+        let spot = NodeLockSpot {
+            set_id: MULTIWAY_SET_ID.to_owned(),
+            line: "m-0123456789ab".to_owned(),
+            flop: "Ks5h3s".to_owned(),
+        };
+        assert!(reader.node_locks(Some(&spot)).expect("spot").is_empty());
+        let solves = reader.multiway_solves().expect("multiway");
+        assert_eq!(solves.len(), 1);
+        assert_eq!(solves[0].id, "m");
+        assert_eq!(solves[0].result, None);
+
+        // Compressed at rest, the same bytes back.
+        let stored = stored_blob(&path, "m").expect("a blob");
+        assert_eq!(stored.get(..4), Some(&ZSTD_MAGIC[..]));
+        assert!(stored.len() < chunk.len() / 2, "{} bytes", stored.len());
+        assert_eq!(
+            solves[0].result_size,
+            i64::try_from(stored.len()).ok(),
+            "a listing's size is the stored one"
+        );
+        let got = reader.node_lock("m").expect("get").expect("there");
+        assert_eq!(got.result.as_deref(), Some(chunk.as_slice()));
+        assert_eq!(got.result_size, i64::try_from(chunk.len()).ok());
+        // A nodelock's chunk is not compressed.
+        assert_eq!(stored_blob(&path, "n").as_deref(), Some(chunk.as_slice()));
+        let n = reader.node_lock("n").expect("get").expect("there");
+        assert_eq!(n.result.as_deref(), Some(chunk.as_slice()));
+        // A save of the bytes read back stores the same.
+        writer.save_node_lock(got, 5).expect("again");
+        assert_eq!(
+            reader
+                .node_lock("m")
+                .expect("get")
+                .expect("there")
+                .result
+                .as_deref(),
+            Some(chunk.as_slice())
+        );
+
+        // Folders of the Multiway tab; a move into one, a rename, a delete.
+        let folder_of = writer
+            .save_node_lock_folder(
+                NodeLockFolderInput {
+                    scope: Some("multiway".to_owned()),
+                    ..folder("mf", None)
+                },
+                6,
+            )
+            .expect("folder");
+        assert_eq!(folder_of.scope, "multiway");
+        let sub = writer
+            .save_node_lock_folder(folder("ms", Some("mf")), 7)
+            .expect("sub");
+        assert_eq!(sub.scope, "multiway");
+        assert!(
+            writer
+                .move_node_locks(vec![lk("m")], into(Some("ms")), 8)
+                .expect("move")
+        );
+        assert!(writer.rename_node_lock("m", "Renamed", 9).expect("rename"));
+        let moved = reader.node_lock("m").expect("get").expect("there");
+        assert_eq!(
+            (moved.folder_id.as_deref(), moved.name.as_str()),
+            (Some("ms"), "Renamed")
+        );
+        assert_eq!(
+            writer
+                .delete_node_lock_folders(vec!["mf".to_owned()])
+                .expect("delete"),
+            NodeLockDeleted {
+                folders: 2,
+                locks: 1
+            }
+        );
+        assert!(reader.multiway_solves().expect("multiway").is_empty());
+        assert_eq!(reader.node_locks(None).expect("history").len(), 1);
+        drop(writer);
+        store.close();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Migration 34 rebuilds `node_lock_folders` for the new scope: every
+    /// folder kept (its parent, place and tree), the parent's cascade still
+    /// there, and `multiway` taken.
+    #[test]
+    fn migration_34_keeps_the_folders() {
+        let dir = scratch("migration-34");
+        let path = dir.join(crate::FILE_NAME);
+        {
+            let mut conn = Connection::open(&path).expect("open");
+            migrate::migrate_to(&mut conn, 33).expect("version 33");
+            // The subfolder's row first (foreign keys off for the insert): the
+            // copy meets it before its parent.
+            conn.pragma_update(None, "foreign_keys", false).expect("fk");
+            conn.execute_batch(
+                "INSERT INTO node_lock_folders (id, name, parent_id, sort, created_at, updated_at, scope)
+                 VALUES ('sub', 'Sub', 'top', 0.5, 3, 4, 'locks');
+                 INSERT INTO node_lock_folders (id, name, parent_id, sort, created_at, updated_at, scope)
+                 VALUES ('top', 'Top', NULL, -1, 1, 2, 'locks');
+                 INSERT INTO node_lock_folders (id, name, parent_id, sort, created_at, updated_at, scope)
+                 VALUES ('c', 'Custom', NULL, 2, 5, 6, 'custom');",
+            )
+            .expect("folders");
+            conn.pragma_update(None, "foreign_keys", true).expect("fk");
+            assert!(
+                conn.execute(
+                    "INSERT INTO node_lock_folders (id, name, parent_id, sort, created_at, updated_at, scope)
+                     VALUES ('x', 'X', NULL, 0, 1, 1, 'multiway')",
+                    [],
+                )
+                .is_err(),
+                "version 33 refuses the scope"
+            );
+            migrate::migrate(&mut conn).expect("to 34");
+        }
+        let store = Store::open(&path).expect("store");
+        let folders = store.reader().node_lock_folders().expect("folders");
+        type Summary<'a> = (&'a str, Option<&'a str>, f64, &'a str, i64, i64);
+        let summary: Vec<Summary<'_>> = folders
+            .iter()
+            .map(|f| {
+                (
+                    f.id.as_str(),
+                    f.parent_id.as_deref(),
+                    f.sort,
+                    f.scope.as_str(),
+                    f.created_at,
+                    f.updated_at,
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("top", None, -1.0, "locks", 1, 2),
+                ("c", None, 2.0, "custom", 5, 6),
+                ("sub", Some("top"), 0.5, "locks", 3, 4),
+            ]
+        );
+        let writer = store.writer().expect("writer");
+        writer
+            .save_node_lock_folder(
+                NodeLockFolderInput {
+                    scope: Some("multiway".to_owned()),
+                    ..folder("m", None)
+                },
+                7,
+            )
+            .expect("multiway");
+        drop(writer);
+        store.close();
+        // The cascade: deleting a parent row takes its subfolder.
+        let conn = Connection::open(&path).expect("open");
+        conn.pragma_update(None, "foreign_keys", true).expect("fk");
+        conn.execute("DELETE FROM node_lock_folders WHERE id = 'top'", [])
+            .expect("delete");
+        let left: Vec<String> = conn
+            .prepare("SELECT id FROM node_lock_folders ORDER BY id")
+            .expect("prepare")
+            .query_map([], |r| r.get(0))
+            .expect("query")
+            .collect::<rusqlite::Result<_>>()
+            .expect("rows");
+        assert_eq!(left, ["c", "m"]);
+        let sql: String = conn
+            .query_row(
+                "SELECT sql FROM sqlite_schema WHERE name = 'node_lock_folders'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("schema");
+        assert!(
+            sql.contains("REFERENCES \"node_lock_folders\"")
+                || sql.contains("REFERENCES node_lock_folders("),
+            "{sql}"
+        );
+        drop(conn);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

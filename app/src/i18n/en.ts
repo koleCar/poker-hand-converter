@@ -41,6 +41,21 @@ function clock(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
+/** Megabytes (10⁶ bytes) as GB with one decimal ("5.1 GB"), or MB under a gigabyte. */
+function gb(mb: number): string {
+  return mb >= 1000 ? `${n(Math.round(mb / 100) / 10)} GB` : `${n(Math.max(1, Math.round(mb / 10) * 10))} MB`;
+}
+
+/** Seconds as whole minutes, at least 1. */
+function minutes(seconds: number): string {
+  return n(Math.max(1, Math.round(seconds / 60)));
+}
+
+/** A rough time from `low` to `high` seconds: "3–8 s", or in minutes past a minute and a half. */
+function span(low: number, high: number): string {
+  return high < 90 ? `${n(Math.max(1, Math.round(low)))}–${n(Math.max(1, Math.round(high)))} s` : `${minutes(low)}–${minutes(high)} min`;
+}
+
 /** "1 hand", "1,204 hands". */
 function hands(count: number): string {
   return count === 1 ? "1 hand" : `${n(count)} hands`;
@@ -887,6 +902,8 @@ export const en = {
       panelTitle: "RNG",
       close: "Close",
       resetLook: "Reset look",
+      hide: "Hide RNG box",
+      hideHint: "Switches the RNG off. Turn it back on in Settings > RNG, or with the RNG show / hide hotkey.",
     },
     startup: {
       heading: "Startup",
@@ -1772,6 +1789,163 @@ export const en = {
       ready: (name: string) => `Solve ready: ${name}`,
       failed: (name: string) => `Solve failed: ${name}`,
     },
+    /** The Multiway tab (docs/MULTIWAY.md §5 M5): three-way flops solved on this computer. */
+    multiway: {
+      tab: "Multiway",
+      tabHint: "Three-way flops, solved on this computer",
+      tabSolving: "Multiway solve running",
+      treeLabel: "Multiway solves",
+      none: "No multiway solves yet",
+      empty: "Walk a preflop line to a 3-way flop in the Library, then solve it here.",
+      door: (players: string) => `A 3-way flop: ${players}. The library solves heads-up flops only; this one you can solve on this computer.`,
+      doorMany: (count: number, players: string) => `A ${n(count)}-way flop (${players}): the library solves heads-up flops, and Multiway solves three players.`,
+      doorButton: "Solve this 3-way spot",
+      doorHint: "Opens the Multiway tab. Nothing starts yet.",
+      and: "and",
+      actsTitle: (order: number) => (order === 0 ? "Acts first after the flop" : order === 1 ? "Acts second after the flop" : "Acts third after the flop"),
+      combos: (share: number, combos: number) => `${pct(share)} · ${n(Math.round(combos))} combos`,
+      formLabel: "3-way spot",
+      spot: "Spot",
+      ranges: "Ranges",
+      flop: "Flop",
+      sizes: "Sizes",
+      accuracy: "Accuracy",
+      name: "Name",
+      pot: "Pot",
+      stack: "Stack",
+      bb: (x: number) => `${n(Math.round(x * 100) / 100)} bb`,
+      rake: (percent: number, cap: number) => (percent > 0 ? `Rake ${n(Math.round(percent * 1000) / 10)}% · cap ${n(cap)} bb` : "No rake"),
+      act: (type: string, to: number | null) =>
+        type === "raise" ? `Raise ${n(to ?? 0)}` : type === "bet" ? `Bet ${n(to ?? 0)}` : type === "call" ? "Call" : type === "check" ? "Check" : type,
+      folded: (positions: string) => `${positions} fold`,
+      fromChart: "From chart",
+      fromChartTitle: "Back to what the charts play on this line",
+      chartRange: "From chart",
+      editedRange: "Edited",
+      rangeHint: "What the charts play on this line. An edit changes this solve only.",
+      presets: { fast: "Fast", standard: "Standard", custom: "Custom sizes" } as Record<string, string>,
+      presetNotes: {
+        fast: "One size a street, no raises",
+        standard: "Two flop sizes, no raises: about twice as long",
+        custom: "Your own sizes, the same for every player",
+      } as Record<string, string>,
+      bets: "Bets",
+      raises: "Raises",
+      noSizes: "None",
+      allIn: "All-in",
+      targets: { "2.5": "Quick · 2.5%", "1": "Fine · 1%" } as Record<string, string>,
+      accuracyHint: "How far from an equilibrium, in % of the pot. The solve stops there, or when it stops improving.",
+      memory: (mb: number, totalMb: number | null, storage: string) =>
+        `About ${gb(mb)}${totalMb ? ` of ${gb(totalMb)}` : ""} · ${storage === "f32" ? "float32" : "16-bit"}`,
+      budgetTitle: "Two fifths of this computer's memory: a solve may take that much",
+      counting: "Counting the tree…",
+      noEstimate: "Pick the flop to see the memory and time",
+      time: (low: number, high: number) => `About ${minutes(low)}–${minutes(high)} min here · an estimate`,
+      tooBig: "Too big for this computer",
+      solve: "Solve on this computer",
+      pickFlop: "Pick three flop cards",
+      problems: {
+        seats: "Multiway solves three players",
+        board: "Pick three flop cards",
+        range: (position: string) => `${position}'s range is empty`,
+        pot: "The pot must be more than 0",
+        stack: "The stack must be more than 0",
+        sizes: "Every size must be above 0, at most three of a kind a street",
+      },
+      nodelockRunning: (name: string) => `A nodelock is solving (${name}). Start this one when it is done.`,
+      otherRunning: "Another multiway solve is running. Start this one when it is done.",
+      startError: (why: string) => `The solve could not start: ${why}`,
+      loadingLine: "Reading the line's ranges…",
+      lineError: "The charts give no ranges for this line.",
+      solving: (name: string) => `Solving ${name}`,
+      starting: "Building the tree and reserving memory…",
+      saving: "Saving the solve…",
+      line: (share: number | null, etaS: number | null, accuracy: number | null, iteration: number) =>
+        share !== null
+          ? `${Math.floor(share * 100)}%${etaS === null ? "" : ` · about ${clock(etaS)} left`}${accuracy === null ? "" : ` · ${n(Math.round(accuracy * 100) / 100)}% of the pot`}`
+          : `Iteration ${n(iteration)}${accuracy === null ? "" : ` · ${n(Math.round(accuracy * 100) / 100)}% of the pot`}`,
+      stats: { iteration: "Iteration", accuracy: "Accuracy, % of the pot", elapsed: "Elapsed", left: "Left, about", memory: "Memory" },
+      target: (target: number) => `Target ${n(target)}%`,
+      cancel: "Cancel",
+      leave: "You can leave this tab: the solve goes on.",
+      sparkLabel: "Accuracy by iteration, % of the pot",
+      badge: {
+        target: (accuracy: number) => `Accuracy ${n(Math.round(accuracy * 100) / 100)}%`,
+        stopped: (accuracy: number) => `Stopped at ${n(Math.round(accuracy * 100) / 100)}%`,
+        cancelled: "Cancelled",
+        failed: "Failed",
+      },
+      done: (iterations: number, seconds: number, peakMb: number) => `${n(iterations)} iterations · ${clock(seconds)} · ${gb(peakMb)} at most`,
+      stoppedWhy: "It stopped improving: saved with the accuracy it reached.",
+      cancelledWhy: "Cancelled: the row stays in the tree, rough.",
+      failedWhy: (why: string) => `The solve failed: ${why}`,
+      deletedWhy: "Deleted while it ran.",
+      ev: "EV",
+      evTitle: "Each player's share of the pot under this solve, bb",
+      resultNext: "The three players' strategies open here.",
+      solveAgain: "Solve again",
+      newSpot: "New spot",
+      editSpot: "Edit spot as new",
+      notFound: "This solve is not here any more.",
+      /** The three-way result view (§5 M6). */
+      result: {
+        label: "The line",
+        signedBb: (x: number) => {
+          const r = Math.round(x * 100) / 100;
+          return `${r > 0 ? "+" : r < 0 ? "−" : ""}${n(Math.abs(r))} bb`;
+        },
+        evTitle: (seat: string) => `${seat}'s EV here: net from the flop, over its range here, bb`,
+        evsLabel: "Each player's EV here",
+        folded: "folded",
+        foldedTitle: (seat: string) => `${seat} folded`,
+        folds: (seat: string) => `${seat} folds`,
+        headsUp: (a: string, b: string) => `Heads-up from here: ${a} vs ${b}`,
+        blocks: (seat: string) => `${seat}'s hand still blocks cards`,
+        over: "Hand over",
+        wins: (seat: string) => `${seat} wins the pot`,
+        showdown: "Showdown",
+        back: "Back",
+        backTitle: "One step back",
+        flop: "Flop",
+        flopTitle: "Back to the flop's first decision",
+        lock: "Lock",
+        lockOff: "Nodelock on a 3-way solve comes after this version",
+        solvingRiver: "Solving the river…",
+        riverError: (why: string) => `This river could not be solved: ${why}`,
+        retry: "Try again",
+        toAct: "To act",
+        inHand: "In the hand",
+        outOfHand: "Out of the hand; its hands still block cards",
+        combos: (combos: number) => `${n(Math.round(combos))} combos`,
+        rangesLabel: "The three ranges here",
+        openError: "This solve could not be opened.",
+        /** Live turns with finer sizes (§5 M7). */
+        turn: {
+          label: "Turn sizes",
+          stored: "As solved",
+          storedTitle: "The turns as the solve stored them, in its own sizes",
+          live: "Finer",
+          liveTitle: "Re-solve each turn here with your own turn and river sizes, from the flop's ranges",
+          street: (street: string, sizes: string) => `${street} ${sizes}`,
+          /** A street's sizes, each list already joined ("33 · 75 · 125"); "" for none. */
+          sizes: (bets: string, raises: string) => `${bets ? `${bets}%` : "check"} · all-in${raises ? ` · raise ${raises}%` : ""}`,
+          edit: "Edit sizes",
+          close: "Close",
+          apply: "Solve with these sizes",
+          estimate: (mb: number, low: number, high: number) => `About ${gb(mb)} · ${span(low, high)} here · an estimate`,
+          counting: "Counting the tree…",
+          tooBig: "Too big for a live turn: choose fewer sizes",
+          noBets: "Each street needs a bet size",
+          note: "Solved on this computer from the flop's ranges with your sizes, kept for this session.",
+          cancel: "Cancel",
+          cancelTitle: "Stop and go back to the solve's own turn",
+          error: (why: string) => `This turn could not be solved: ${why}`,
+          useStored: "Use the solve's turn",
+          liveTag: "live",
+          liveCard: (sizes: string) => `Re-solved here: ${sizes}`,
+        },
+      },
+    },
     opening: "Opening the nodelock…",
     searchLabel: "Search nodelocks",
     status: { draft: "Draft", solving: "Solving", solved: "Solved", failed: "Failed", cancelled: "Cancelled" } as Record<string, string>,
@@ -2167,6 +2341,7 @@ export const en = {
         previousLayout: "Previous layout",
         toggleTiling: "Tiling on / off",
         rollRng: "Roll the RNG",
+        toggleRng: "RNG box show / hide",
       },
       none: "Set",
       listening: "Press keys…",

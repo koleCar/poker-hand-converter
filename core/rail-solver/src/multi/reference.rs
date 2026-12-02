@@ -7,32 +7,22 @@
 //! (each strategy depends on its own hand only), so two vectors are enough.
 //! Card conflicts between the hands are settled at the terminals.
 //!
-//! **M1 is the reference.** Terminals are summed by brute force over the
-//! opponents' hands (O(n_q · n_r) per hand), one thread, `f64` storage. The
-//! fast terminals, the parallel turns and `f32`/16-bit storage (M2) are
-//! checked against it.
+//! **The reference (M1).** Terminals are summed by brute force over the
+//! opponents' hands (O(n_q · n_r) per hand), one thread, `f64` storage, the
+//! discounts applied to every node each iteration. The engine the app runs
+//! (`solver.rs`, M2) is checked against it: its terminals to 1e-9 on random
+//! ranges, its solves on the small games.
 
 use crate::cfr::DcfrParams;
 use crate::tree::rake_of;
 
 use super::game::{MAX_PLAYERS, MultiGame, Node};
-
-/// The accuracy of a profile: what a best response gains, per player and in
-/// total, in chips and in % of the root pot. Zero at an equilibrium.
-#[derive(Debug, Clone, PartialEq)]
-pub struct NashConv {
-    /// Each player's value under the profile.
-    pub values: Vec<f64>,
-    /// What each player's best response would gain over that.
-    pub gains: Vec<f64>,
-    pub total: f64,
-    pub percent_pot: f64,
-}
+use super::solver::NashConv;
 
 /// The solver's state: regrets and strategy sums per action node, laid out
 /// `[action][hand]` at each node's offset.
 #[derive(Debug, Clone)]
-pub struct MultiSolver<'g> {
+pub struct RefSolver<'g> {
     game: &'g MultiGame,
     offset: Vec<usize>,
     regret: Vec<f64>,
@@ -50,7 +40,7 @@ enum Mode {
     BestResponse,
 }
 
-impl<'g> MultiSolver<'g> {
+impl<'g> RefSolver<'g> {
     #[must_use]
     pub fn new(game: &'g MultiGame, params: DcfrParams) -> Self {
         let mut offset = vec![usize::MAX; game.nodes.len()];
@@ -252,8 +242,6 @@ impl<'g> MultiSolver<'g> {
             .all(|q| reach[q].iter().any(|&x| x > 0.0))
     }
 
-    /// Counterfactual values of `p`'s hands at a terminal, by brute force
-    /// over the opponents' hands.
     fn terminal(
         &self,
         live: u8,
@@ -262,51 +250,7 @@ impl<'g> MultiSolver<'g> {
         p: usize,
         reach: &[Vec<f64>],
     ) -> Vec<f64> {
-        let g = self.game;
-        let players = g.players;
-        let pot = g.dead + contrib[..players].iter().sum::<f64>();
-        let net = pot - rake_of(pot, g.rake.as_ref());
-        let strength = &g.strength[board as usize];
-        let showdown = live.count_ones() > 1;
-        let opps: Vec<usize> = (0..players).filter(|&q| q != p).collect();
-        let mut out = vec![0.0; g.hands[p].len()];
-        let mut hand = [0_usize; MAX_PLAYERS];
-        for (i, o) in out.iter_mut().enumerate() {
-            if !g.possible(board, p, i) {
-                continue;
-            }
-            hand[p] = i;
-            let mi = g.hands[p].masks[i];
-            let q = opps[0];
-            let mut sum = 0.0;
-            for j in 0..g.hands[q].len() {
-                let rj = reach[q][j];
-                let mj = g.hands[q].masks[j];
-                if rj <= 0.0 || mi & mj != 0 || !g.possible(board, q, j) {
-                    continue;
-                }
-                hand[q] = j;
-                if opps.len() == 1 {
-                    sum += rj * utility(p, live, contrib, net, showdown, strength, &hand, players);
-                    continue;
-                }
-                let r = opps[1];
-                let mut inner = 0.0;
-                for k in 0..g.hands[r].len() {
-                    let rk = reach[r][k];
-                    let mk = g.hands[r].masks[k];
-                    if rk <= 0.0 || (mi | mj) & mk != 0 || !g.possible(board, r, k) {
-                        continue;
-                    }
-                    hand[r] = k;
-                    inner +=
-                        rk * utility(p, live, contrib, net, showdown, strength, &hand, players);
-                }
-                sum += rj * inner;
-            }
-            *o = sum;
-        }
-        out
+        brute_terminal(self.game, live, contrib, board, p, reach)
     }
 
     /// The weight of every compatible deal of the hands at the root.
@@ -447,6 +391,63 @@ impl<'g> MultiSolver<'g> {
             percent_pot,
         }
     }
+}
+
+/// Counterfactual values of `p`'s hands at a terminal (`live`, `contrib`,
+/// `board` as the node's), by brute force over the opponents' hands: the
+/// reference the fast terminals are tested against. `reach` holds every
+/// player's reach; `p`'s own is not read.
+pub fn brute_terminal(
+    g: &MultiGame,
+    live: u8,
+    contrib: &[f64; MAX_PLAYERS],
+    board: u32,
+    p: usize,
+    reach: &[Vec<f64>],
+) -> Vec<f64> {
+    let players = g.players;
+    let pot = g.dead + contrib[..players].iter().sum::<f64>();
+    let net = pot - rake_of(pot, g.rake.as_ref());
+    let strength = &g.strength[board as usize];
+    let showdown = live.count_ones() > 1;
+    let opps: Vec<usize> = (0..players).filter(|&q| q != p).collect();
+    let mut out = vec![0.0; g.hands[p].len()];
+    let mut hand = [0_usize; MAX_PLAYERS];
+    for (i, o) in out.iter_mut().enumerate() {
+        if !g.possible(board, p, i) {
+            continue;
+        }
+        hand[p] = i;
+        let mi = g.hands[p].masks[i];
+        let q = opps[0];
+        let mut sum = 0.0;
+        for j in 0..g.hands[q].len() {
+            let rj = reach[q][j];
+            let mj = g.hands[q].masks[j];
+            if rj <= 0.0 || mi & mj != 0 || !g.possible(board, q, j) {
+                continue;
+            }
+            hand[q] = j;
+            if opps.len() == 1 {
+                sum += rj * utility(p, live, contrib, net, showdown, strength, &hand, players);
+                continue;
+            }
+            let r = opps[1];
+            let mut inner = 0.0;
+            for k in 0..g.hands[r].len() {
+                let rk = reach[r][k];
+                let mk = g.hands[r].masks[k];
+                if rk <= 0.0 || (mi | mj) & mk != 0 || !g.possible(board, r, k) {
+                    continue;
+                }
+                hand[r] = k;
+                inner += rk * utility(p, live, contrib, net, showdown, strength, &hand, players);
+            }
+            sum += rj * inner;
+        }
+        *o = sum;
+    }
+    out
 }
 
 /// Player `p`'s chips back less what they put in, at a terminal, for the

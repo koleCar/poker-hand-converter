@@ -5,9 +5,16 @@
 //! ```text
 //! "RAILSOLVE" 0x01        magic and the format's version
 //! u32 LE                  the header's length
-//! header (JSON)           { format: "rail-solve", version: 1, rows: [NodeLockDto, …] }
+//! header (JSON)           { format: "rail-solve", version: 1 or 2, rows: [NodeLockDto, …] }
 //! chunks                  each row's chunk in row order, `result_size` bytes each
 //! ```
+//!
+//! **Version 2** (docs/MULTIWAY.md §5 M4) is version 1 with a multiway
+//! solve among its rows (`set_id = 'multiway'`, an `RMWY` chunk, written as
+//! it was solved: the store's compression stays in the store). A file
+//! without one is still written as version 1, so an older app opens it;
+//! an older app refuses a version-2 file ("a newer Rail wrote this file")
+//! instead of adding a multiway solve to My nodelocks.
 //!
 //! A row comes after its parent (`parent_id` names an earlier row, or is
 //! null). Export takes each chosen solve with the chain it is built on (its
@@ -15,11 +22,12 @@
 //! with it) and every solved lock under it. Import gives every row a new id,
 //! keeps the chain's shape (`parent_id`) and the hashes (`lock_hash`, the
 //! bases the chunks name), and puts the roots at the top of their tree:
-//! the Custom solver's for a custom spot, My nodelocks' for the rest.
+//! the Custom solver's for a custom spot, the Multiway tab's for a multiway
+//! solve, My nodelocks' for the rest.
 
 use std::collections::{HashMap, HashSet};
 
-use rail_store::{NodeLockRow, NodeLockStatus};
+use rail_store::{MULTIWAY_SET_ID, NodeLockRow, NodeLockStatus};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
@@ -30,6 +38,8 @@ use crate::nodelock_store::{NodeLockDto, new_id, open};
 const MAGIC: &[u8] = b"RAILSOLVE\x01";
 const FORMAT: &str = "rail-solve";
 const VERSION: u32 = 1;
+/// The version of a file with a multiway solve in it.
+const VERSION_MULTIWAY: u32 = 2;
 /// Rows in one file at most.
 const MAX_ROWS: usize = 5_000;
 /// The largest header.
@@ -133,9 +143,10 @@ pub fn encode(rows: Vec<NodeLockRow>) -> Result<Vec<u8>, String> {
         chunks.push(chunk.unwrap_or_default());
         dtos.push(dto);
     }
+    let multiway = dtos.iter().any(|dto| dto.set_id == MULTIWAY_SET_ID);
     let header = serde_json::to_vec(&Header {
         format: FORMAT.to_owned(),
-        version: VERSION,
+        version: if multiway { VERSION_MULTIWAY } else { VERSION },
         rows: dtos,
     })
     .map_err(|error| error.to_string())?;
@@ -177,7 +188,7 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<FileRow>, String> {
     if header.format != FORMAT {
         return Err("not a Rail solve file".to_owned());
     }
-    if header.version != VERSION {
+    if !(VERSION..=VERSION_MULTIWAY).contains(&header.version) {
         return Err("a newer Rail wrote this file: update Rail to open it".to_owned());
     }
     if header.rows.is_empty() || header.rows.len() > MAX_ROWS {
@@ -301,7 +312,13 @@ pub async fn solve_export<R: Runtime>(
     file_name: String,
 ) -> Result<Option<ExportedDto>, String> {
     let reader = open(&store)?.reader();
-    let all = reader.node_locks(None).map_err(|error| error.to_string())?;
+    // Every row: the nodelock history and (docs/MULTIWAY.md) the multiway solves.
+    let mut all = reader.node_locks(None).map_err(|error| error.to_string())?;
+    all.extend(
+        reader
+            .multiway_solves()
+            .map_err(|error| error.to_string())?,
+    );
     let wanted = rows_to_export(&all, &ids);
     if wanted.is_empty() {
         return Err("nothing solved to export".to_owned());
@@ -505,6 +522,127 @@ mod tests {
         let text = String::from_utf8_lossy(&newer).replace(r#""version":1"#, r#""version":9"#);
         newer = text.into_bytes();
         assert!(decode(&newer).is_err());
+    }
+
+    /// (docs/MULTIWAY.md §5 M4) A multiway solve stored as the app stores
+    /// it (compressed at rest), exported as the export command reads it,
+    /// imported into another store: the same chunk, byte for byte, the
+    /// file a version 2 (an older app refuses it), a file without one still
+    /// a version 1.
+    #[test]
+    fn a_multiway_solve_exports_and_imports_the_same_chunk() {
+        use rail_solver::multi::{
+            MULTI_DCFR, MultiChunkInput, MultiConfig, MultiSolver, MultiSpotInput, Storage,
+            decode_multi_chunk, encode_multi_chunk,
+        };
+        use rail_store::{MULTIWAY_SET_ID, Store};
+
+        let spot: MultiSpotInput =
+            serde_json::from_value(crate::multiway_solve::tiny_spot_json("Qs7h2d9c3s"))
+                .expect("spot");
+        let mut solver = MultiSolver::new(
+            spot.build().expect("game"),
+            MULTI_DCFR,
+            MultiConfig {
+                storage: Storage::F32,
+                threads: 1,
+                sampling: None,
+            },
+        );
+        solver.iterate(20);
+        let seats = ["BB", "UTG", "BTN"].map(str::to_owned);
+        let chunk = encode_multi_chunk(
+            &mut solver,
+            &MultiChunkInput {
+                spot: &spot,
+                seats: &seats,
+                run: None,
+                streets: 2,
+                dcfr: MULTI_DCFR,
+                source: None,
+            },
+        )
+        .expect("chunk");
+
+        let dir = std::env::temp_dir().join(format!(
+            "rail-app-solve-file-multiway-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("a")).expect("scratch");
+        std::fs::create_dir_all(dir.join("b")).expect("scratch");
+        let from = Store::open(dir.join("a").join(rail_store::FILE_NAME)).expect("store");
+        let mut solved = row("mw", None, NodeLockStatus::Solved, 1);
+        solved.set_id = MULTIWAY_SET_ID.to_owned();
+        solved.line = "m-0123456789ab".to_owned();
+        solved.result = Some(chunk.clone());
+        let from_writer = from.writer().expect("writer");
+        from_writer.save_node_lock(solved, 1).expect("save");
+        from_writer
+            .save_node_lock(row("lock", None, NodeLockStatus::Solved, 2), 2)
+            .expect("save");
+        drop(from_writer);
+
+        // As `solve_export` reads them.
+        let reader = from.reader();
+        let mut all = reader.node_locks(None).expect("history");
+        assert_eq!(all.len(), 1, "the history has no multiway row");
+        all.extend(reader.multiway_solves().expect("multiway"));
+        let wanted = rows_to_export(&all, &["mw".to_owned()]);
+        assert_eq!(wanted, ["mw"]);
+        let rows: Vec<NodeLockRow> = wanted
+            .iter()
+            .map(|id| reader.node_lock(id).expect("get").expect("there"))
+            .collect();
+        assert_eq!(rows[0].result.as_deref(), Some(chunk.as_slice()));
+        let bytes = encode(rows).expect("encode");
+        assert!(
+            String::from_utf8_lossy(&bytes).contains(r#""version":2"#),
+            "a file with a multiway solve is a version 2"
+        );
+        let older = String::from_utf8_lossy(&bytes).replace(r#""version":2"#, r#""version":3"#);
+        assert!(decode(older.as_bytes()).is_err());
+
+        let decoded = decode(&bytes).expect("decode");
+        let mut n = 0;
+        let imported = import_rows(decoded, || {
+            n += 1;
+            Ok(format!("new-{n}"))
+        })
+        .expect("import");
+        let to = Store::open(dir.join("b").join(rail_store::FILE_NAME)).expect("store");
+        let writer = to.writer().expect("writer");
+        for row in imported {
+            writer.save_node_lock(row, 3).expect("save");
+        }
+        let listed = to.reader().multiway_solves().expect("multiway");
+        assert_eq!(listed.len(), 1);
+        assert!(to.reader().node_locks(None).expect("history").is_empty());
+        let back = to
+            .reader()
+            .node_lock(&listed[0].id)
+            .expect("get")
+            .expect("there");
+        assert_eq!(back.set_id, MULTIWAY_SET_ID);
+        assert_eq!(back.folder_id, None);
+        assert_eq!(
+            back.result.as_deref(),
+            Some(chunk.as_slice()),
+            "the same chunk"
+        );
+        let header = decode_multi_chunk(back.result.as_deref().unwrap_or_default())
+            .expect("decodes")
+            .header;
+        assert_eq!(header.seats, seats);
+
+        // Without a multiway solve: version 1, as before.
+        let plain =
+            encode(vec![reader.node_lock("lock").expect("get").expect("there")]).expect("encode");
+        assert!(String::from_utf8_lossy(&plain).contains(r#""version":1"#));
+        drop(writer);
+        from.close();
+        to.close();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

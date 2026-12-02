@@ -286,6 +286,14 @@ pub fn run<R: Runtime>(app: &AppHandle<R>, action: HotkeyAction) -> bool {
         );
         return rolled;
     }
+    if action == HotkeyAction::ToggleRng {
+        let toggled = crate::rng_box::toggle_from_hotkey(app);
+        log::info!(
+            "hotkeys: {action:?}{}",
+            if toggled { "" } else { " (not saved)" }
+        );
+        return toggled;
+    }
     match dispatch(action, &hud.table_settings().tiling) {
         HotkeyEffect::Settings(next) => {
             let saved = crate::tiling::writer(&store)
@@ -574,6 +582,13 @@ mod tests {
         assert_eq!(stored().active, LayoutRef::Auto);
         assert!(!run(handle, HotkeyAction::Retile), "no HUD running");
         assert!(!run(handle, HotkeyAction::RollRng), "no RNG box showing");
+        let rng = || crate::tiling::read_store(&handle.state::<StoreState>()).rng;
+        assert!(!rng().enabled);
+        assert!(run(handle, HotkeyAction::ToggleRng));
+        assert!(rng().enabled, "the RNG box switched on");
+        assert!(handle.state::<HudState>().table_settings().rng.enabled);
+        assert!(run(handle, HotkeyAction::ToggleRng));
+        assert!(!rng().enabled, "and off again");
         assert!(run(handle, HotkeyAction::ToggleTiling));
         assert!(!stored().enabled);
         handle.state::<HudState>().stop();

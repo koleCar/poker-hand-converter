@@ -84,6 +84,8 @@ describe("dictionaries", () => {
       "Offsuit", "Ax suited", "AA,KK,AKs,AQo:0.5,…",
       // The Custom solver (docs/CUSTOM-SOLVER.md): the owner's own word for the tab, and rake, said in English in Croatian too.
       "Custom", "Rake",
+      // The Multiway tab (docs/MULTIWAY.md §5 M5): its name, as the owner wrote it.
+      "Multiway",
     ]);
     const english = new Map(leaves(en as unknown as Node));
     const untranslated = leaves(hr as unknown as Node).filter(([path, text]) => {

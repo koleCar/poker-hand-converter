@@ -64,6 +64,7 @@ app's local data directory (`app_local_data_dir`): on macOS
 | 27 | `0027_analytics_checker_rows.sql` | (docs/ANALYTICS.md Step 2) `analysis_checker_rows` and `analysis_checker_rows_stat_idx`; `hand_analysis.checker_version`, `checker_position` and `hand_analysis_checker_idx`: the Analytics checker rows; empty, the background pass's backfill derives them from the stored PHF and decisions (nothing re-analysed) |
 | 28 | `0028_analytics_pool.sql` | (docs/ANALYTICS.md Step 10) `pool_player_results`: each opponent's hands, result and result squared (hands the hero played, bomb pots and money-less hands out) and the hero's own rows under the same key; empty, the background pass sums it (`pool::pool_step`, `kv` `pool.counted_to`). On open the Analytics catalogue's rates are installed as custom statistics `an_<id>` (hidden from the user's list), which the custom pass counts into `custom_player_rollups` |
 | 33 | `0033_hand_marks_sync.sql` | (docs/WEB-PARITY.md S1) `hand_notes`, `hand_tags`, `saved_filters` rebuilt with `updated_at`, `dirty` (0 clean, 1 to send, 2 parked: refused by the server) and `deleted` (a tombstone until the sync sent it); `saved_filters.uuid` (the server's id) and the unique (screen, name) index on live rows only; `hand_tags_tag_idx` on live rows; `hand_tags_dirty_idx`, `hand_notes_dirty_idx`. Every existing row starts dirty (the first sync uploads it); a time the server would refuse becomes now. Rows kept, nothing to rebuild |
+| 34 | `0034_multiway_solves.sql` | (docs/MULTIWAY.md §5 M4) the Multiway solver: `node_lock_folders` rebuilt so `scope` takes `multiway` (rows kept, `node_lock_folders_parent` again); its solves are `node_locks` rows with `set_id = 'multiway'`, their chunk stored zstd-compressed (no column change); **never synced** |
 
 No migration is reserved for a later step today; each lands as the next
 free number.
@@ -1293,7 +1294,7 @@ Index `node_locks_updated` (`updated_at` DESC) for the history,
 | `parent_id` | TEXT NULL | the folder it sits in (FK, `ON DELETE CASCADE`); NULL: the top level |
 | `sort` | REAL | its place in its list, ascending |
 | `created_at`, `updated_at` | INTEGER | ms; `updated_at` the last save or move |
-| `scope` | TEXT | (31) the tree it belongs to: `locks` (My nodelocks, every older folder) or `custom` (the Custom solver); a new subfolder takes its parent's, a save keeps it |
+| `scope` | TEXT | (31) the tree it belongs to: `locks` (My nodelocks, every older folder), `custom` (the Custom solver) or (34) `multiway` (the Multiway solver); a new subfolder takes its parent's, a save keeps it |
 
 Index `node_lock_folders_parent` (`parent_id`).
 
@@ -1312,8 +1313,9 @@ exit: `Store::open` makes it `cancelled` (`node_locks::cancel_solving`,
 
 | Call | What |
 | --- | --- |
-| `Reader::node_locks(spot)` | the history, newest change first, without `result` (its size as `result_size`); `spot` (`set_id`, `line`, `flop`) keeps one spot's |
-| `Reader::node_lock(id)` | one row with its chunk |
+| `Reader::node_locks(spot)` | the history, newest change first, without `result` (its size as `result_size`); `spot` (`set_id`, `line`, `flop`) keeps one spot's; (34) never a multiway row |
+| `Reader::multiway_solves()` (34) | the multiway rows only, newest change first, without `result` (`result_size` the stored, compressed size) |
+| `Reader::node_lock(id)` | one row with its chunk; (34) a stored zstd frame decompressed, `result_size` the chunk's own size |
 | `WriterHandle::save_node_lock(row, now)` | insert or replace the whole row, `result` included (none clears it); keeps the first `created_at` |
 | `WriterHandle::rename_node_lock(id, name, now)` | the name; `updated_at` = now |
 | `WriterHandle::save_node_lock(row, now)` (25) | a new row's place: under `parent_id` (must exist, else refused) or, for a root, in `folder_id` (unknown: the top level), at the top of its list; a later save keeps `folder_id`, `parent_id`, `sort` |
@@ -1342,6 +1344,18 @@ locks. Its folders are `node_lock_folders` rows with `scope = 'custom'`.
 | `created_at`, `updated_at` | INTEGER | ms |
 
 Index `range_presets_name` (`name`). Never synced.
+
+### The Multiway solver (version 34, docs/MULTIWAY.md §5 M4)
+
+A three-way solve is a `node_locks` row with `set_id = 'multiway'`
+(`line` its `m-<hash>`, `flop` the board, `street` `flop` (or the board's
+street), `lock_json` the spot and settings it was solved with, no parent).
+Its `result` is the `RMWY` chunk **zstd-compressed** (level 3): the writer
+compresses a multiway row's chunk (`save_node_lock`), and `node_lock`
+decompresses any blob that starts with zstd's magic `28 b5 2f fd` (a
+chunk's own magic is ASCII). Its folders are `node_lock_folders` rows with
+`scope = 'multiway'`. `Reader::node_locks` leaves multiway rows out, so
+the nodelock and Custom trees never list them.
 
 | Call | What |
 | --- | --- |

@@ -239,6 +239,12 @@ fn u32_at(b: &[u8], at: usize) -> Option<u32> {
 /// # Errors
 /// Bytes that are neither.
 pub fn decode(bytes: &[u8]) -> Result<DecodedSolve, String> {
+    if bytes.get(0..4) == Some(&crate::multi::chunk::MULTIWAY_MAGIC[..]) {
+        let players = u16_at(bytes, 6).unwrap_or(0);
+        return Err(format!(
+            "a {players}-player multiway chunk, not a heads-up solve"
+        ));
+    }
     let bytes = if bytes.get(0..4) == Some(&CHUNK_MAGIC[..]) {
         let len = u32_at(bytes, 8).ok_or("short chunk")? as usize;
         &bytes[pad4(12 + len).min(bytes.len())..]

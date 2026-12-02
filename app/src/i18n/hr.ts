@@ -34,6 +34,21 @@ function clock(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
 
+/** Megabytes (10⁶ bytes) as GB with one decimal ("5.1 GB"), or MB under a gigabyte. */
+function gb(mb: number): string {
+  return mb >= 1000 ? `${n(Math.round(mb / 100) / 10)} GB` : `${n(Math.max(1, Math.round(mb / 10) * 10))} MB`;
+}
+
+/** Seconds as whole minutes, at least 1. */
+function minutes(seconds: number): string {
+  return n(Math.max(1, Math.round(seconds / 60)));
+}
+
+/** A rough time from `low` to `high` seconds: "3–8 s", or in minutes past a minute and a half. */
+function span(low: number, high: number): string {
+  return high < 90 ? `${n(Math.max(1, Math.round(low)))}–${n(Math.max(1, Math.round(high)))} s` : `${minutes(low)}–${minutes(high)} min`;
+}
+
 /** After a number: 1 ruka, 2 ruke, 5 ruku. */
 function ruku(count: number): string {
   return `${n(count)} ${plural(count, "ruka", "ruke", "ruku")}`;
@@ -868,6 +883,8 @@ export const hr: Dict = {
       panelTitle: "RNG",
       close: "Zatvori",
       resetLook: "Vrati izgled",
+      hide: "Sakrij RNG box",
+      hideHint: "Isključuje RNG. Ponovno ga uključi u Postavke > RNG ili prečacem za prikaz / skrivanje RNG-a.",
     },
     startup: {
       heading: "Pokretanje",
@@ -1713,6 +1730,162 @@ export const hr: Dict = {
       ready: (name: string) => `Solve gotov: ${name}`,
       failed: (name: string) => `Solve nije uspio: ${name}`,
     },
+    /** Multiway tab (docs/MULTIWAY.md §5 M5): flopovi za troje, solvani na ovom računalu. */
+    multiway: {
+      tab: "Multiway",
+      tabHint: "Flopovi za troje, solvani na ovom računalu",
+      tabSolving: "Multiway solve radi",
+      treeLabel: "Multiway solveovi",
+      none: "Još nema multiway solveova",
+      empty: "U Biblioteci odigraj preflop liniju do flopa za troje, pa je solvaj ovdje.",
+      door: (players: string) => `Flop za troje: ${players}. Biblioteka solva samo heads-up flopove; ovaj možeš solvati na ovom računalu.`,
+      doorMany: (count: number, players: string) => `Flop za ${n(count)} igrača (${players}): biblioteka solva heads-up flopove, a Multiway tri igrača.`,
+      doorButton: "Solvaj ovaj spot za troje",
+      doorHint: "Otvara tab Multiway. Ništa se još ne pokreće.",
+      and: "i",
+      actsTitle: (order: number) => (order === 0 ? "Prvi na potezu nakon flopa" : order === 1 ? "Drugi na potezu nakon flopa" : "Treći na potezu nakon flopa"),
+      combos: (share: number, combos: number) => `${pct(share)} · ${n(Math.round(combos))} kombinacija`,
+      formLabel: "Spot za troje",
+      spot: "Spot",
+      ranges: "Rangeovi",
+      flop: "Flop",
+      sizes: "Sizingsi",
+      accuracy: "Točnost",
+      name: "Naziv",
+      pot: "Pot",
+      stack: "Stack",
+      bb: (x: number) => `${n(Math.round(x * 100) / 100)} bb`,
+      rake: (percent: number, cap: number) => (percent > 0 ? `Rake ${n(Math.round(percent * 1000) / 10)}% · najviše ${n(cap)} bb` : "Bez rakea"),
+      act: (type: string, to: number | null) =>
+        type === "raise" ? `Raise ${n(to ?? 0)}` : type === "bet" ? `Bet ${n(to ?? 0)}` : type === "call" ? "Call" : type === "check" ? "Check" : type,
+      folded: (positions: string) => `${positions} foldaju`,
+      fromChart: "Iz charta",
+      fromChartTitle: "Natrag na ono što charti igraju na ovoj liniji",
+      chartRange: "Iz charta",
+      editedRange: "Uređeno",
+      rangeHint: "Ono što charti igraju na ovoj liniji. Izmjena vrijedi samo za ovaj solve.",
+      presets: { fast: "Brzo", standard: "Standardno", custom: "Vlastiti sizingsi" } as Record<string, string>,
+      presetNotes: {
+        fast: "Jedan sizing po ulici, bez raiseova",
+        standard: "Dva sizinga na flopu, bez raiseova: otprilike dvostruko duže",
+        custom: "Tvoji sizingsi, isti za sve igrače",
+      } as Record<string, string>,
+      bets: "Betovi",
+      raises: "Raiseovi",
+      noSizes: "Nema",
+      allIn: "All-in",
+      targets: { "2.5": "Brzo · 2,5%", "1": "Fino · 1%" } as Record<string, string>,
+      accuracyHint: "Koliko daleko od ravnoteže, u % pota. Solve tu staje, ili kad prestane napredovati.",
+      memory: (mb: number, totalMb: number | null, storage: string) =>
+        `Oko ${gb(mb)}${totalMb ? ` od ${gb(totalMb)}` : ""} · ${storage === "f32" ? "float32" : "16-bit"}`,
+      budgetTitle: "Dvije petine memorije ovog računala: toliko solve smije uzeti",
+      counting: "Brojim stablo…",
+      noEstimate: "Odaberi flop da vidiš memoriju i vrijeme",
+      time: (low: number, high: number) => `Oko ${minutes(low)}–${minutes(high)} min ovdje · procjena`,
+      tooBig: "Preveliko za ovo računalo",
+      solve: "Solvaj na ovom računalu",
+      pickFlop: "Odaberi tri karte flopa",
+      problems: {
+        seats: "Multiway solva tri igrača",
+        board: "Odaberi tri karte flopa",
+        range: (position: string) => `${position} nema range`,
+        pot: "Pot mora biti veći od 0",
+        stack: "Stack mora biti veći od 0",
+        sizes: "Svaki sizing mora biti iznad 0, najviše tri iste vrste po ulici",
+      },
+      nodelockRunning: (name: string) => `Nodelock se solva (${name}). Pokreni ovaj kad završi.`,
+      otherRunning: "Drugi multiway solve radi. Pokreni ovaj kad završi.",
+      startError: (why: string) => `Solve se nije mogao pokrenuti: ${why}`,
+      loadingLine: "Čitam rangeove linije…",
+      lineError: "Charti ne daju rangeove za ovu liniju.",
+      solving: (name: string) => `Solvam ${name}`,
+      starting: "Gradim stablo i rezerviram memoriju…",
+      saving: "Spremam solve…",
+      line: (share: number | null, etaS: number | null, accuracy: number | null, iteration: number) =>
+        share !== null
+          ? `${Math.floor(share * 100)}%${etaS === null ? "" : ` · još oko ${clock(etaS)}`}${accuracy === null ? "" : ` · ${n(Math.round(accuracy * 100) / 100)}% pota`}`
+          : `Iteracija ${n(iteration)}${accuracy === null ? "" : ` · ${n(Math.round(accuracy * 100) / 100)}% pota`}`,
+      stats: { iteration: "Iteracija", accuracy: "Točnost, % pota", elapsed: "Prošlo", left: "Još oko", memory: "Memorija" },
+      target: (target: number) => `Cilj ${n(target)}%`,
+      cancel: "Odustani",
+      leave: "Možeš napustiti ovaj tab: solve ide dalje.",
+      sparkLabel: "Točnost po iteraciji, % pota",
+      badge: {
+        target: (accuracy: number) => `Točnost ${n(Math.round(accuracy * 100) / 100)}%`,
+        stopped: (accuracy: number) => `Stao na ${n(Math.round(accuracy * 100) / 100)}%`,
+        cancelled: "Prekinuto",
+        failed: "Nije uspjelo",
+      },
+      done: (iterations: number, seconds: number, peakMb: number) => `${n(iterations)} iteracija · ${clock(seconds)} · najviše ${gb(peakMb)}`,
+      stoppedWhy: "Prestao je napredovati: spremljen s točnošću koju je dosegao.",
+      cancelledWhy: "Prekinuto: red ostaje u stablu, grub.",
+      failedWhy: (why: string) => `Solve nije uspio: ${why}`,
+      deletedWhy: "Obrisan dok je radio.",
+      ev: "EV",
+      evTitle: "Udio svakog igrača u potu prema ovom solveu, bb",
+      resultNext: "Strategije sva tri igrača otvaraju se ovdje.",
+      solveAgain: "Solvaj ponovno",
+      newSpot: "Novi spot",
+      editSpot: "Uredi spot kao novi",
+      notFound: "Ovog solvea više nema.",
+      result: {
+        label: "Linija",
+        signedBb: (x: number) => {
+          const r = Math.round(x * 100) / 100;
+          return `${r > 0 ? "+" : r < 0 ? "−" : ""}${n(Math.abs(r))} bb`;
+        },
+        evTitle: (seat: string) => `EV igrača ${seat} ovdje: neto od flopa, preko njegovog rangea ovdje, bb`,
+        evsLabel: "EV svakog igrača ovdje",
+        folded: "foldao",
+        foldedTitle: (seat: string) => `${seat} je foldao`,
+        folds: (seat: string) => `${seat} folda`,
+        headsUp: (a: string, b: string) => `Dalje heads-up: ${a} protiv ${b}`,
+        blocks: (seat: string) => `Ruka igrača ${seat} i dalje blokira karte`,
+        over: "Ruka gotova",
+        wins: (seat: string) => `${seat} osvaja pot`,
+        showdown: "Showdown",
+        back: "Natrag",
+        backTitle: "Korak natrag",
+        flop: "Flop",
+        flopTitle: "Natrag na prvu odluku na flopu",
+        lock: "Zaključaj",
+        lockOff: "Nodelock na 3-way solveu dolazi nakon ove verzije",
+        solvingRiver: "Solvam river…",
+        riverError: (why: string) => `Ovaj river nije solvan: ${why}`,
+        retry: "Pokušaj ponovno",
+        toAct: "Na potezu",
+        inHand: "U ruci",
+        outOfHand: "Izvan ruke; njegove ruke i dalje blokiraju karte",
+        combos: (combos: number) => `${n(Math.round(combos))} kombinacija`,
+        rangesLabel: "Tri rangea ovdje",
+        openError: "Ovaj solve nije se mogao otvoriti.",
+        /** Live turnovi s finijim veličinama (§5 M7). */
+        turn: {
+          label: "Veličine na turnu",
+          stored: "Kako je solvano",
+          storedTitle: "Turnovi kako ih je solve spremio, u njegovim veličinama",
+          live: "Finije",
+          liveTitle: "Svaki turn solvaj ovdje s vlastitim veličinama za turn i river, iz rangeova s flopa",
+          street: (street: string, sizes: string) => `${street} ${sizes}`,
+          /** Veličine jedne ulice, svaki popis već spojen ("33 · 75 · 125"); "" kad ih nema. */
+          sizes: (bets: string, raises: string) => `${bets ? `${bets} %` : "check"} · all-in${raises ? ` · raise ${raises} %` : ""}`,
+          edit: "Uredi veličine",
+          close: "Zatvori",
+          apply: "Solvaj s ovim veličinama",
+          estimate: (mb: number, low: number, high: number) => `Oko ${gb(mb)} · ${span(low, high)} ovdje · procjena`,
+          counting: "Brojim stablo…",
+          tooBig: "Preveliko za live turn: odaberi manje veličina",
+          noBets: "Svaka ulica treba barem jednu veličinu beta",
+          note: "Solvano na ovom računalu iz rangeova s flopa s tvojim veličinama, čuva se do kraja sesije.",
+          cancel: "Odustani",
+          cancelTitle: "Zaustavi i vrati se na turn iz solvea",
+          error: (why: string) => `Ovaj turn nije solvan: ${why}`,
+          useStored: "Koristi turn iz solvea",
+          liveTag: "uživo",
+          liveCard: (sizes: string) => `Solvano ovdje: ${sizes}`,
+        },
+      },
+    },
     opening: "Otvaram nodelock…",
     searchLabel: "Traži nodelockove",
     status: { draft: "Skica", solving: "Solva se", solved: "Solvano", failed: "Nije uspjelo", cancelled: "Prekinuto" } as Record<string, string>,
@@ -2099,6 +2272,7 @@ export const hr: Dict = {
         previousLayout: "Prethodni raspored",
         toggleTiling: "Slaganje uklj. / isklj.",
         rollRng: "Novi RNG broj",
+        toggleRng: "RNG box prikaži / sakrij",
       },
       none: "Postavi",
       listening: "Pritisni tipke…",

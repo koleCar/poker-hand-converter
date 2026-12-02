@@ -75,6 +75,12 @@
 //!   computer only.
 //! - nodelock solves on this computer ([`nodelock_solve`], docs/NODELOCK.md
 //!   §2.5): the native engine (`core/rail-solver`) on its own threads.
+//! - three-way solves on this computer ([`multiway_solve`], docs/MULTIWAY.md
+//!   §5 M4): the Multiway tab's solves, one at a time with the nodelock's,
+//!   kept as `node_locks` rows of the set `multiway`; a river below a
+//!   stored turn re-solved when opened (`multiway_river_solve`, §5 M6); a
+//!   turn re-solved live with finer sizes on the solve slot
+//!   (`multiway_turn_solve`, §5 M7).
 
 use std::sync::Mutex;
 
@@ -102,6 +108,7 @@ pub mod hotkeys;
 pub mod hud;
 pub mod hud_editor;
 pub mod manual_import;
+pub mod multiway_solve;
 pub mod nodelock_solve;
 pub mod nodelock_store;
 pub mod players;
@@ -521,6 +528,7 @@ pub fn run() {
         rng_box::rng_box_preview,
         rng_box::rng_panel_toggle,
         rng_box::rng_panel_close,
+        rng_box::rng_box_hide,
         tiling::retile_tables,
         tiling::capture_tiling_layout,
         hotkeys::hotkey_status,
@@ -592,6 +600,15 @@ pub fn run() {
         nodelock_solve::nodelock_solve_cancel,
         nodelock_solve::nodelock_solve_result,
         nodelock_solve::nodelock_release,
+        multiway_solve::multiway_memory_estimate,
+        multiway_solve::multiway_solve_start,
+        multiway_solve::multiway_solve_cancel,
+        multiway_solve::multiway_solve_status,
+        multiway_solve::multiway_solve_result,
+        multiway_solve::multiway_list,
+        multiway_solve::multiway_river_solve,
+        multiway_solve::multiway_turn_solve,
+        multiway_solve::multiway_turn_cancel,
         dev::dev_pick_file,
         dev::convert_file,
     ]);
@@ -720,6 +737,7 @@ pub fn run() {
         rng_box::rng_box_preview,
         rng_box::rng_panel_toggle,
         rng_box::rng_panel_close,
+        rng_box::rng_box_hide,
         tiling::retile_tables,
         tiling::capture_tiling_layout,
         hotkeys::hotkey_status,
@@ -791,6 +809,15 @@ pub fn run() {
         nodelock_solve::nodelock_solve_cancel,
         nodelock_solve::nodelock_solve_result,
         nodelock_solve::nodelock_release,
+        multiway_solve::multiway_memory_estimate,
+        multiway_solve::multiway_solve_start,
+        multiway_solve::multiway_solve_cancel,
+        multiway_solve::multiway_solve_status,
+        multiway_solve::multiway_solve_result,
+        multiway_solve::multiway_list,
+        multiway_solve::multiway_river_solve,
+        multiway_solve::multiway_turn_solve,
+        multiway_solve::multiway_turn_cancel,
     ]);
 
     let app = builder

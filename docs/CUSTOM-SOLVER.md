@@ -132,5 +132,8 @@ can see in Finder, copy and open again.
   first, `result_size` each chunk's length), then the chunks in row order.
   A newer version, a cut-short file, trailing bytes or a child before its
   parent are refused. Rows that are not solved (and their branches) stay out.
+  (2026-12-02, docs/MULTIWAY.md §5 M4) A file with a multiway solve in it
+  is `version: 2` (the same layout), so an app before M4 refuses it; a file
+  without one is still version 1. A multiway root goes to the Multiway tab.
 - Commands `solve_export(ids, fileName)`, `solve_import()`
   (`ipc.solveExport`, `ipc.solveImport`); tests in `solve_file.rs`.
