@@ -343,26 +343,29 @@ export function MemoryMeter({ estimate, time }: { estimate: EstimateState; time:
   );
 }
 
-/** One row of the sizes grid (bets or raises): a street's chips, editable on Custom. */
-function SizesRow({
+/** One row of the sizes grid (bets or raises): a street's chips, editable on Custom (and in a live turn's sizes, §5 M7). */
+export function SizesRow<S extends MultiwayStreet>({
   label,
   kind,
   sizes,
   editable,
   onSizes,
+  streets = MULTIWAY_STREETS as readonly S[],
 }: {
   label: string;
   kind: "bet" | "raise";
-  sizes: Record<MultiwayStreet, StreetSizes>;
+  sizes: Record<S, StreetSizes>;
   editable: boolean;
-  onSizes: (street: MultiwayStreet, next: number[]) => void;
+  onSizes: (street: S, next: number[]) => void;
+  /** The streets shown, a column each (default all three). */
+  streets?: readonly S[];
 }) {
   const m = useT().nodelock.multiway;
   const c = useT().nodelock.customSolver;
   return (
     <>
       <span className={styles.streetKind}>{label}</span>
-      {MULTIWAY_STREETS.map((street) => {
+      {streets.map((street) => {
         const list = sizes[street][kind];
         return (
           <span key={street} className={styles.chips}>

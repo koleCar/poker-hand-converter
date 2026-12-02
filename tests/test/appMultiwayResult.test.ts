@@ -49,7 +49,7 @@ const stepsOf = (path: string) => path.split(/[|-]/).filter(Boolean);
 const STORED: Layer = { chunk, offset: [0, 0, 0] };
 
 const render = (element: ReactElement) => renderToStaticMarkup(createElement(DictProvider, { locale: "en" }, element));
-const view = (at = "", over: Partial<MultiwayView> = {}): MultiwayView => ({ at, tab: "strategy", include: [], exclude: [], ...over });
+const view = (at = "", over: Partial<MultiwayView> = {}): MultiwayView => ({ at, tab: "strategy", include: [], exclude: [], live: "", ...over });
 const row = { id: "mw-1", name: "BB · UTG · BTN · K♠5♥3♠" } as NodeLock;
 
 describe("walking a three-way solve", () => {
@@ -78,7 +78,7 @@ describe("walking a three-way solve", () => {
   it("stops a river at its card until it is solved, then walks it", () => {
     const steps = [...stepsOf(riverFixture.path), riverFixture.card];
     const pending = walk(chunk, steps);
-    expect(pending.at).toEqual({ kind: "river", deal: riverFixture.deal, card: riverFixture.card });
+    expect(pending.at).toEqual({ kind: "river", layer: 0, deal: riverFixture.deal, card: riverFixture.card });
     expect(chunk.nodes[riverFixture.deal].cut).toBe(true);
     expect(riverPlays(chunk, riverFixture.deal)).toBe(true);
     const solved = walk(chunk, steps, river);

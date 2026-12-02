@@ -297,6 +297,8 @@ export interface MultiwayView {
   tab: "strategy" | "ranges";
   include: string[];
   exclude: string[];
+  /** (§5 M7) Turns re-solved live with these sizes (`turnSizesText`, `turn.ts`); "" for the solve's own turns. */
+  live: string;
 }
 
 const FILTER_ID_RE = /^(?:made|draw|eq|band|suit):[A-Za-z0-9]{1,24}$/;
@@ -315,6 +317,7 @@ export function multiwayViewOf(param: string | null): MultiwayView {
     tab: query.get("view") === "ranges" ? "ranges" : "strategy",
     include: ids("in"),
     exclude: ids("out"),
+    live: /^[0-9.r_-]{1,80}$/.test(query.get("live") ?? "") ? (query.get("live") ?? "") : "",
   };
 }
 
@@ -325,6 +328,7 @@ export function multiwayViewParam(view: MultiwayView): string {
   if (view.tab !== "strategy") query.set("view", view.tab);
   if (view.include.length) query.set("in", view.include.join(","));
   if (view.exclude.length) query.set("out", view.exclude.join(","));
+  if (view.live) query.set("live", view.live);
   return query.toString();
 }
 

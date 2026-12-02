@@ -17,15 +17,21 @@
  *   across the width.
  *
  * Turns are in the solve; a river is re-solved the first time it is opened
- * (`river.ts`, well under a second) and kept for the session. Where the view
- * stands is in the route (`multiwayViewOf`): the steps, the tab, the filter.
+ * (`river.ts`, well under a second) and kept for the session. With **finer
+ * turn sizes** on (the turn's sizes bar, `LiveTurn.tsx`, §5 M7) each turn
+ * walked is re-solved here with them (`turn.ts`: seconds, tens on a wide
+ * single-raised pot; the strip's turn card shows its progress, Cancel goes
+ * back to the solve's turn) and its rivers are re-solved from it. Where the
+ * view stands is in the route (`multiwayViewOf`): the steps, the tab, the
+ * filter, the live sizes - a reload solves the live turn again, as the
+ * Library's live turns do.
  */
 import { CardRow } from "@rail/ui/cards/PlayingCard";
 import { RailLoader } from "@rail/ui/loader/RailLoader";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useT } from "../../i18n";
-import { errorText, ipc } from "../../lib/ipc";
+import { errorText, ipc, onMultiwayTurnProgress, type MultiwayMemoryEstimate, type MultiwaySpot, type MultiwayTurnProgress } from "../../lib/ipc";
 import {
   ActiveFilters,
   actionColours,
@@ -45,14 +51,25 @@ import {
 } from "../door";
 import { useSolverHost } from "../host";
 import type { NodeLock } from "../nodelock/data";
-import { riverKey, riverOffset, solveRiver } from "./river";
+import { TurnSizesBar, TurnSolving } from "./LiveTurn";
+import { riverKey, solveRiver } from "./river";
 import { seatClass } from "./seats";
 import type { MultiwayView } from "./spot";
+import { cancelTurn, parseTurnSizes, sizesList, solveTurn, turnCached, turnKey, turnShare, turnSizesText, type TurnRunner, type TurnSizes } from "./turn";
 import { className, filterData, filterMask, seatsAt, strategyModel, type SeatAt } from "./view";
-import { boardAt, isCard, liveSeats, parseSteps, stepBack, stepsText, stepsTo, walk, type Layer, type Place, type Walk } from "./walk";
+import { boardAt, isCard, liveSeats, parseSteps, stepBack, stepsText, stepsTo, turnPlays, walk, type Layer, type Place, type Walk } from "./walk";
 import styles from "./multiway.module.css";
 
 type RiverState = { key: string; status: "ready"; chunk: MultiwayChunk } | { key: string; status: "error"; error: string };
+/** A live turn's state: solved, failed, or (no state of its key) being solved. */
+type TurnState = RiverState;
+
+/** The backend's live turns. */
+const IPC_TURNS: TurnRunner = {
+  solve: (req) => ipc.multiwayTurnSolve(req),
+  cancel: (key) => ipc.multiwayTurnCancel(key),
+  onProgress: onMultiwayTurnProgress,
+};
 
 export interface MultiwayResultProps {
   id: string;
@@ -64,6 +81,10 @@ export interface MultiwayResultProps {
   badge?: ReactNode;
   /** Asks the backend for a river (tests give their own). */
   runRiver?: typeof ipc.multiwayRiverSolve;
+  /** Asks the backend for a live turn (tests give their own). */
+  runTurn?: TurnRunner;
+  /** Counts a live turn's tree for the sizes editor (tests give their own). */
+  estimateTurn?: (spot: MultiwaySpot, storage: "f32") => Promise<MultiwayMemoryEstimate>;
 }
 
 export function MultiwayResult(props: MultiwayResultProps) {
@@ -75,44 +96,77 @@ export function MultiwayResult(props: MultiwayResultProps) {
   );
 }
 
-function Result({ id, row, chunk, view, onView, badge = null, runRiver = ipc.multiwayRiverSolve }: MultiwayResultProps) {
+function Result({ id, row, chunk, view, onView, badge = null, runRiver = ipc.multiwayRiverSolve, runTurn = IPC_TURNS, estimateTurn }: MultiwayResultProps) {
   const host = useSolverHost();
   const t = host.t;
   const m = useT().nodelock.multiway.result;
   const steps = useMemo(() => parseSteps(view.at), [view.at]);
+  /** Turns re-solved live with these sizes (§5 M7), or null: the solve's own turns. */
+  const sizes = useMemo(() => parseTurnSizes(view.live), [view.live]);
 
-  // The river the steps open, when they reach one.
-  const first = useMemo(() => walk(chunk, steps, null), [chunk, steps]);
-  const pending = first.at.kind === "river" ? first.at : null;
-  const key = pending ? riverKey(id, pending.deal, pending.card) : null;
+  // The live turn the steps open, when turns are live and they reach one.
+  const first = useMemo(() => walk(chunk, steps, null, sizes ? { chunk: null } : null), [chunk, steps, sizes]);
+  const turnPending = first.at.kind === "turn" ? first.at : null;
+  const tKey = turnPending && sizes ? turnKey(id, turnPending.deal, turnPending.card, sizes) : null;
+  const [turn, setTurn] = useState<TurnState | null>(null);
+  const [turnProgress, setTurnProgress] = useState<{ key: string; progress: MultiwayTurnProgress } | null>(null);
+  const [turnAttempt, setTurnAttempt] = useState(0);
+  useEffect(() => {
+    if (!turnPending || !tKey || !sizes) return;
+    let live = true;
+    solveTurn(tKey, chunk, turnPending.deal, turnPending.card, sizes, runTurn, (progress) => live && setTurnProgress({ key: tKey, progress })).then(
+      (solved) => live && setTurn({ key: tKey, status: "ready", chunk: solved }),
+      (error: unknown) => live && setTurn({ key: tKey, status: "error", error: errorText(error) }),
+    );
+    return () => {
+      live = false;
+    };
+    // `turnPending` and `sizes` are in `tKey`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tKey, chunk, turnAttempt, runTurn]);
+  const turnState = turn && turn.key === tKey ? turn : null;
+  const turnChunk = tKey ? (turnState?.status === "ready" ? turnState.chunk : turnCached(tKey)) : null;
+  const second = useMemo(() => (turnChunk ? walk(chunk, steps, null, { chunk: turnChunk }) : first), [chunk, steps, turnChunk, first]);
+
+  // The river the steps open, when they reach one: below the stored turn or the live one.
+  const pending = second.at.kind === "river" ? second.at : null;
+  const riverBase = pending ? second.layers[pending.layer]?.chunk : null;
+  const key = pending && riverBase ? riverKey(pending.layer === 0 ? id : (tKey ?? id), pending.deal, pending.card) : null;
   const [river, setRiver] = useState<RiverState | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!pending || !key) return;
+    if (!pending || !key || !riverBase) return;
     let live = true;
     // Until it answers, no state of this key: the view reads that as solving.
-    solveRiver(key, chunk, pending.deal, pending.card, runRiver).then(
+    solveRiver(key, riverBase, pending.deal, pending.card, runRiver).then(
       (solved) => live && setRiver({ key, status: "ready", chunk: solved }),
       (error: unknown) => live && setRiver({ key, status: "error", error: errorText(error) }),
     );
     return () => {
       live = false;
     };
-    // `pending` is `first.at`: its key says all of it.
+    // `pending` and `riverBase` are `second`'s: its key says all of it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, chunk, attempt, runRiver]);
+  }, [key, attempt, runRiver]);
   const riverChunk = river && river.key === key && river.status === "ready" ? river.chunk : null;
-  const walked = useMemo(() => (riverChunk ? walk(chunk, steps, riverChunk) : first), [chunk, steps, riverChunk, first]);
-  const layers: Layer[] = useMemo(() => {
-    const stored: Layer = { chunk, offset: chunk.header.seats.map(() => 0) };
-    return pending && riverChunk ? [stored, { chunk: riverChunk, offset: riverOffset(chunk, pending.deal) }] : [stored];
-  }, [chunk, pending, riverChunk]);
+  const walked = useMemo(
+    () => (riverChunk ? walk(chunk, steps, riverChunk, turnChunk ? { chunk: turnChunk } : null) : second),
+    [chunk, steps, riverChunk, turnChunk, second],
+  );
+  const layers: Layer[] = walked.layers;
 
   // Steps that do not fit the solve (an old link) are dropped from the route.
-  const fitted = walked.at.kind === "river" ? view.at : stepsText(walked.steps);
+  const fitted = walked.at.kind === "river" || walked.at.kind === "turn" ? view.at : stepsText(walked.steps);
   useEffect(() => {
     if (fitted !== view.at) onView({ ...view, at: fitted });
   }, [fitted, view, onView]);
+
+  // The stored turn deal the walk reaches (passed, at, or being solved): the turn's sizes bar shows there.
+  const turnAt = useMemo(() => storedTurnAt(chunk, walked), [chunk, walked]);
+  const setLive = (next: TurnSizes | null) => {
+    if (!next) cancelTurn(runTurn);
+    onView({ ...view, live: next ? turnSizesText(next) : "" });
+  };
 
   const go = (next: readonly string[]) => onView({ ...view, at: stepsText(next) });
   const filter: HandFilter = { include: view.include, exclude: view.exclude };
@@ -130,11 +184,23 @@ function Result({ id, row, chunk, view, onView, badge = null, runRiver = ipc.mul
     <div className={solverStyles.stripBox}>
       <Strip label={m.label}>
         <FlopCard chunk={chunk} t={t} />
-        <StripCards walked={walked} layers={layers} steps={steps} river={river && river.key === key ? river : null} onGo={go} t={t} />
+        <StripCards
+          walked={walked}
+          layers={layers}
+          steps={steps}
+          river={river && river.key === key ? river : null}
+          turn={walked.at.kind === "turn" ? { state: turnState, progress: turnProgress?.key === tKey ? turnProgress.progress : null } : null}
+          live={sizes}
+          onGo={go}
+          t={t}
+        />
       </Strip>
     </div>
   );
-  const deck = at.kind === "deal" ? <DealDeck chunk={chunk} deal={at.node} onPick={(card) => go([...walked.steps, card])} t={t} /> : null;
+  const deck = at.kind === "deal" ? <DealDeck chunk={layers[at.layer].chunk} deal={at.node} onPick={(card) => go([...walked.steps, card])} t={t} /> : null;
+  const turnBar = turnAt ? (
+    <TurnSizesBar chunk={chunk} deal={turnAt.deal} card={turnAt.card} live={sizes} onLive={setLive} {...(estimateTurn ? { estimate: estimateTurn } : {})} />
+  ) : null;
 
   let body: ReactNode;
   if (decision && layer && seats && view.tab === "ranges") {
@@ -165,6 +231,20 @@ function Result({ id, row, chunk, view, onView, badge = null, runRiver = ipc.mul
         filters={<HandFilters data={data} filter={filter} onFilter={setFilter} colours={model.actions.map((a) => a.colour)} />}
       />
     );
+  } else if (at.kind === "turn") {
+    body = (
+      <TurnSolving
+        card={at.card}
+        progress={turnProgress?.key === tKey ? turnProgress.progress : null}
+        error={turnState?.status === "error" ? turnState.error : null}
+        onCancel={() => setLive(null)}
+        onRetry={() => {
+          setTurn(null);
+          setTurnAttempt((n) => n + 1);
+        }}
+        t={t}
+      />
+    );
   } else if (at.kind === "river") {
     const state = river && river.key === key ? river : null;
     body =
@@ -192,6 +272,7 @@ function Result({ id, row, chunk, view, onView, badge = null, runRiver = ipc.mul
   return (
     <section className={styles.result} aria-label={row.name}>
       {strip}
+      {turnBar}
       {deck}
       <div className={solverStyles.tools}>
         <Segmented
@@ -205,7 +286,12 @@ function Result({ id, row, chunk, view, onView, badge = null, runRiver = ipc.mul
         {seats ? <SeatEvs seats={seats} /> : null}
         <span className={solverStyles.spacer} />
         {badge}
-        <ToolButton size="sm" disabled={!steps.length} title={m.backTitle} onClick={() => go(stepBack(walked.at.kind === "river" ? steps : walked.steps))}>
+        <ToolButton
+          size="sm"
+          disabled={!steps.length}
+          title={m.backTitle}
+          onClick={() => go(stepBack(walked.at.kind === "river" || walked.at.kind === "turn" ? steps : walked.steps))}
+        >
           {m.back}
         </ToolButton>
         <ToolButton size="sm" disabled={!steps.length} title={m.flopTitle} onClick={() => go([])}>
@@ -224,9 +310,18 @@ function Result({ id, row, chunk, view, onView, badge = null, runRiver = ipc.mul
   );
 }
 
-/** The board at a node of a layer: a river's own, or the stored chunk's with the cards dealt on the way. */
+/** The board at a node of a layer: its chunk's board with the cards dealt on the way. */
 function boardOf(layers: readonly Layer[], layer: number, node: number): string[] {
-  return layer === 1 ? [...layers[1].chunk.header.board] : boardAt(layers[0].chunk, node);
+  return boardAt(layers[layer].chunk, node);
+}
+
+/** The stored turn deal the walk reaches - passed, at, or its live turn being solved - and the card picked there. */
+export function storedTurnAt(chunk: MultiwayChunk, walked: Walk): { deal: number; card: string | null } | null {
+  if (walked.at.kind === "turn") return { deal: walked.at.deal, card: walked.at.card };
+  const passed = walked.visits.find((v) => v.layer === 0 && turnPlays(chunk, v.node));
+  if (passed) return { deal: passed.node, card: chunk.nodes[passed.node].labels[passed.edge] };
+  if (walked.at.kind === "deal" && walked.at.layer === 0 && turnPlays(chunk, walked.at.node)) return { deal: walked.at.node, card: null };
+  return null;
 }
 
 /** The flop's card: the board and the pot at the start. */
@@ -250,6 +345,8 @@ function StripCards({
   layers,
   steps,
   river,
+  turn,
+  live,
   onGo,
   t,
 }: {
@@ -257,12 +354,21 @@ function StripCards({
   layers: readonly Layer[];
   steps: readonly string[];
   river: RiverState | null;
+  /** A live turn being solved: its state (none while it runs) and progress. */
+  turn: { state: TurnState | null; progress: MultiwayTurnProgress | null } | null;
+  /** The live turns' sizes, or null. */
+  live: TurnSizes | null;
   onGo: (steps: string[]) => void;
   t: SolverDict;
 }) {
   const m = useT().nodelock.multiway.result;
+  const streetName = useT().nodelock.streets;
   const cards: ReactNode[] = [];
   const seats = layers[0].chunk.header.seats;
+  const liveTurn = layers.some((layer) => layer.kind === "turn");
+  const liveText = live
+    ? (["turn", "river"] as const).map((street) => m.turn.street(streetName[street] ?? street, m.turn.sizes(sizesList(live[street].bet), sizesList(live[street].raise)))).join("; ")
+    : "";
   walked.visits.forEach((visit, i) => {
     const chunk = layers[visit.layer]?.chunk;
     if (!chunk) return;
@@ -284,6 +390,11 @@ function StripCards({
           </span>
           <span className={solverStyles.pcardBoard}>
             <CardRow cards={[card]} size="sm" />
+            {liveTurn && visit.layer === 0 && node.street === "turn" ? (
+              <span className={styles.liveTag} title={m.turn.liveCard(liveText)}>
+                {m.turn.liveTag}
+              </span>
+            ) : null}
           </span>
         </button>,
       );
@@ -306,7 +417,7 @@ function StripCards({
     const chunk = layers[at.layer].chunk;
     cards.push(<DecisionCard key="now" chunk={chunk} node={at.node} taken={null} onGo={(label) => label !== null && onGo([...walked.steps, label])} t={t} />);
   } else if (at.kind === "deal") {
-    const node = layers[0].chunk.nodes[at.node];
+    const node = layers[at.layer].chunk.nodes[at.node];
     const street = node.street === "turn" ? "turn" : "river";
     cards.push(
       <div key="deal" className={`${solverStyles.pcard} ${solverStyles.pcardEnd}`} data-current>
@@ -317,8 +428,37 @@ function StripCards({
         <span className={`${solverStyles.pcardLine} ${solverStyles.pcardQuiet}`}>{t.panel.dealPick(street)}</span>
       </div>,
     );
-  } else if (at.kind === "river") {
+  } else if (at.kind === "turn") {
+    // A live turn being solved: the card, the share done (the Library's strip card).
     const node = layers[0].chunk.nodes[at.deal];
+    const share = turnShare(turn?.progress ?? null);
+    const failed = turn?.state?.status === "error";
+    cards.push(
+      <button
+        key="turn"
+        type="button"
+        className={`${solverStyles.pcard} ${solverStyles.pcardEnd}`}
+        data-current
+        title={t.panel.repick("turn")}
+        onClick={() => onGo(steps.slice(0, steps.indexOf(at.card)))}
+      >
+        <span className={solverStyles.pcardHead}>
+          {t.panel.streetName("turn")}
+          <span className={solverStyles.pcardPot}>{t.preflop.stack(node.pot)}</span>
+        </span>
+        <span className={solverStyles.pcardBoard}>
+          <CardRow cards={[at.card]} size="xs" />
+          <span className={solverStyles.pcardQuiet}>{failed ? m.retry : t.solving.short(share)}</span>
+        </span>
+        {failed ? null : (
+          <span className={solverStyles.miniBar} aria-hidden="true">
+            <span style={{ inlineSize: `${Math.round(share * 100)}%` }} />
+          </span>
+        )}
+      </button>,
+    );
+  } else if (at.kind === "river") {
+    const node = layers[at.layer].chunk.nodes[at.deal];
     cards.push(
       <button
         key="river"

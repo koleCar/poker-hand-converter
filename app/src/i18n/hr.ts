@@ -44,6 +44,11 @@ function minutes(seconds: number): string {
   return n(Math.max(1, Math.round(seconds / 60)));
 }
 
+/** A rough time from `low` to `high` seconds: "3–8 s", or in minutes past a minute and a half. */
+function span(low: number, high: number): string {
+  return high < 90 ? `${n(Math.max(1, Math.round(low)))}–${n(Math.max(1, Math.round(high)))} s` : `${minutes(low)}–${minutes(high)} min`;
+}
+
 /** After a number: 1 ruka, 2 ruke, 5 ruku. */
 function ruku(count: number): string {
   return `${n(count)} ${plural(count, "ruka", "ruke", "ruku")}`;
@@ -1852,6 +1857,31 @@ export const hr: Dict = {
         combos: (combos: number) => `${n(Math.round(combos))} kombinacija`,
         rangesLabel: "Tri rangea ovdje",
         openError: "Ovaj solve nije se mogao otvoriti.",
+        /** Live turnovi s finijim veličinama (§5 M7). */
+        turn: {
+          label: "Veličine na turnu",
+          stored: "Kako je solvano",
+          storedTitle: "Turnovi kako ih je solve spremio, u njegovim veličinama",
+          live: "Finije",
+          liveTitle: "Svaki turn solvaj ovdje s vlastitim veličinama za turn i river, iz rangeova s flopa",
+          street: (street: string, sizes: string) => `${street} ${sizes}`,
+          /** Veličine jedne ulice, svaki popis već spojen ("33 · 75 · 125"); "" kad ih nema. */
+          sizes: (bets: string, raises: string) => `${bets ? `${bets} %` : "check"} · all-in${raises ? ` · raise ${raises} %` : ""}`,
+          edit: "Uredi veličine",
+          close: "Zatvori",
+          apply: "Solvaj s ovim veličinama",
+          estimate: (mb: number, low: number, high: number) => `Oko ${gb(mb)} · ${span(low, high)} ovdje · procjena`,
+          counting: "Brojim stablo…",
+          tooBig: "Preveliko za live turn: odaberi manje veličina",
+          noBets: "Svaka ulica treba barem jednu veličinu beta",
+          note: "Solvano na ovom računalu iz rangeova s flopa s tvojim veličinama, čuva se do kraja sesije.",
+          cancel: "Odustani",
+          cancelTitle: "Zaustavi i vrati se na turn iz solvea",
+          error: (why: string) => `Ovaj turn nije solvan: ${why}`,
+          useStored: "Koristi turn iz solvea",
+          liveTag: "uživo",
+          liveCard: (sizes: string) => `Solvano ovdje: ${sizes}`,
+        },
       },
     },
     opening: "Otvaram nodelock…",

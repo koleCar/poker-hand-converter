@@ -1504,6 +1504,39 @@ export interface MultiwayRiverRequest {
   maxIterations?: number;
 }
 
+/**
+ * (§5 M7) `multiway_solve::TurnRequest`: one turn below the stored flop, re-solved live with the user's own
+ * (finer) turn and river sizes.
+ */
+export interface MultiwayTurnRequest {
+  /** The caller's name for this solve (solve, deal, card, sizes): progress events carry it, cancel takes it. */
+  key: string;
+  /** Four cards, each seat's reach at the deal, the pot then, the chips behind, the turn's and river's menus, `folded`. */
+  spot: MultiwaySpot;
+  /** A name per seat, first to act first (the stored chunk's). */
+  seats: string[];
+  /** Default 1% of the turn's pot (NashConv). */
+  targetPct?: number;
+  /** Default 400. */
+  maxIterations?: number;
+  /** Default all cores but one. */
+  threads?: number;
+}
+
+/** (§5 M7) `multiway://turn-progress`: a live turn's progress. */
+export const MULTIWAY_TURN_PROGRESS_EVENT = "multiway://turn-progress";
+
+/** (§5 M7) `multiway_solve::TurnProgress`. */
+export interface MultiwayTurnProgress {
+  key: string;
+  iteration: number;
+  /** The last measurement, % of the pot; null before the first. */
+  percentPot: number | null;
+  elapsedMs: number;
+  targetPct: number;
+  maxIterations: number;
+}
+
 /** The storage of a solve: float32 when it fits two fifths of the memory (`auto`), else 16-bit. */
 export type MultiwayStorageChoice = "auto" | "f32" | "i16";
 /** The storage a solve takes. */
@@ -2152,6 +2185,16 @@ export const ipc = {
    */
   multiwayRiverSolve: async (req: MultiwayRiverRequest): Promise<Uint8Array> =>
     new Uint8Array(await invoke<ArrayBuffer>("multiway_river_solve", { req })),
+  /**
+   * (§5 M7) Re-solves one turn live with finer sizes: the turn's own chunk (the turn stored, its rivers
+   * re-solved by `multiwayRiverSolve`; EVs net from the turn's start). Takes the solve slot (refused while
+   * another solve runs); a live turn already running is cancelled for it. Progress: `onMultiwayTurnProgress`.
+   * Rejects with "cancelled" when stopped.
+   */
+  multiwayTurnSolve: async (req: MultiwayTurnRequest): Promise<Uint8Array> =>
+    new Uint8Array(await invoke<ArrayBuffer>("multiway_turn_solve", { req })),
+  /** (§5 M7) Stops the live turn running (only `key`'s, when given); false when none runs. */
+  multiwayTurnCancel: (key: string | null = null) => invoke<boolean>("multiway_turn_cancel", { key }),
   /** (R5.5) The user's settings per tournament (`site:id` keys), kept in the store only; a save or delete re-queues its hands. */
   tournamentSettingsList: () =>
     invoke<{ key: string; settings: Record<string, unknown>; updatedAt: string }[]>("tournament_settings_list"),
@@ -2374,6 +2417,11 @@ export function onHandAnnotated(onChange: (change: HandAnnotated) => void): () =
 /** (docs/MULTIWAY.md §5 M4) Every multiway solve's progress; the returned function stops listening. */
 export function onMultiwayProgress(onProgress: (progress: MultiwayProgress) => void): () => void {
   return onAppEvent<MultiwayProgress>(MULTIWAY_PROGRESS_EVENT, onProgress);
+}
+
+/** (§5 M7) Every live turn's progress; the returned function stops listening. */
+export function onMultiwayTurnProgress(onProgress: (progress: MultiwayTurnProgress) => void): () => void {
+  return onAppEvent<MultiwayTurnProgress>(MULTIWAY_TURN_PROGRESS_EVENT, onProgress);
 }
 
 /** Every multiway solve's end (its row saved by then); the returned function stops listening. */

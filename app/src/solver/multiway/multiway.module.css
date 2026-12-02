@@ -614,3 +614,69 @@ button.seat:hover {
 .triGrid span[data-on] em {
   color: var(--text-primary);
 }
+
+/* Live turns (§5 M7): the turn's sizes bar under the strip, its editor, the strip's "live" tag. */
+.turnBar {
+  display: grid;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+
+.turnRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: var(--font-size-xs);
+}
+
+.turnLabel {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.turnSummary {
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.turnEditor {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.turnStreets {
+  grid-template-columns: 4rem repeat(2, minmax(0, 1fr));
+}
+
+.turnFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.turnBad {
+  color: var(--danger-fg);
+}
+
+.turnActions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.liveTag {
+  padding: 0 5px;
+  border-radius: var(--radius-2);
+  background: var(--accent-subtle);
+  color: var(--accent-on-subtle);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: 1.5;
+}

@@ -51,6 +51,11 @@ function minutes(seconds: number): string {
   return n(Math.max(1, Math.round(seconds / 60)));
 }
 
+/** A rough time from `low` to `high` seconds: "3–8 s", or in minutes past a minute and a half. */
+function span(low: number, high: number): string {
+  return high < 90 ? `${n(Math.max(1, Math.round(low)))}–${n(Math.max(1, Math.round(high)))} s` : `${minutes(low)}–${minutes(high)} min`;
+}
+
 /** "1 hand", "1,204 hands". */
 function hands(count: number): string {
   return count === 1 ? "1 hand" : `${n(count)} hands`;
@@ -1912,6 +1917,31 @@ export const en = {
         combos: (combos: number) => `${n(Math.round(combos))} combos`,
         rangesLabel: "The three ranges here",
         openError: "This solve could not be opened.",
+        /** Live turns with finer sizes (§5 M7). */
+        turn: {
+          label: "Turn sizes",
+          stored: "As solved",
+          storedTitle: "The turns as the solve stored them, in its own sizes",
+          live: "Finer",
+          liveTitle: "Re-solve each turn here with your own turn and river sizes, from the flop's ranges",
+          street: (street: string, sizes: string) => `${street} ${sizes}`,
+          /** A street's sizes, each list already joined ("33 · 75 · 125"); "" for none. */
+          sizes: (bets: string, raises: string) => `${bets ? `${bets}%` : "check"} · all-in${raises ? ` · raise ${raises}%` : ""}`,
+          edit: "Edit sizes",
+          close: "Close",
+          apply: "Solve with these sizes",
+          estimate: (mb: number, low: number, high: number) => `About ${gb(mb)} · ${span(low, high)} here · an estimate`,
+          counting: "Counting the tree…",
+          tooBig: "Too big for a live turn: choose fewer sizes",
+          noBets: "Each street needs a bet size",
+          note: "Solved on this computer from the flop's ranges with your sizes, kept for this session.",
+          cancel: "Cancel",
+          cancelTitle: "Stop and go back to the solve's own turn",
+          error: (why: string) => `This turn could not be solved: ${why}`,
+          useStored: "Use the solve's turn",
+          liveTag: "live",
+          liveCard: (sizes: string) => `Re-solved here: ${sizes}`,
+        },
       },
     },
     opening: "Opening the nodelock…",

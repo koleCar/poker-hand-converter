@@ -12,20 +12,29 @@
  *   street's menus, raise cap and rake, and the seats already out
  *   (`folded`: their hands only block cards).
  * - `riverOffset(chunk, deal)`: what each seat had put in at the deal, as
- *   the shift that reads the river's EVs net from the flop.
+ *   the shift that reads the river's EVs net from the chunk's root.
+ *
+ * A live turn's chunk (`turn.ts`, §5 M7) cuts its river deals as the stored
+ * chunk does, so its rivers are re-solved the same way, with its own (the
+ * user's finer) river sizes: the last street's menus of its tree.
  * - `solveRiver(key, chunk, deal, card, run)`: the river's chunk, kept in
  *   memory per solve, deal and card (`run` asks the backend; one request a
  *   river at a time).
  */
-import type { MultiwayRiverRequest } from "../../lib/ipc";
+import type { MultiwayRiverRequest, MultiwaySpot } from "../../lib/ipc";
 import { decodeMultiwayChunk, type MultiwayChunk } from "../door";
 import { boardAt } from "./walk";
 
-/** The river's spot below a cut deal of the stored chunk. */
-export function riverRequestOf(chunk: MultiwayChunk, deal: number, card: string): MultiwayRiverRequest {
+/**
+ * The spot below a deal of a chunk with `card` dealt, without its menus: the
+ * board there and the card, each seat's reach at the deal (1,326 weights),
+ * the pot then, the chips behind of a seat still in, the tree's threshold,
+ * minimum bet and rake, the seats already out. A river's and a live turn's
+ * (`turn.ts`) alike.
+ */
+export function spotAtDeal(chunk: MultiwayChunk, deal: number, card: string): Omit<MultiwaySpot, "menus" | "raiseCaps"> {
   const { header } = chunk;
   const node = chunk.nodes[deal];
-  if (node.kind !== "chance" || !node.cut) throw new RangeError(`node ${deal} is not a river deal`);
   const reach = chunk.ranges(deal);
   const ranges = reach.map((r, seat) => {
     const weights = new Array<number>(1326).fill(0);
@@ -35,21 +44,27 @@ export function riverRequestOf(chunk: MultiwayChunk, deal: number, card: string)
     return weights;
   });
   const live = node.live.flatMap((x, seat) => (x ? [seat] : []));
-  const last = header.tree.menus.length - 1;
   const folded = node.live.flatMap((x, seat) => (x ? [] : [seat]));
   return {
-    spot: {
-      board: [...boardAt(chunk, deal), card],
-      ranges,
-      pot: header.pot + node.contrib.reduce((sum, c) => sum + c, 0),
-      stack: header.stack - node.contrib[live[0]],
-      menus: [header.tree.menus[last]],
-      raiseCaps: [header.tree.raiseCaps[last] ?? 0],
-      allInThreshold: header.tree.allInThreshold,
-      minBet: header.tree.minBet,
-      rake: header.rake,
-      ...(folded.length ? { folded } : {}),
-    },
+    board: [...boardAt(chunk, deal), card],
+    ranges,
+    pot: header.pot + node.contrib.reduce((sum, c) => sum + c, 0),
+    stack: header.stack - node.contrib[live[0]],
+    allInThreshold: header.tree.allInThreshold,
+    minBet: header.tree.minBet,
+    rake: header.rake,
+    ...(folded.length ? { folded } : {}),
+  };
+}
+
+/** The river's spot below a cut deal of a chunk (the stored one, or a live turn's). */
+export function riverRequestOf(chunk: MultiwayChunk, deal: number, card: string): MultiwayRiverRequest {
+  const { header } = chunk;
+  const node = chunk.nodes[deal];
+  if (node.kind !== "chance" || !node.cut) throw new RangeError(`node ${deal} is not a river deal`);
+  const last = header.tree.menus.length - 1;
+  return {
+    spot: { ...spotAtDeal(chunk, deal, card), menus: [header.tree.menus[last]], raiseCaps: [header.tree.raiseCaps[last] ?? 0] },
     seats: [...header.seats],
   };
 }
