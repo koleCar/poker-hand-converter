@@ -130,7 +130,10 @@ fn an_admin_grant_is_read_with_its_end() {
     });
     let granted = ServerEntitlements::parse(row.to_string().as_bytes()).unwrap();
     assert!(granted.granted);
-    assert_eq!(granted.granted_until.as_deref(), Some("2027-03-31T23:59:59+00:00"));
+    assert_eq!(
+        granted.granted_until.as_deref(),
+        Some("2027-03-31T23:59:59+00:00")
+    );
 
     // No end.
     row["subscription"]["currentPeriodEnd"] = Value::Null;
@@ -140,7 +143,11 @@ fn an_admin_grant_is_read_with_its_end() {
 
     // Free is no grant, and an answer kept before this field reads as none.
     row["subscription"] = serde_json::json!({ "plan": "free", "status": null });
-    assert!(!ServerEntitlements::parse(row.to_string().as_bytes()).unwrap().granted);
+    assert!(
+        !ServerEntitlements::parse(row.to_string().as_bytes())
+            .unwrap()
+            .granted
+    );
     let mut kept = serde_json::to_value(&paid).unwrap();
     kept.as_object_mut().unwrap().remove("granted");
     kept.as_object_mut().unwrap().remove("grantedUntil");
