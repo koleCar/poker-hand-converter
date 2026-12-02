@@ -106,3 +106,18 @@ export { lineSpot, multiwayLineSpot, type MultiwayLineSpot } from "@rail/web-lib
 export { chartSetKind } from "@rail/web-lib/charts";
 export { TableSelect, type TableOption } from "@rail/web-solver/PreflopBar";
 export type { SolverCustom, SolverMultiwayEnd } from "@rail/web-solver/host";
+// The Multiway result view (`docs/MULTIWAY.md` §5 M6): the Library's grid and panel, strip, hand filters, and what they read.
+export { StrategyView, type StrategyModel } from "@rail/web-solver/StrategyView";
+export { Strip } from "@rail/web-solver/PreflopBar";
+export { ActiveFilters, HandFilters } from "@rail/web-solver/HandFilters";
+export type { RangeData } from "@rail/web-solver/rangeData";
+export {
+  comboCards,
+  comboIds,
+  EMPTY_FILTER,
+  filterActive,
+  passes,
+  type ExploreCombo,
+  type HandFeature,
+  type HandFilter,
+} from "@rail/web-lib/solver";

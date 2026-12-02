@@ -285,9 +285,47 @@ export function timeEstimate(estimate: Pick<MultiwayMemoryEstimate, "entries" | 
 /** The Multiway tab with no solve open: its setup (`#/solver/multiway`). */
 export const MULTIWAY_PARAM = "multiway";
 
-/** The Multiway tab on one saved (or running) solve. */
-export function multiwayParam(id: string): string {
-  return `${MULTIWAY_PARAM}=${encodeURIComponent(id)}`;
+/** The Multiway tab on one saved (or running) solve; `view` (`multiwayViewParam`) where its result view stands. */
+export function multiwayParam(id: string, view = ""): string {
+  return `${MULTIWAY_PARAM}=${encodeURIComponent(id)}${view ? `&${view}` : ""}`;
+}
+
+/** Where a solved spot's view stands (§5 M6): the steps from the flop, the tab, the hand filter. */
+export interface MultiwayView {
+  /** Joined by `-` (`walk.ts`), "" at the flop's first decision. */
+  at: string;
+  tab: "strategy" | "ranges";
+  include: string[];
+  exclude: string[];
+}
+
+const FILTER_ID_RE = /^(?:made|draw|eq|band|suit):[A-Za-z0-9]{1,24}$/;
+
+/** The view a Multiway param keeps (defaults where it says nothing, or something malformed). */
+export function multiwayViewOf(param: string | null): MultiwayView {
+  const query = new URLSearchParams(param ?? "");
+  const ids = (key: string) =>
+    (query.get(key) ?? "")
+      .split(",")
+      .filter((id) => FILTER_ID_RE.test(id))
+      .slice(0, 24);
+  const at = query.get("at") ?? "";
+  return {
+    at: /^[A-Za-z0-9.-]{0,600}$/.test(at) ? at : "",
+    tab: query.get("view") === "ranges" ? "ranges" : "strategy",
+    include: ids("in"),
+    exclude: ids("out"),
+  };
+}
+
+/** The view as the param's tail (after the id): only what is not the default. */
+export function multiwayViewParam(view: MultiwayView): string {
+  const query = new URLSearchParams();
+  if (view.at) query.set("at", view.at);
+  if (view.tab !== "strategy") query.set("view", view.tab);
+  if (view.include.length) query.set("in", view.include.join(","));
+  if (view.exclude.length) query.set("out", view.exclude.join(","));
+  return query.toString();
 }
 
 /** The param is the Multiway tab's. */

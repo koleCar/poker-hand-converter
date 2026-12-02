@@ -1488,6 +1488,20 @@ export interface MultiwaySpot {
   minBet?: number;
   /** `percent` a fraction (0.05), `cap` bb. */
   rake?: { percent: number; cap: number } | null;
+  /** (§5 M6) Seats already out at the start (a river below a fold): they never act, their range only blocks cards. */
+  folded?: number[];
+}
+
+/** (§5 M6) `multiway_solve::RiverRequest`: one river below a stored turn, re-solved when the result view opens it. */
+export interface MultiwayRiverRequest {
+  /** Five cards, each seat's reach at the deal, the pot then, the chips behind, the last street's menus, `folded`. */
+  spot: MultiwaySpot;
+  /** A name per seat, first to act first (the stored chunk's). */
+  seats: string[];
+  /** Default 0.3% of the river's pot. */
+  targetPct?: number;
+  /** Default 600. */
+  maxIterations?: number;
 }
 
 /** The storage of a solve: float32 when it fits two fifths of the memory (`auto`), else 16-bit. */
@@ -2132,6 +2146,12 @@ export const ipc = {
    * nodelock commands'.
    */
   multiwayList: () => invoke<NodeLockRow[]>("multiway_list"),
+  /**
+   * (§5 M6) Re-solves one river below a stored turn: the river's own chunk (`decodeMultiwayChunk`
+   * reads it; EVs net from the river's start). Runs beside any solve: small, one thread, well under a second.
+   */
+  multiwayRiverSolve: async (req: MultiwayRiverRequest): Promise<Uint8Array> =>
+    new Uint8Array(await invoke<ArrayBuffer>("multiway_river_solve", { req })),
   /** (R5.5) The user's settings per tournament (`site:id` keys), kept in the store only; a save or delete re-queues its hands. */
   tournamentSettingsList: () =>
     invoke<{ key: string; settings: Record<string, unknown>; updatedAt: string }[]>("tournament_settings_list"),

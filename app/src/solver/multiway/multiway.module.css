@@ -491,3 +491,126 @@ button.seat:hover {
   gap: 12px;
   min-inline-size: 0;
 }
+
+/* ------------------------------------------------- the result view (§5 M6) */
+
+.result {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+/* A decision's card: the seat's colour down its edge. */
+.seatCard {
+  border-inline-start: 3px solid var(--seat);
+}
+
+/* A fold that leaves two: the hand goes on heads-up. */
+.headsUp {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-inline-size: 9rem;
+  padding: 8px 10px;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: transparent;
+  font-size: var(--font-size-xs);
+}
+
+.headsUp b {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.evActing {
+  background: var(--surface-raised-2);
+}
+
+.evOut {
+  opacity: 0.5;
+}
+
+.lockOff {
+  display: inline-flex;
+  cursor: not-allowed;
+}
+
+/* The Ranges tab: the three seats' ranges side by side. */
+.tri {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  min-inline-size: 0;
+}
+
+@media (max-width: 900px) {
+  .tri {
+    grid-template-columns: minmax(0, 1fr);
+    max-inline-size: 26rem;
+  }
+}
+
+.triCol {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.triOut {
+  opacity: 0.45;
+}
+
+.triHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.triHead b {
+  font-weight: var(--font-weight-semibold);
+}
+
+.triGrid {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 1px;
+  container-type: inline-size;
+}
+
+.triGrid span {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-raised);
+}
+
+.triGrid i {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: calc(var(--w, 0) * 100%);
+  background: color-mix(in srgb, var(--seat) 70%, transparent);
+}
+
+.triGrid em {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-tertiary);
+  font-size: clamp(6px, 2.4cqi, 10px);
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.triGrid span[data-on] em {
+  color: var(--text-primary);
+}
