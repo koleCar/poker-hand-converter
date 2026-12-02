@@ -16,8 +16,8 @@ use rail_solver::cfr::{ChanceSampling, DEFAULT_DCFR};
 use rail_solver::multi::toy::{kuhn, leduc};
 use rail_solver::multi::{
     HoldemSpot, MultiConfig, MultiGame, MultiRunOptions, MultiSolver, MultiSpotInput,
-    MultiStoppedBy, Node, RefSolver, Storage, brute_terminal, build_holdem, count_holdem,
-    fast_terminal, plateaued,
+    MultiStoppedBy, Node, RefSolver, Storage, brute_terminal, build_holdem, choose_storage,
+    count_holdem, fast_terminal, iterations_to, plateaued,
 };
 use rail_solver::tree::Rake;
 
@@ -688,4 +688,21 @@ fn sampled_rivers_stay_deterministic_and_converge() {
         runs.push(nc.total.to_bits());
     }
     assert_eq!(runs[0], runs[1]);
+}
+
+#[test]
+fn storage_and_eta_follow_the_figures() {
+    // f32 while it fits two fifths of the computer's memory (16 GB here).
+    let gb = 1_000_000_000_u64;
+    assert_eq!(choose_storage(5 * gb, 16 * gb), Storage::F32);
+    assert_eq!(choose_storage(8 * gb, 16 * gb), Storage::I16);
+    // A power law through the last measurements.
+    let history = [(20, 27.5), (40, 6.5), (60, 3.2)];
+    let at = iterations_to(&history, 1.0).unwrap();
+    assert!(at > 60.0 && at < 200.0, "{at}");
+    assert_eq!(iterations_to(&history, 5.0), Some(60.0));
+    assert!(
+        iterations_to(&[(20, 1.0), (40, 2.0)], 0.5).is_none(),
+        "not falling"
+    );
 }

@@ -1,8 +1,10 @@
 # Multiway solver (desktop app only) — plan
 
-Status (2026-12-01): **M0** on the canvas (page `ideas-multiway`, MW-A…E),
-waiting for the owner's comments. **M1 built** (`core/rail-solver/src/multi`,
-tests `core/rail-solver/tests/multi.rs`, §5).
+Status (2026-12-02): **M0** on the canvas (page `ideas-multiway`, MW-A…E),
+waiting for the owner's comments. **M1 and M2 built**
+(`core/rail-solver/src/multi`, tests `core/rail-solver/tests/multi.rs`,
+§5). M2's benchmark (§4): **go**, Fast to 2.5% as the default (5–6 min on
+a single-raised pot), Standard as the slower choice (10–11 min).
 
 The owner's brief (2026-12-01):
 
@@ -98,7 +100,10 @@ brute-force evaluator in its own tests (§3.5).
   strategy depends only on its own hand), so nothing grows past two vectors.
   Card conflicts are dealt with at the terminals.
 - DCFR with the library's parameters to start (α 1.5, β 0, γ 2), one
-  traversal per player per iteration.
+  traversal per player per iteration. As built, a traversal also carries
+  the traverser's own reach (it weighs the average strategy), regrets are
+  discounted when a node is next updated (as the heads-up engine), and a
+  subtree is skipped once an opponent can no longer be in it.
 - **Parallel turns** as §2.2 of `NODELOCK.md`: collect above the turn
   deals, solve each turn subtree on its own thread, back up in order,
   deterministic for any thread count.
@@ -122,6 +127,21 @@ slow. The fast form, as the heads-up `below[p][t]` sweep:
 
 About O((n_p + n_q + n_r) · 52) per board. The brute-force evaluator checks
 it on random ranges and boards (§3.5).
+
+As built (M2, `multi/terminal.rs`): every terminal kind is a sum of **pair
+sums** `P(i; Q, R) = Σ Q[j]·R[k]` over the opponents' hands disjoint from i
+and from each other, each `Q'R' - Σ_x Q'(x)R'(x) + Σ_h Q[h]R[h]` from a
+set's total, per-card weights and 52 × 52 hand matrix: one pass over the
+cards per hand of the traverser. A fold win is `u · P(all, all)`; the
+two-way showdown after a fold is one pair sum (q's weaker hands count the
+pot, equal ones half, the folder's hand blocks); the three-way showdown is
+`P(S,S) + ½P(T,S) + ½P(S,T) + ⅓P(T,T)` (S weaker, T equal), by bilinearity
+two pair sums plus q's tie class hand by hand. Two more savings: a fold and
+a call that are both terminals (the river's last decision) are summed in
+one sweep, and a traverser's own fold is answered without walking what
+follows (it loses what it put in on every deal still possible). The card
+sums are `f64` for `f64` storage and the tests, `f32` (twice the lanes)
+for `f32` and 16-bit solves.
 
 ### 3.4 Accuracy we can show
 
@@ -151,30 +171,97 @@ it on random ranges and boards (§3.5).
 
 ## 4. Trees and cost
 
-Rough public-tree sizes, counted by a script (no stack merges, no suit
-isomorphism, all-in on every street; strategy entries = edges × the actor's
-hands):
+**Measured (M2, 2026-12-02)** with `examples/bench_multi.rs` on the M2 Pro
+(10 cores, 16 GB), 9 threads. Spots from the 6-max 100bb chart set
+(`tests/scripts/rail-solver/multiway.test.ts`: each seat's preflop range,
+the pot and stack at the flop), flop Ks5h3s, the set's rake (5%, cap 3 bb);
+all-in on every street (at most 3 pots), all-in threshold 0.1, minimum bet
+1, no raises; DCFR α 1.5, β 0, γ 2. Accuracy is **NashConv, the sum of the
+three players' best-response gains, in % of the pot**, measured every 20
+iterations; times include the measurements (one costs about two
+iterations) and are to the first measurement under the mark. Hands are the
+combos left once the board is out (BB, opener, caller).
 
-| Tree | Heads-up edges | 3-way edges | × |
-|---|---|---|---|
-| flop-m1 (library: flop 33/75 + raise, turn and river 75, all-in) | 0.90 M | 16.0 M | 17.9 |
-| flop 33/75, no raise; turn and river 75 | 0.50 M | 5.6 M | 11.2 |
-| flop 1 size + 1 raise; turn and river 1 size | 0.50 M | 8.3 M | 16.7 |
-| one size per street, no raise | 0.30 M | 3.1 M | 10.4 |
+| Spot (pot, stack, hands) | Preset | Nodes | Entries | Memory f32 / i16 | f32: to 2.5% · to 1% | i16: to 2.5% · to 1% |
+|---|---|---|---|---|---|---|
+| UTG open, BTN and BB call (8, 97.5; 218/274/159) | **Fast** | 2.71 M | 557 M | 5.0 / 2.8 GB | 80 it 4.9 min · 120 it 7.3 min | 80 it 4.8 min · 140 it 8.4 min |
+| | **Standard** | 4.60 M | 944 M | 7.8 / 4.7 GB | 80 it 9.6 min · 140 it 15.7 min ¹ | 100 it 9.6 min · 160 it 15.2 min |
+| CO open, BTN and BB call (8, 97.5; 253/393/161) | **Fast** | 2.71 M | 691 M | 6.0 / 3.3 GB | 80 it 5.8 min · 120 it 8.8 min | 80 it 5.8 min · 120 it 8.8 min |
+| | **Standard** | 4.60 M | 1,171 M | 10.3 ² / 5.6 GB | not run ² | 80 it 10.9 min · 140 it 19.0 min ³ |
+| CO open, BTN calls, BB squeezes, both call (45.5, 85; 247/104/80) | **Fast** | 0.86 M | 97 M | 1.0 / 0.6 GB | 60 it 0.9 min · 80 it 1.2 min | 60 it 0.9 min · 80 it 1.2 min |
+| | **Standard** | 1.26 M | 139 M | 1.4 / 0.8 GB | 60 it 1.2 min · 80 it 1.6 min | 60 it 1.3 min · 80 it 1.6 min |
 
-Scaled from the heads-up benchmark (flop-m1, 3.1 GB f32 / 1.1 GB i16, 75 s
-to 1% at 9 threads on the M2 Pro, `NODELOCK.md`), with about a third of the
-heads-up hand counts and three traversals instead of two. **Estimates only**;
-M2's benchmark replaces them:
+¹ 7.8 GB of f32 on a 16 GB machine pages (550 s of system time): slower
+per iteration than 16-bit. The app's rule (f32 only within two fifths of
+memory, 6.4 GB here) picks 16-bit for it, rightly. ² Over the 10 GB cap of
+these runs; estimated by `memory_estimate`. ³ 8.1 s an iteration, with
+390 s of system time: at 5.6 GB beside the desktop's own use the machine
+was already compressing memory.
 
-| Preset | Tree | Memory f32 / i16 | Time to target, 9 threads |
-|---|---|---|---|
-| **Fast** | one size per street (flop 33%, turn and river 75%), all-in, no raise | ~4 / ~1.5 GB | ~3–8 min |
-| **Standard** (default) | flop 33/75, turn and river 75, all-in, no raise | ~7 / ~2.5 GB | ~5–15 min |
-| Library-like | flop-m1 | ~20 / ~7 GB | too slow for v1; shown only if M2 says otherwise |
+Memory is the process's peak (resident). `memory_estimate`, which counts
+the tree without building it (under a second) and so can refuse a tree
+before anything is allocated, was never below it and within 5% of it
+(8% for the run that paged). Storage is
+8 bytes an entry in f32 and 4 in 16-bit; the rest (the game's nodes, the
+boards' tables, the scratch) is about 0.5 GB on these trees. 16-bit
+storage costs a few more iterations to 1% and nothing per iteration.
+
+Per iteration (9 threads, measurements included): Fast 3.6 s (UTG) and
+4.4 s (CO, wider ranges), Standard 5.7 s (UTG) and 8.1 s (CO), the 3-bet
+pot 0.9 and 1.2 s. About two thirds of it is terminal values (§3.3, a
+profile of one thread): the river holds most of a flop tree's terminals.
+
+**Reading the figure.** The heads-up engine's % of the pot is the
+exploitability, half its NashConv (the mean over two players). The figure
+here is the sum over three players, so 2.5% here is about 0.8% per player:
+on a par with the library's 1% target; 1% here is stricter than the
+library.
+
+**Chance sampling does not pay.** River sampling (`MultiConfig.sampling`,
+the heads-up engine's strata: an iteration walks a quarter of the river
+cards, weighted up) makes an iteration 3× cheaper (1.9 s against 5.7 s on
+UTG Standard) but each river node is updated a quarter as often: 13.4% of
+the pot after 100 sampled iterations (194 s) against 7.6% after 40 full
+ones (226 s). Stopped there. Sampling only
+the first 60 iterations does no better: 11.8% at 233 s and 6.2% at 350 s,
+against 7.6% at 226 s and 3.9% at 343 s without.
+
+The library-like tree (flop-m1: two flop sizes and a raise) is about three
+times Standard's (the plan's count of edges), so by these figures roughly
+20+ GB in f32, 12 in 16-bit and three quarters of an hour (not run). Not
+for v1.
 
 Plus a **Custom sizes** editor (the Custom solver's chips, per street and
 seat), with the same "a tree over N× Standard will be slow" line.
+
+### 4.1 Go / no-go
+
+**Go**, with Fast as the default and Standard as the slower choice:
+
+- **Fast, to 2.5% of the pot, is the default.** About 5–6 minutes on a
+  single-raised three-way flop and a minute in a 3-bet pot; 7–9 minutes to
+  1% for whoever wants it. 5–6 GB in f32, which fits two fifths of a 16 GB
+  machine, so f32; 16-bit (3 GB) on 8–12 GB machines at the same speed.
+  2.5% here is about 0.8% per player, the library's own accuracy.
+- **Standard is viable as an opt-in preset, not as the default.** 16-bit
+  on 16 GB (4.7–5.6 GB; f32 would page): 10–11 minutes to 2.5% on
+  single-raised pots, 15–19 to 1%; a 3-bet pot in under 2. The setup
+  line shows the estimate, so the user chooses knowingly.
+- **If Standard has to become the default**, the narrowest change is its
+  accuracy, not its tree: Standard to 2.5% (10–11 min) instead of 1%
+  (15–19). Sampling is measured as a loss above; buckets are out of scope.
+  The engine's own next steps (summing more sibling terminals in one
+  sweep, keeping a folded player's blocker set across a street's
+  terminals) are worth perhaps 1.3–1.5×, not 2×. Finer turn and river
+  sizes stay with M7's live re-solve of one turn.
+- These are the defaults the app's setup uses: target 2.5%, check every 20
+  iterations, plateau stop at under 5% in 60 iterations (none of the runs
+  above plateaued before 1%), f32 when `memory_estimate` fits two fifths
+  of memory, else 16-bit, refusing a tree whose 16-bit estimate does not;
+  DCFR with γ 3, the library's own (`TURN_DCFR`): on UTG Fast it is 12–15%
+  lower than γ 2 at every check (2.81/1.69/1.12/0.81% at 60/80/100/120
+  iterations against 3.18/1.95/1.31/0.95%), about a tenth fewer
+  iterations, at no cost. The table above is γ 2.
 
 ## 5. Steps
 
@@ -207,11 +294,36 @@ three-way river under 0.04% of the pot after 300, its values adding up to the
 pot; the menu's merge and all-in rules as the heads-up builder's. Not yet:
 fast terminals, parallel turns, f32/16-bit storage, a plateau stop (M2).
 
+**M2 as built (2026-12-02).** `rail_solver::multi`: `terminal.rs` (the
+fast terminals of §3.3: every kind as pair sums by inclusion-exclusion over
+the 52 cards, from a set's total, per-card weights and 52 × 52 hand matrix;
+the three-way showdown as two pair sums plus its tie class; a fold and a
+call that are both terminals summed in one sweep; f64 card sums for f64
+storage and the tests, f32 for f32 and 16-bit solves), `solver.rs`
+(`MultiSolver`: a flat tree, per-depth scratch, f64/f32/16-bit storage,
+the turn subtrees on a rayon pool with the heads-up engine's
+collect/solve/back-up split, a traverser's own fold answered without
+walking what follows, optional river sampling, `nash_conv`, `run` with
+target, plateau, cap, cancel and progress events), `spot.rs`
+(`MultiSpotInput`, the JSON the app sends; `memory_estimate` from a counted
+tree, before anything is allocated), `reference.rs` (M1's solver, the
+reference). Tests (`tests/multi.rs`, 18): fast terminals equal brute force
+to 1e-9 on random ranges over five river boards (a board everyone plays,
+paired boards, rake, heads-up), Kuhn, Leduc and a turn; values and best
+responses equal the reference's; 1, 3 and 9 threads give the same bits;
+every storage solves a three-way river; the run loop's four stops; the
+memory estimate within 0.8-1.5× of what the solver holds. The benchmark:
+`examples/bench_multi.rs` on spots from the 6-max 100bb charts
+(`tests/scripts/rail-solver/multiway.test.ts` writes them). Not yet: the
+heads-up subgame consistency test of §3.5 (a seat that always folds against
+the heads-up engine), and per-node EVs and ranges for the result (M3).
+
 ## 6. Decisions for the owner
 
 1. **The tab**: shown only when the Library line is 3-way (and while a
    multiway solve runs, or saved ones exist) - recommended - or always.
 2. **Free or Pro**: the Custom solver has no gate today.
 3. **Default preset and accuracy**: Standard at 1% of the pot, or Fast / 2.5%.
+   M2 measured it (§4.1): Fast / 2.5% recommended.
 4. **Stacks**: one effective stack in v1 (no side pots) - recommended.
 5. **Ranges**: from the charts and editable (recommended), or charts only.
