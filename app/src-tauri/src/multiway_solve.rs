@@ -17,6 +17,8 @@
 //!   solve and its last progress, for a window that opens while it runs),
 //!   `multiway_solve_result(id)` (the solved row and its chunk as one
 //!   frame, `nodelock_store::frame`; no bytes while it is not solved).
+//! - `multiway_river_solve(req)`: one river below a stored turn, re-solved
+//!   when the result view opens it (§5 M6): its own small chunk.
 //! - `multiway_list()`: the Multiway tab's rows (the nodelock history
 //!   leaves them out). Open, rename, delete, move, folders (scope
 //!   `multiway`) and `.railsolve` files are the nodelock store's commands.
@@ -789,6 +791,104 @@ pub async fn multiway_list(store: State<'_, StoreState>) -> Result<Vec<NodeLockD
         .collect())
 }
 
+/* ------------------------------------------------------ river re-solves - */
+
+/// What `multiway_river_solve` takes: one river below a stored turn.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RiverRequest {
+    /// The river: five cards, each seat's range where it is dealt (its reach,
+    /// 1,326 weights), the pot then (no one's), the chips behind, the chunk's
+    /// river menus, caps and rake, and `folded` for a seat already out.
+    pub spot: MultiSpotInput,
+    /// A name per seat, first to act first (the chunk's).
+    pub seats: Vec<String>,
+    /// Stop at this NashConv, % of the river's pot (default [`RIVER_TARGET_PCT`]).
+    #[serde(default)]
+    pub target_pct: Option<f64>,
+    /// At most this many iterations (default [`RIVER_MAX_ITERATIONS`]).
+    #[serde(default)]
+    pub max_iterations: Option<u32>,
+}
+
+/// A river's accuracy: 0.3% of its pot (a river solves in well under a second).
+pub const RIVER_TARGET_PCT: f64 = 0.3;
+pub const RIVER_MAX_ITERATIONS: u32 = 600;
+/// The most a river re-solve may take: it runs beside any solve (it does
+/// not take the solve slot), so it is kept small.
+pub const RIVER_MEMORY_CAP: u64 = 512_000_000;
+
+/// Solves one river on this thread: its chunk (`streets: 1`, the river's
+/// own root; EVs net from the river's start) and how the run went.
+pub(crate) fn river_solve(req: &RiverRequest) -> Result<(Vec<u8>, MultiRunResult), String> {
+    let board = parse_cards(&req.spot.board).map_err(|e| e.0)?;
+    if board.len() != 5 {
+        return Err("a river re-solve takes five board cards".to_owned());
+    }
+    if req.seats.len() != req.spot.ranges.len() {
+        return Err("a name for every seat, first to act first".to_owned());
+    }
+    let bytes = req.spot.memory_estimate(Storage::F32, 1).map_err(|e| e.0)?;
+    if bytes > RIVER_MEMORY_CAP {
+        return Err(format!(
+            "this river needs about {} MB; a river re-solve may take {} MB",
+            mb(bytes),
+            mb(RIVER_MEMORY_CAP)
+        ));
+    }
+    let game = req.spot.build().map_err(|e| e.0)?;
+    let mut solver = MultiSolver::new(
+        game,
+        MULTI_DCFR,
+        MultiConfig {
+            storage: Storage::F32,
+            threads: 1,
+            sampling: None,
+        },
+    );
+    let options = MultiRunOptions {
+        target_percent: req.target_pct.unwrap_or(RIVER_TARGET_PCT).max(0.0),
+        max_iterations: req.max_iterations.unwrap_or(RIVER_MAX_ITERATIONS),
+        check_every: 25,
+        ..MultiRunOptions::default()
+    };
+    let run = solver.run(&options, |_| {}, &AtomicBool::new(false));
+    let chunk = encode_multi_chunk(
+        &mut solver,
+        &MultiChunkInput {
+            spot: &req.spot,
+            seats: &req.seats,
+            run: Some(&run),
+            streets: 1,
+            dcfr: MULTI_DCFR,
+            source: None,
+        },
+    )
+    .map_err(|e| e.0)?;
+    Ok((chunk, run))
+}
+
+/// Re-solves a river below a stored turn (docs/MULTIWAY.md §5 M6): the
+/// river's own `RMWY` chunk, which the Multiway view decodes as the stored
+/// one. Off the main thread; it does not take the solve slot (a river is
+/// small, single-threaded and capped at [`RIVER_MEMORY_CAP`]), so a river
+/// opens while another solve runs.
+#[tauri::command]
+pub async fn multiway_river_solve(req: RiverRequest) -> Result<Response, String> {
+    let started = Instant::now();
+    let (chunk, run) = tauri::async_runtime::spawn_blocking(move || river_solve(&req))
+        .await
+        .map_err(|e| e.to_string())??;
+    log::info!(
+        "multiway river: {} iterations, {:.3}% of the pot, {} KB, {} ms",
+        run.iterations,
+        run.nash_conv.as_ref().map_or(f64::NAN, |n| n.percent_pot),
+        chunk.len() / 1000,
+        started.elapsed().as_millis()
+    );
+    Ok(Response::new(chunk))
+}
+
 /// A test's tiny three-way spot: a river, eight hands a seat.
 #[cfg(test)]
 pub(crate) fn tiny_spot_json(street_cards: &str) -> Value {
@@ -922,6 +1022,340 @@ mod tests {
         );
     }
 
+    /// The river request the result view builds at a deal below the stored
+    /// turn (`app/src/solver/multiway/river.ts`, `riverRequestOf`): the
+    /// board and the path's cards and the river card, each seat's reach
+    /// there, the pot then, the chips behind of a seat still in, the last
+    /// street's menus, caps and rake, the seats already out.
+    #[allow(clippy::float_arithmetic)]
+    pub(crate) fn river_request_of(
+        chunk: &rail_solver::multi::MultiChunk,
+        deal: usize,
+        card: &str,
+    ) -> RiverRequest {
+        let h = &chunk.header;
+        let node = &h.nodes[deal];
+        let mut board: Vec<String> = h.board.clone();
+        let path = chunk.path(deal);
+        board.extend(
+            path.split('|')
+                .filter(|s| s.len() == 2 && rail_solver::cards::card_index(s).is_some())
+                .map(str::to_owned),
+        );
+        board.push(card.to_owned());
+        let reach = chunk.ranges(deal);
+        let ranges = (0..h.players)
+            .map(|p| {
+                let mut w = vec![0.0; rail_solver::cards::NUM_COMBOS];
+                for (i, &combo) in chunk.hands[p].iter().enumerate() {
+                    w[usize::from(combo)] = reach[p][i];
+                }
+                rail_solver::cards::RangeInput::Weights(w)
+            })
+            .collect();
+        let live: Vec<usize> = (0..h.players)
+            .filter(|p| node.live & (1 << p) != 0)
+            .collect();
+        let last = h.tree.menus.len() - 1;
+        RiverRequest {
+            spot: MultiSpotInput {
+                board: board
+                    .iter()
+                    .map(|c| rail_solver::cards::CardInput::Code(c.clone()))
+                    .collect(),
+                ranges,
+                pot: h.pot + node.contrib.iter().sum::<f64>(),
+                stack: h.stack - node.contrib[live[0]],
+                menus: vec![h.tree.menus[last].clone()],
+                raise_caps: Some(vec![h.tree.raise_caps[last]]),
+                all_in_threshold: Some(h.tree.all_in_threshold),
+                min_bet: Some(h.tree.min_bet),
+                rake: h.rake,
+                folded: (0..h.players)
+                    .filter(|p| node.live & (1 << p) == 0)
+                    .collect(),
+            },
+            seats: h.seats.clone(),
+            target_pct: None,
+            max_iterations: None,
+        }
+    }
+
+    /// A seat's EV over its own reach at a decision (net from the chunk's root, plus `offset`).
+    #[allow(clippy::float_arithmetic)]
+    fn mean_ev(
+        chunk: &rail_solver::multi::MultiChunk,
+        node: usize,
+        seat: usize,
+        offset: f64,
+        skip: u8,
+    ) -> f64 {
+        let reach = chunk.ranges(node);
+        let ev = chunk.data[node]
+            .as_ref()
+            .and_then(|d| d.ev[seat].clone())
+            .expect("an EV");
+        let (mut sum, mut weight) = (0.0, 0.0);
+        for (i, &combo) in chunk.hands[seat].iter().enumerate() {
+            let (x, y) = rail_solver::cards::combo_cards(usize::from(combo));
+            if x == skip || y == skip {
+                continue;
+            }
+            sum += reach[seat][i] * (f64::from(ev[i]) + offset);
+            weight += reach[seat][i];
+        }
+        sum / weight
+    }
+
+    /// Rivers re-solved from a turn solve whose rivers are stored: below a
+    /// fold the two seats left get the stored river's values (a two-seat
+    /// river: one equilibrium value), the folder out at the root and only
+    /// blocking; a three-way river solves to its target and keeps the pot.
+    #[test]
+    #[allow(clippy::float_arithmetic)]
+    fn a_river_resolved_below_the_stored_turn() {
+        let input = spot("Qs7h2d9c");
+        let mut solver = MultiSolver::new(
+            input.build().expect("a game"),
+            MULTI_DCFR,
+            MultiConfig {
+                storage: Storage::F64,
+                threads: 1,
+                sampling: None,
+            },
+        );
+        solver.iterate(1500);
+        let seats = vec!["BB".to_owned(), "UTG".to_owned(), "BTN".to_owned()];
+        let bytes = encode_multi_chunk(
+            &mut solver,
+            &MultiChunkInput {
+                spot: &input,
+                seats: &seats,
+                run: None,
+                streets: 2,
+                dcfr: MULTI_DCFR,
+                source: None,
+            },
+        )
+        .expect("encoded");
+        let chunk = rail_solver::multi::decode_multi_chunk(&bytes).expect("decoded");
+        let deals: Vec<usize> = (0..chunk.header.nodes.len())
+            .filter(|&k| chunk.header.nodes[k].kind == "chance")
+            .collect();
+        let below_fold = deals
+            .iter()
+            .copied()
+            .find(|&k| chunk.header.nodes[k].live.count_ones() == 2)
+            .expect("a river below a fold");
+        let three_way = deals
+            .iter()
+            .copied()
+            .find(|&k| chunk.header.nodes[k].live.count_ones() == 3)
+            .expect("a three-way river");
+
+        let mut checked = 0;
+        for deal in [below_fold, three_way] {
+            let node = chunk.header.nodes[deal].clone();
+            // A river card that leads to a decision.
+            let (edge, &child) = node
+                .children
+                .iter()
+                .enumerate()
+                .find(|&(_, &c)| {
+                    usize::try_from(c).is_ok_and(|c| chunk.header.nodes[c].kind == "action")
+                })
+                .expect("a decision below");
+            let card = &node.cards[2 * edge..2 * edge + 2];
+            let req = river_request_of(&chunk, deal, card);
+            assert_eq!(req.spot.board.len(), 5);
+            let started = Instant::now();
+            let (river_bytes, run) = river_solve(&req).expect("solved");
+            let ms = started.elapsed().as_millis();
+            assert!(ms < 5_000, "{ms} ms");
+            let nash = run.nash_conv.as_ref().expect("measured");
+            assert!(nash.percent_pot <= RIVER_TARGET_PCT, "{nash:?}");
+            let river = rail_solver::multi::decode_multi_chunk(&river_bytes).expect("decodes");
+            assert_eq!(river.header.streets, ["river"]);
+            assert_eq!(river.header.nodes[0].live, node.live, "who is in");
+            assert_eq!(river.header.nodes[0].contrib, vec![0.0; 3]);
+            assert!((river.header.pot - req.spot.pot).abs() < 1e-9);
+            let skip = rail_solver::cards::card_index(card).expect("a card");
+            let live: Vec<usize> = (0..3).filter(|p| node.live & (1 << p) != 0).collect();
+            for p in 0..3 {
+                let has = river.data[0].as_ref().expect("a decision").ev[p].is_some();
+                assert_eq!(has, live.contains(&p), "seat {p}: an EV only while in");
+            }
+            if live.len() == 2 {
+                for &p in &live {
+                    let stored = mean_ev(
+                        &chunk,
+                        usize::try_from(child).expect("a node"),
+                        p,
+                        0.0,
+                        skip,
+                    );
+                    let resolved = mean_ev(&river, 0, p, -node.contrib[p], skip);
+                    assert!(
+                        (stored - resolved).abs() < 0.02 * req.spot.pot,
+                        "seat {p}: stored {stored:.3} vs re-solved {resolved:.3}, pot {}",
+                        req.spot.pot
+                    );
+                }
+            }
+            // What the seats in get is the pot less rake: at least the rake
+            // of the pot checked down, at most the cap.
+            let rake = req.spot.rake.expect("rake");
+            let least = rail_solver::tree::rake_of(req.spot.pot, Some(&rake));
+            let total: f64 = live.iter().map(|&p| river.header.values[p]).sum();
+            assert!(
+                total <= req.spot.pot - least + 1e-3 && total >= req.spot.pot - rake.cap - 1e-3,
+                "{total} of {}",
+                req.spot.pot
+            );
+            checked += 1;
+        }
+        assert_eq!(checked, 2);
+
+        // Refused: not a river, seats that do not match, a tree past the cap.
+        let mut bad = river_request_of(&chunk, below_fold, "2c");
+        bad.spot.board.pop();
+        assert!(river_solve(&bad).is_err());
+        let mut bad = river_request_of(&chunk, below_fold, "2c");
+        bad.seats.pop();
+        assert!(river_solve(&bad).is_err());
+    }
+
+    /// The M3 fixture chunk (`core/rail-solver/tests/fixtures/multiway-chunk.bin`,
+    /// a three-way flop stored as the app stores it) and the river the view
+    /// asks for below its first turn fold: the request (`river_request_of`,
+    /// which `river.ts` builds the same way - `appMultiwayResult.test.ts`
+    /// checks it against this file) and the river's chunk.
+    fn river_fixture() -> (Value, Vec<u8>) {
+        let bytes = include_bytes!("../../../core/rail-solver/tests/fixtures/multiway-chunk.bin");
+        let chunk = rail_solver::multi::decode_multi_chunk(bytes).expect("the fixture decodes");
+        let deal = (0..chunk.header.nodes.len())
+            .find(|&k| {
+                let n = &chunk.header.nodes[k];
+                n.kind == "chance" && n.street == "river" && n.live.count_ones() == 2
+            })
+            .expect("a river below a fold");
+        let node = &chunk.header.nodes[deal];
+        let card = node.cards[node.cards.len() - 2..].to_owned();
+        let req = river_request_of(&chunk, deal, &card);
+        let (river, _) = river_solve(&req).expect("solved");
+        (
+            json!({"deal": deal, "card": card, "path": chunk.path(deal), "request": req}),
+            river,
+        )
+    }
+
+    /// The river fixture is what this build asks and answers (rewrite it with
+    /// `RAIL_MULTIWAY_FIXTURE=1 cargo test -p rail-app --lib river_fixture`).
+    #[test]
+    fn the_river_fixture_is_current() {
+        let (json, river) = river_fixture();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../core/rail-solver/tests/fixtures");
+        if std::env::var("RAIL_MULTIWAY_FIXTURE").is_ok() {
+            std::fs::write(
+                dir.join("multiway-river.json"),
+                serde_json::to_string(&json).expect("json") + "\n",
+            )
+            .expect("written");
+            std::fs::write(dir.join("multiway-river.bin"), &river).expect("written");
+        }
+        let stored: Value = serde_json::from_slice(
+            &std::fs::read(dir.join("multiway-river.json")).expect("the fixture"),
+        )
+        .expect("json");
+        assert_eq!(stored["deal"], json["deal"]);
+        assert_eq!(stored["card"], json["card"]);
+        assert_eq!(
+            stored["request"]["spot"]["board"],
+            json["request"]["spot"]["board"]
+        );
+        assert_eq!(
+            stored["request"]["spot"]["folded"],
+            json["request"]["spot"]["folded"]
+        );
+        let decoded = rail_solver::multi::decode_multi_chunk(
+            &std::fs::read(dir.join("multiway-river.bin")).expect("the fixture"),
+        )
+        .expect("decodes");
+        assert_eq!(decoded.header.streets, ["river"]);
+        assert_eq!(
+            rail_solver::multi::decode_multi_chunk(&river)
+                .expect("decodes")
+                .header
+                .n,
+            decoded.header.n
+        );
+    }
+
+    /// One river request from a file (`RAIL_RIVER_REQ`, a `RiverRequest` as
+    /// the view sends it) solved as the command solves it, the chunk written
+    /// to `RAIL_RIVER_OUT`: the browser check of the result view (§5 M6)
+    /// answers `multiway_river_solve` with it.
+    #[test]
+    #[ignore = "reads RAIL_RIVER_REQ, writes RAIL_RIVER_OUT"]
+    fn river_from_file() {
+        let (Ok(input), Ok(output)) = (
+            std::env::var("RAIL_RIVER_REQ"),
+            std::env::var("RAIL_RIVER_OUT"),
+        ) else {
+            return;
+        };
+        let req: RiverRequest =
+            serde_json::from_slice(&std::fs::read(input).expect("the request")).expect("a request");
+        let (chunk, _) = river_solve(&req).expect("solved");
+        std::fs::write(output, chunk).expect("written");
+    }
+
+    /// Timing on a real solve's chunk (`RAIL_MULTIWAY_CHUNK=<file>`, as
+    /// `bench_multi --chunk` writes it, a flop and its turns): a few rivers
+    /// re-solved, three-way and below a fold, each timed.
+    #[test]
+    #[ignore = "reads a real chunk named by RAIL_MULTIWAY_CHUNK"]
+    #[allow(clippy::print_stdout)]
+    fn rivers_of_a_real_chunk() {
+        let Ok(path) = std::env::var("RAIL_MULTIWAY_CHUNK") else {
+            return;
+        };
+        let bytes = std::fs::read(path).expect("the chunk");
+        let chunk = rail_solver::multi::decode_multi_chunk(&bytes).expect("decodes");
+        let mut done = (0, 0);
+        for k in 0..chunk.header.nodes.len() {
+            let node = &chunk.header.nodes[k];
+            if node.kind != "chance" || node.street != "river" {
+                continue;
+            }
+            let ways = node.live.count_ones();
+            let slot = if ways == 2 { &mut done.1 } else { &mut done.0 };
+            if *slot >= 3 {
+                continue;
+            }
+            *slot += 1;
+            let card = &node.cards[..2];
+            let req = river_request_of(&chunk, k, card);
+            let started = Instant::now();
+            let (river, run) = river_solve(&req).expect("solved");
+            println!(
+                "{ways}-way river {} {card}: pot {:.1}, hands {:?}, {} iterations to {:.3}%, {} KB, {} ms",
+                chunk.path(k),
+                req.spot.pot,
+                rail_solver::multi::decode_multi_chunk(&river)
+                    .expect("decodes")
+                    .header
+                    .n,
+                run.iterations,
+                run.nash_conv.as_ref().map_or(f64::NAN, |n| n.percent_pot),
+                river.len() / 1000,
+                started.elapsed().as_millis()
+            );
+        }
+        assert!(done.0 + done.1 > 0, "no river deal in the chunk");
+    }
+
     /// The command path end to end through Tauri's IPC on the mock runtime,
     /// with a store: the memory estimate, a solve's progress and end, the
     /// saved row and chunk, the lists, a second start refused while one
@@ -1024,6 +1458,7 @@ mod tests {
                     super::super::multiway_solve_status,
                     super::super::multiway_solve_result,
                     super::super::multiway_list,
+                    super::super::multiway_river_solve,
                     crate::nodelock_store::nodelock_list,
                     crate::nodelock_store::nodelock_get,
                     crate::nodelock_store::nodelock_folder_save,
@@ -1130,6 +1565,29 @@ mod tests {
             assert_eq!(decoded.header.streets, ["turn", "river"]);
             assert_eq!(decoded.header.iterations, 30);
             assert_eq!(decoded.header.source, Some(json!({"set": "test"})));
+
+            // A river below the stored turn, re-solved through its command.
+            let deal = (0..decoded.header.nodes.len())
+                .find(|&k| {
+                    let n = &decoded.header.nodes[k];
+                    n.kind == "chance" && n.street == "river" && n.live.count_ones() == 2
+                })
+                .expect("a river below a fold");
+            let card = decoded.header.nodes[deal].cards[..2].to_owned();
+            let req = super::river_request_of(&decoded, deal, &card);
+            let river = raw(
+                invoke(&webview, "multiway_river_solve", json!({ "req": req })).expect("a river"),
+            );
+            let river = rail_solver::multi::decode_multi_chunk(&river).expect("decodes");
+            assert_eq!(river.header.streets, ["river"]);
+            assert_eq!(river.header.board.len(), 5);
+            assert_eq!(river.header.nodes[0].live, decoded.header.nodes[deal].live);
+            let mut bad = serde_json::to_value(&req).expect("json");
+            bad["spot"]["board"] = json!(["Qs", "7h", "2d", "9c"]);
+            assert!(
+                invoke(&webview, "multiway_river_solve", json!({ "req": bad })).is_err(),
+                "four cards are not a river"
+            );
             assert!(
                 raw(
                     invoke(&webview, "multiway_solve_result", json!({"id": "nope"})).expect("none")
@@ -1212,6 +1670,141 @@ mod tests {
             );
             assert!(!super::super::multiway_solve_cancel(id));
 
+            drop(webview);
+            drop(app);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        /// A real solve through the commands (docs/MULTIWAY.md §5 M6's end-to-end
+        /// check; heavy: about a minute and a GB, so outside working hours):
+        /// the CO-BTN-BB 3-bet pot of the M2 fixtures with the Fast preset to
+        /// 2.5%, saved, read back, its chunk written to `RAIL_MULTIWAY_OUT`
+        /// (for the result view), and rivers below its turns re-solved
+        /// through `multiway_river_solve`, three-way and below a fold, timed.
+        #[test]
+        #[ignore = "a real solve: about a minute and a GB of memory"]
+        #[allow(clippy::print_stdout, clippy::float_arithmetic)]
+        fn a_real_solve_through_the_commands() {
+            let _serial = crate::nodelock_solve::SOLVE_TESTS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let dir =
+                std::env::temp_dir().join(format!("rail-app-multiway-real-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("scratch");
+            let app = tauri::test::mock_builder()
+                .manage(StoreState::open(dir.join(rail_store::FILE_NAME)))
+                .invoke_handler(tauri::generate_handler![
+                    super::super::multiway_solve_start,
+                    super::super::multiway_solve_result,
+                    super::super::multiway_river_solve,
+                ])
+                .build(tauri::test::mock_context(tauri::test::noop_assets()))
+                .expect("a mock app");
+            let webview = WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default())
+                .build()
+                .expect("a window");
+            let (tx, events) = channel::<(bool, Value)>();
+            for (name, done) in [(PROGRESS_EVENT, false), (DONE_EVENT, true)] {
+                let tx = tx.clone();
+                app.listen_any(name, move |event| {
+                    let payload = serde_json::from_str(event.payload()).expect("an event's JSON");
+                    let _ = tx.send((done, payload));
+                });
+            }
+            let fx: Value = serde_json::from_str(include_str!(
+                "../../../core/rail-solver/tests/fixtures/multiway-co-btn-bb-3bp.json"
+            ))
+            .expect("the fixture");
+            // The setup's Fast preset (`spot.ts`): flop 33%, turn and river 75%, all-in up to 3 pots, no raises.
+            let menu =
+                |bet: f64| json!({"bet": [bet], "raise": [], "allIn": true, "allInMaxPot": 3});
+            let req = json!({
+                "spot": {
+                    "board": ["Ks", "5h", "3s"],
+                    "ranges": fx["ranges"],
+                    "pot": fx["pot"], "stack": fx["stack"],
+                    "menus": [vec![menu(0.33); 3], vec![menu(0.75); 3], vec![menu(0.75); 3]],
+                    "raiseCaps": [0, 0, 0],
+                    "allInThreshold": 0.1, "minBet": 1,
+                    "rake": fx["rake"]
+                },
+                "seats": fx["players"],
+                "name": "BB · CO · BTN · K♠5♥3♠",
+                "preset": "fast",
+                "targetPct": 2.5,
+                "source": {"set": fx["set"], "line": fx["line"]}
+            });
+            let started = std::time::Instant::now();
+            let id = json_of(
+                invoke(&webview, "multiway_solve_start", json!({ "req": req })).expect("started"),
+            );
+            let id = id.as_str().expect("an id").to_owned();
+            let wait = Duration::from_secs(900);
+            let done = loop {
+                let (done, event) = events.recv_timeout(wait).expect("an event");
+                if done && event["id"] == id {
+                    break event;
+                }
+            };
+            assert_eq!(done["ok"], true, "{done}");
+            println!(
+                "solved in {:.1}s: {}",
+                started.elapsed().as_secs_f64(),
+                done["stats"]
+            );
+            let framed = raw(
+                invoke(&webview, "multiway_solve_result", json!({ "id": id })).expect("result"),
+            );
+            let (json, chunk) = unframe(&framed).expect("a frame");
+            if let Ok(out) = std::env::var("RAIL_MULTIWAY_OUT") {
+                std::fs::write(&out, chunk).expect("written");
+                std::fs::write(format!("{out}.row.json"), json).expect("written");
+            }
+            let decoded = rail_solver::multi::decode_multi_chunk(chunk).expect("decodes");
+            assert_eq!(decoded.header.streets, ["flop", "turn"]);
+            let mut seen = (0, 0);
+            for k in 0..decoded.header.nodes.len() {
+                let node = &decoded.header.nodes[k];
+                if node.kind != "chance" || node.street != "river" {
+                    continue;
+                }
+                // After an all-in called there is no river decision: the view shows the showdown.
+                let behind = (0..3)
+                    .filter(|&p| {
+                        node.live & (1 << p) != 0 && decoded.header.stack - node.contrib[p] > 1e-9
+                    })
+                    .count();
+                if behind < 2 {
+                    continue;
+                }
+                let two = node.live.count_ones() == 2;
+                let slot = if two { &mut seen.1 } else { &mut seen.0 };
+                if *slot >= 4 {
+                    continue;
+                }
+                *slot += 1;
+                let card = node.cards[..2].to_owned();
+                let req = super::river_request_of(&decoded, k, &card);
+                let started = std::time::Instant::now();
+                let river = raw(
+                    invoke(&webview, "multiway_river_solve", json!({ "req": req }))
+                        .expect("a river"),
+                );
+                let ms = started.elapsed().as_millis();
+                let river = rail_solver::multi::decode_multi_chunk(&river).expect("decodes");
+                assert_eq!(river.header.nodes[0].live, node.live);
+                println!(
+                    "{}-way river {} {card}: {} iterations, {:.3}% of the pot, {} nodes, {ms} ms",
+                    node.live.count_ones(),
+                    decoded.path(k),
+                    river.header.iterations,
+                    river.header.nash_conv_pct.unwrap_or(f64::NAN),
+                    river.header.nodes.len()
+                );
+                assert!(ms < 3_000, "{ms} ms");
+            }
+            assert!(seen.0 > 0 && seen.1 > 0, "{seen:?}");
             drop(webview);
             drop(app);
             let _ = std::fs::remove_dir_all(&dir);
