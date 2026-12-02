@@ -19,6 +19,9 @@
 //!   frame, `nodelock_store::frame`; no bytes while it is not solved).
 //! - `multiway_river_solve(req)`: one river below a stored turn, re-solved
 //!   when the result view opens it (§5 M6): its own small chunk.
+//! - `multiway_turn_solve(req)` / `multiway_turn_cancel(key)`: one turn
+//!   re-solved live with the user's finer turn and river sizes (§5 M7), on
+//!   the solve slot; progress as `multiway://turn-progress`.
 //! - `multiway_list()`: the Multiway tab's rows (the nodelock history
 //!   leaves them out). Open, rename, delete, move, folders (scope
 //!   `multiway`) and `.railsolve` files are the nodelock store's commands.
@@ -56,7 +59,9 @@ use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::commands::StoreState;
-use crate::nodelock_solve::{Running, SolveKind, release_warm, solve_share, total_memory_bytes};
+use crate::nodelock_solve::{
+    Running, SolveKind, release_warm, running_is, solve_share, total_memory_bytes,
+};
 use crate::nodelock_store::{NodeLockDto, frame, new_id, open};
 
 pub const PROGRESS_EVENT: &str = "multiway://progress";
@@ -889,6 +894,259 @@ pub async fn multiway_river_solve(req: RiverRequest) -> Result<Response, String>
     Ok(Response::new(chunk))
 }
 
+/* ---------------------------------------------------------- live turns - */
+
+/// Progress of a live turn: [`TurnProgress`].
+pub const TURN_PROGRESS_EVENT: &str = "multiway://turn-progress";
+
+/// What `multiway_turn_solve` takes: one turn below the stored flop,
+/// re-solved with the user's own (finer) turn and river sizes (§5 M7).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnRequest {
+    /// The caller's name for this solve (the solve, the deal, the card, the
+    /// sizes): its progress events carry it and `multiway_turn_cancel`
+    /// takes it.
+    pub key: String,
+    /// The turn: four cards, each seat's range where it is dealt (its reach,
+    /// 1,326 weights), the pot then (no one's), the chips behind, the turn's
+    /// and the river's menus and caps, the chunk's rake, and `folded` for a
+    /// seat already out.
+    pub spot: MultiSpotInput,
+    /// A name per seat, first to act first (the chunk's).
+    pub seats: Vec<String>,
+    /// Stop at this NashConv, % of the turn's pot (default [`TURN_TARGET_PCT`]).
+    #[serde(default)]
+    pub target_pct: Option<f64>,
+    /// At most this many iterations (default [`TURN_MAX_ITERATIONS`]).
+    #[serde(default)]
+    pub max_iterations: Option<u32>,
+    /// Worker threads (default all cores but one).
+    #[serde(default)]
+    pub threads: Option<usize>,
+}
+
+/// A live turn's accuracy: NashConv 1% of its pot, about a third of a
+/// percent a player - the Library's live turns stop at 0.5% (a heads-up
+/// exploitability, half a NashConv). Measured (§5 M7 as built): a 3-bet
+/// pot's turn in 3 s, a wide single-raised pot's in about 25 s.
+pub const TURN_TARGET_PCT: f64 = 1.0;
+pub const TURN_MAX_ITERATIONS: u32 = 400;
+const TURN_CHECK_EVERY: u32 = 10;
+/// The most a live turn may take (and never over two fifths of the memory):
+/// the sizes the view offers stay under it by far (0.3 GB for the default
+/// on a wide single-raised pot, 0.7 GB with a river raise too).
+pub const TURN_MEMORY_CAP: u64 = 2_000_000_000;
+/// How long a new live turn waits for the one it replaces to stop.
+const TURN_HANDOVER: Duration = Duration::from_secs(10);
+
+/// `multiway://turn-progress`: at most ten a second and at every measurement.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnProgress {
+    pub key: String,
+    pub iteration: u32,
+    /// The last measurement, % of the pot; null before the first.
+    pub percent_pot: Option<f64>,
+    pub elapsed_ms: f64,
+    pub target_pct: f64,
+    pub max_iterations: u32,
+}
+
+/// A live turn's key and cancel flag.
+type TurnJob = Option<(String, Arc<AtomicBool>)>;
+
+/// The live turn running now.
+fn turn_job() -> &'static Mutex<TurnJob> {
+    static JOB: OnceLock<Mutex<TurnJob>> = OnceLock::new();
+    JOB.get_or_init(|| Mutex::new(None))
+}
+
+/// The memory a live turn takes and the threads it runs on, or why it is
+/// refused: not four cards, seats that do not match, a tree over
+/// [`TURN_MEMORY_CAP`] or two fifths of this computer's memory.
+pub(crate) fn turn_check(req: &TurnRequest, total: Option<u64>) -> Result<(u64, usize), String> {
+    let board = parse_cards(&req.spot.board).map_err(|e| e.0)?;
+    if board.len() != 4 {
+        return Err("a live turn takes four board cards".to_owned());
+    }
+    if req.seats.len() != req.spot.ranges.len() {
+        return Err("a name for every seat, first to act first".to_owned());
+    }
+    let threads = req.threads.unwrap_or_else(default_threads).clamp(1, 256);
+    let bytes = req
+        .spot
+        .memory_estimate(Storage::F32, threads)
+        .map_err(|e| e.0)?;
+    let cap = total.map_or(TURN_MEMORY_CAP, |t| solve_share(t).min(TURN_MEMORY_CAP));
+    if bytes > cap {
+        return Err(format!(
+            "this turn needs about {}; a live turn may take {}. Choose fewer sizes.",
+            gb(bytes),
+            gb(cap)
+        ));
+    }
+    Ok((bytes, threads))
+}
+
+/// Takes the solve slot for a live turn. A live turn already running is
+/// asked to stop (the view asks for one turn at a time, the Library's rule)
+/// and this one waits for its slot; any other solve refuses it.
+fn take_turn_slot(key: &str, cancel: &Arc<AtomicBool>) -> Result<Running, String> {
+    let started = Instant::now();
+    loop {
+        match Running::begin(SolveKind::LiveTurn) {
+            Ok(running) => {
+                *turn_job().lock().unwrap_or_else(PoisonError::into_inner) =
+                    Some((key.to_owned(), Arc::clone(cancel)));
+                return Ok(running);
+            }
+            Err(_) if running_is(SolveKind::LiveTurn) && started.elapsed() < TURN_HANDOVER => {
+                if let Some((_, other)) = turn_job()
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .as_ref()
+                {
+                    other.store(true, Ordering::Relaxed);
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Solves one live turn on `threads` threads: its chunk (`streets: 1`, the
+/// turn stored, the river deals cut - a river is re-solved from it as from
+/// a stored turn; EVs net from the turn's start) and how the run went.
+/// "cancelled" when `cancel` was set.
+#[allow(clippy::float_arithmetic)]
+pub(crate) fn turn_solve(
+    req: &TurnRequest,
+    threads: usize,
+    cancel: &AtomicBool,
+    mut on_progress: impl FnMut(TurnProgress),
+) -> Result<(Vec<u8>, MultiRunResult), String> {
+    let game = req.spot.build().map_err(|e| e.0)?;
+    let mut solver = MultiSolver::new(
+        game,
+        MULTI_DCFR,
+        MultiConfig {
+            storage: Storage::F32,
+            threads,
+            sampling: None,
+        },
+    );
+    let target = req.target_pct.unwrap_or(TURN_TARGET_PCT).max(0.0);
+    let max_iterations = req.max_iterations.unwrap_or(TURN_MAX_ITERATIONS);
+    let options = MultiRunOptions {
+        target_percent: target,
+        max_iterations,
+        check_every: TURN_CHECK_EVERY,
+        ..MultiRunOptions::default()
+    };
+    let mut last = Instant::now()
+        .checked_sub(Duration::from_secs(1))
+        .unwrap_or_else(Instant::now);
+    let mut measured = None;
+    let run = solver.run(
+        &options,
+        |p| {
+            let new_figure = p.percent_pot.is_some() && p.percent_pot != measured;
+            if new_figure || last.elapsed() >= Duration::from_millis(100) {
+                last = Instant::now();
+                measured = p.percent_pot;
+                on_progress(TurnProgress {
+                    key: req.key.clone(),
+                    iteration: p.iteration,
+                    percent_pot: p.percent_pot,
+                    elapsed_ms: p.elapsed_s * 1000.0,
+                    target_pct: target,
+                    max_iterations,
+                });
+            }
+        },
+        cancel,
+    );
+    if run.stopped_by == MultiStoppedBy::Cancelled {
+        return Err("cancelled".to_owned());
+    }
+    let chunk = encode_multi_chunk(
+        &mut solver,
+        &MultiChunkInput {
+            spot: &req.spot,
+            seats: &req.seats,
+            run: Some(&run),
+            streets: 1,
+            dcfr: MULTI_DCFR,
+            source: None,
+        },
+    )
+    .map_err(|e| e.0)?;
+    Ok((chunk, run))
+}
+
+/// Re-solves one turn below a stored flop with the user's own turn and
+/// river sizes (docs/MULTIWAY.md §5 M7, the Library's live turns): the
+/// turn's own `RMWY` chunk (the turn stored, rivers re-solved from it by
+/// `multiway_river_solve`). Takes the solve slot - every core but one for
+/// a few seconds (tens on a wide single-raised pot) - so it waits for no
+/// other solve: one running refuses it; a live turn running is cancelled
+/// for this one. Progress as `multiway://turn-progress`; "cancelled" when
+/// `multiway_turn_cancel` (or the next live turn) stopped it.
+#[tauri::command]
+pub async fn multiway_turn_solve<R: Runtime>(
+    app: AppHandle<R>,
+    req: TurnRequest,
+) -> Result<Response, String> {
+    let started = Instant::now();
+    let (bytes, threads) = turn_check(&req, total_memory_bytes())?;
+    let (chunk, run) = tauri::async_runtime::spawn_blocking(move || {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let running = take_turn_slot(&req.key, &cancel)?;
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            turn_solve(&req, threads, &cancel, |p| {
+                let _ = app.emit(TURN_PROGRESS_EVENT, p);
+            })
+        }))
+        .unwrap_or_else(|_| Err("the live turn stopped unexpectedly".to_owned()));
+        {
+            let mut job = turn_job().lock().unwrap_or_else(PoisonError::into_inner);
+            if job.as_ref().is_some_and(|(_, c)| Arc::ptr_eq(c, &cancel)) {
+                *job = None;
+            }
+        }
+        drop(running);
+        outcome
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    log::info!(
+        "multiway turn: {} iterations, {:.3}% of the pot, {} MB estimated, {threads} threads, {} KB, {} ms",
+        run.iterations,
+        run.nash_conv.as_ref().map_or(f64::NAN, |n| n.percent_pot),
+        mb(bytes),
+        chunk.len() / 1000,
+        started.elapsed().as_millis()
+    );
+    Ok(Response::new(chunk))
+}
+
+/// Stops the live turn running now (`key`: only if it is that one); false
+/// when none runs.
+#[tauri::command]
+pub fn multiway_turn_cancel(key: Option<String>) -> bool {
+    turn_job()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|(k, _)| key.as_ref().is_none_or(|key| key == k))
+        .is_some_and(|(_, cancel)| {
+            cancel.store(true, Ordering::Relaxed);
+            true
+        })
+}
+
 /// A test's tiny three-way spot: a river, eight hands a seat.
 #[cfg(test)]
 pub(crate) fn tiny_spot_json(street_cards: &str) -> Value {
@@ -1225,6 +1483,276 @@ mod tests {
         assert!(river_solve(&bad).is_err());
     }
 
+    /// The live turn request the result view builds at a stored turn deal
+    /// (`app/src/solver/multiway/turn.ts`, `turnRequestOf`): the flop and
+    /// the turn card, each seat's reach at the deal, the pot then, the chips
+    /// behind of a seat still in, the user's turn and river menus and caps,
+    /// the chunk's threshold, minimum bet and rake, the seats already out.
+    #[allow(clippy::float_arithmetic)]
+    pub(crate) fn turn_request_of(
+        chunk: &rail_solver::multi::MultiChunk,
+        deal: usize,
+        card: &str,
+        menus: Vec<Vec<rail_solver::betting::BetMenu>>,
+        raise_caps: Vec<u32>,
+    ) -> TurnRequest {
+        let river = river_request_of(chunk, deal, card);
+        TurnRequest {
+            key: format!("test|{deal}|{card}"),
+            spot: MultiSpotInput {
+                menus,
+                raise_caps: Some(raise_caps),
+                ..river.spot
+            },
+            seats: river.seats,
+            target_pct: None,
+            max_iterations: None,
+            threads: Some(2),
+        }
+    }
+
+    /// A flop solve with every street stored, solved far: the turns to
+    /// re-solve and the values to meet.
+    fn stored_flop() -> rail_solver::multi::MultiChunk {
+        // The tiny spot's flop kept small: no raises, one bet on the flop
+        // (a seat can fold there) and the turn, no all-in after the flop,
+        // the river checked down.
+        let mut input = spot("Qs7h2d");
+        input.raise_caps = Some(vec![0, 0, 0]);
+        for (street, menus) in input.menus.iter_mut().enumerate().skip(1) {
+            for menu in menus {
+                menu.all_in = false;
+                if street == 2 {
+                    menu.bet.clear();
+                }
+            }
+        }
+        let started = Instant::now();
+        let (counts, _) = input.counts().expect("counted");
+        let mut solver = MultiSolver::new(
+            input.build().expect("a game"),
+            MULTI_DCFR,
+            MultiConfig {
+                storage: Storage::F64,
+                threads: 4,
+                sampling: None,
+            },
+        );
+        solver.iterate(400);
+        eprintln!(
+            "stored flop: {} nodes, {} entries, {:.1} s",
+            counts.nodes,
+            counts.entries,
+            started.elapsed().as_secs_f64()
+        );
+        let seats = vec!["BB".to_owned(), "UTG".to_owned(), "BTN".to_owned()];
+        let bytes = encode_multi_chunk(
+            &mut solver,
+            &MultiChunkInput {
+                spot: &input,
+                seats: &seats,
+                run: None,
+                streets: 2,
+                dcfr: MULTI_DCFR,
+                source: None,
+            },
+        )
+        .expect("encoded");
+        rail_solver::multi::decode_multi_chunk(&bytes).expect("decoded")
+    }
+
+    /// A turn deal of the stored chunk with `live` seats in and chips behind,
+    /// and a card that leads to a decision there.
+    fn turn_deal(chunk: &rail_solver::multi::MultiChunk, live: u32) -> (usize, String, usize) {
+        let nodes = &chunk.header.nodes;
+        let reach = |k: usize| -> f64 { chunk.ranges(k).iter().flatten().sum() };
+        let mut deals: Vec<usize> = (0..nodes.len())
+            .filter(|&k| {
+                nodes[k].kind == "chance"
+                    && nodes[k].street == "turn"
+                    && nodes[k].live.count_ones() == live
+            })
+            .collect();
+        // The most reached first: a line the flop's solve plays often is solved as far.
+        deals.sort_by(|&a, &b| reach(b).total_cmp(&reach(a)));
+        deals
+            .into_iter()
+            .find_map(|deal| {
+                let node = &nodes[deal];
+                node.children.iter().enumerate().find_map(|(edge, &c)| {
+                    let c = usize::try_from(c).ok()?;
+                    (nodes[c].kind == "action")
+                        .then(|| (deal, node.cards[2 * edge..2 * edge + 2].to_owned(), c))
+                })
+            })
+            .expect("a turn deal")
+    }
+
+    /// A turn re-solved live from the stored flop with the stored turn's own
+    /// menus meets the stored turn: each seat's value where the turn starts
+    /// within 1% of the pot heads-up below a flop fold, 1.5% three-way (an
+    /// equilibrium of the subgame, not necessarily the one the flop played
+    /// into; measured 0.04% and 0.5%), the chunk the turn only
+    /// (its river deals cut), EVs net from the turn, the folded seat out at
+    /// the root and without an EV, and the rivers below it re-solve as a
+    /// stored turn's do.
+    #[test]
+    #[allow(clippy::float_arithmetic)]
+    fn a_live_turn_meets_the_stored_turn() {
+        let chunk = stored_flop();
+        let h = &chunk.header;
+        for (live, tolerance) in [(2_u32, 0.01), (3, 0.015)] {
+            let (deal, card, child) = turn_deal(&chunk, live);
+            let node = h.nodes[deal].clone();
+            let req = turn_request_of(
+                &chunk,
+                deal,
+                &card,
+                h.tree.menus[1..].to_vec(),
+                h.tree.raise_caps[1..].to_vec(),
+            );
+            assert_eq!(req.spot.board.len(), 4);
+            turn_check(&req, Some(64_000_000_000)).expect("fits");
+            let mut events = 0;
+            let (bytes, run) = turn_solve(
+                &TurnRequest {
+                    target_pct: Some(0.2),
+                    max_iterations: Some(1500),
+                    ..req.clone()
+                },
+                2,
+                &AtomicBool::new(false),
+                |p| {
+                    assert_eq!(p.key, req.key);
+                    events += 1;
+                },
+            )
+            .expect("solved");
+            assert!(events > 0);
+            assert!(run.nash_conv.as_ref().expect("measured").percent_pot <= 0.2);
+            let turn = rail_solver::multi::decode_multi_chunk(&bytes).expect("decodes");
+            assert_eq!(turn.header.streets, ["turn"], "the turn only");
+            assert_eq!(turn.header.board.len(), 4);
+            assert_eq!(turn.header.nodes[0].live, node.live, "who is in");
+            assert_eq!(turn.header.nodes[0].contrib, vec![0.0; 3]);
+            assert!((turn.header.pot - req.spot.pot).abs() < 1e-9);
+            assert!(
+                turn.header
+                    .nodes
+                    .iter()
+                    .filter(|n| n.kind == "chance")
+                    .all(|n| n.street == "river" && n.children.is_empty()),
+                "river deals cut"
+            );
+            let skip = rail_solver::cards::card_index(&card).expect("a card");
+            for p in 0..3 {
+                let has = turn.data[0].as_ref().expect("a decision").ev[p].is_some();
+                assert_eq!(
+                    has,
+                    node.live & (1 << p) != 0,
+                    "seat {p}: an EV only while in"
+                );
+                if !has {
+                    continue;
+                }
+                let stored = mean_ev(&chunk, child, p, 0.0, skip);
+                let live_ev = mean_ev(&turn, 0, p, -node.contrib[p], skip);
+                eprintln!(
+                    "{live}-way turn {card}, seat {p}: stored {stored:.3}, live {live_ev:.3}, pot {}",
+                    req.spot.pot
+                );
+                assert!(
+                    (stored - live_ev).abs() < tolerance * req.spot.pot,
+                    "{live}-way, seat {p}: stored {stored:.3} vs live {live_ev:.3}, pot {}",
+                    req.spot.pot
+                );
+            }
+            // A river below the live turn: re-solved from it as from a stored turn.
+            let river_deal = (0..turn.header.nodes.len())
+                .find(|&k| turn.header.nodes[k].kind == "chance")
+                .expect("a river deal");
+            let river_card = turn.header.nodes[river_deal].cards[0..2].to_owned();
+            let river = river_request_of(&turn, river_deal, &river_card);
+            assert_eq!(river.spot.board.len(), 5);
+            assert_eq!(
+                river.spot.folded,
+                (0..3)
+                    .filter(|p| node.live & (1 << p) == 0)
+                    .collect::<Vec<_>>()
+            );
+            river_solve(&river).expect("a river below the live turn");
+        }
+    }
+
+    /// Refused: not four cards, seats that do not match, a tree over the
+    /// memory; a live turn waits for no other solve, replaces a live turn
+    /// running, and stops when cancelled.
+    #[test]
+    fn live_turn_refusals_and_the_slot() {
+        let _turns = crate::nodelock_solve::SOLVE_TESTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let input = spot("Qs7h2d9c");
+        let req = TurnRequest {
+            key: "a".to_owned(),
+            spot: input.clone(),
+            seats: vec!["BB".to_owned(), "UTG".to_owned(), "BTN".to_owned()],
+            target_pct: None,
+            max_iterations: None,
+            threads: Some(1),
+        };
+        let (bytes, _) = turn_check(&req, Some(64_000_000_000)).expect("fits");
+        assert!(bytes > 0);
+        let mut five = req.clone();
+        five.spot = spot("Qs7h2d9c3c");
+        assert!(
+            turn_check(&five, None)
+                .expect_err("five cards")
+                .contains("four")
+        );
+        let mut seats = req.clone();
+        seats.seats.pop();
+        assert!(turn_check(&seats, None).is_err());
+        // Two fifths of a memory a little over the estimate's: refused, by name.
+        let refusal = turn_check(&req, Some(bytes * 2)).expect_err("over the memory");
+        assert!(refusal.contains("Choose fewer sizes"), "{refusal}");
+
+        // Another kind of solve running: refused at once.
+        let other = Running::begin(SolveKind::Multiway).expect("the slot");
+        let cancel = Arc::new(AtomicBool::new(false));
+        let refusal = take_turn_slot("a", &cancel).expect_err("another solve runs");
+        assert!(refusal.contains("multiway solve is running"), "{refusal}");
+        drop(other);
+
+        // A live turn running: the next one stops it and takes its place.
+        let first = take_turn_slot("a", &cancel).expect("the slot");
+        assert!(
+            Running::begin(SolveKind::Nodelock)
+                .expect_err("a live turn runs")
+                .contains("turn is being re-solved")
+        );
+        assert!(!multiway_turn_cancel(Some("b".to_owned())), "not that one");
+        let next = std::thread::spawn(|| {
+            let cancel = Arc::new(AtomicBool::new(false));
+            take_turn_slot("b", &cancel).map(|running| (running, cancel))
+        });
+        let started = Instant::now();
+        while !cancel.load(Ordering::Relaxed) {
+            assert!(started.elapsed() < Duration::from_secs(5), "asked to stop");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        drop(first);
+        let (second, second_cancel) = next.join().expect("joined").expect("the slot");
+        assert!(multiway_turn_cancel(Some("b".to_owned())));
+        assert!(second_cancel.load(Ordering::Relaxed));
+        // A cancelled run answers "cancelled", no chunk.
+        let stopped = turn_solve(&req, 1, &AtomicBool::new(true), |_| {});
+        assert_eq!(stopped.expect_err("cancelled"), "cancelled");
+        *turn_job().lock().unwrap_or_else(PoisonError::into_inner) = None;
+        drop(second);
+        assert!(!multiway_turn_cancel(None));
+    }
+
     /// The M3 fixture chunk (`core/rail-solver/tests/fixtures/multiway-chunk.bin`,
     /// a three-way flop stored as the app stores it) and the river the view
     /// asks for below its first turn fold: the request (`river_request_of`,
@@ -1292,6 +1820,106 @@ mod tests {
         );
     }
 
+    /// The view's default finer sizes (`LIVE_TURN_SIZES` in `turn.ts`) as
+    /// menus for every seat of `chunk`: turn 33/75/125% and a 75% raise,
+    /// river 33/75/125%, all-in on both up to the stored turn menu's limit
+    /// (3 pots when it has none); caps 1 and 0.
+    pub(crate) fn live_sizes(
+        chunk: &rail_solver::multi::MultiChunk,
+    ) -> (Vec<Vec<rail_solver::betting::BetMenu>>, Vec<u32>) {
+        let h = &chunk.header;
+        let turn_at = h.streets.iter().position(|s| s == "turn");
+        let max_pot = turn_at
+            .and_then(|k| h.tree.menus.get(k))
+            .and_then(|m| m.first())
+            .and_then(|m| m.all_in_max_pot)
+            .or(Some(3.0));
+        let menu = |raise: Vec<f64>| rail_solver::betting::BetMenu {
+            bet: vec![0.33, 0.75, 1.25],
+            raise,
+            all_in: true,
+            all_in_max_pot: max_pot,
+        };
+        (
+            vec![
+                vec![menu(vec![0.75]); h.players],
+                vec![menu(Vec::new()); h.players],
+            ],
+            vec![1, 0],
+        )
+    }
+
+    /// The M3 fixture chunk's first three-way turn deal with chips behind and
+    /// its last card, re-solved live with the default finer sizes: the
+    /// request (`turn_request_of`, which `turn.ts` builds the same way -
+    /// `appMultiwayTurn.test.ts` checks it against this file) and the turn's
+    /// chunk.
+    fn turn_fixture() -> (Value, Vec<u8>) {
+        let bytes = include_bytes!("../../../core/rail-solver/tests/fixtures/multiway-chunk.bin");
+        let chunk = rail_solver::multi::decode_multi_chunk(bytes).expect("the fixture decodes");
+        let deal = (0..chunk.header.nodes.len())
+            .find(|&k| {
+                let n = &chunk.header.nodes[k];
+                n.kind == "chance" && n.street == "turn" && n.live.count_ones() == 3
+            })
+            .expect("a three-way turn deal");
+        let node = &chunk.header.nodes[deal];
+        let card = node.cards[node.cards.len() - 2..].to_owned();
+        let (menus, caps) = live_sizes(&chunk);
+        let mut req = turn_request_of(&chunk, deal, &card, menus, caps);
+        req.key = format!("fixture|{deal}|{card}|33-75-125r75_33-75-125");
+        req.threads = None;
+        let (turn, _) = turn_solve(&req, 2, &AtomicBool::new(false), |_| {}).expect("solved");
+        (
+            json!({
+                "deal": deal,
+                "card": card,
+                "path": chunk.path(deal),
+                "sizes": "33-75-125r75_33-75-125",
+                "request": req,
+            }),
+            turn,
+        )
+    }
+
+    /// The turn fixture is what this build asks and answers (rewrite it with
+    /// `RAIL_MULTIWAY_FIXTURE=1 cargo test -p rail-app --lib turn_fixture`).
+    #[test]
+    fn the_turn_fixture_is_current() {
+        let (json, turn) = turn_fixture();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../core/rail-solver/tests/fixtures");
+        if std::env::var("RAIL_MULTIWAY_FIXTURE").is_ok() {
+            std::fs::write(
+                dir.join("multiway-turn.json"),
+                serde_json::to_string(&json).expect("json") + "\n",
+            )
+            .expect("written");
+            std::fs::write(dir.join("multiway-turn.bin"), &turn).expect("written");
+        }
+        let stored: Value = serde_json::from_slice(
+            &std::fs::read(dir.join("multiway-turn.json")).expect("the fixture"),
+        )
+        .expect("json");
+        for key in ["deal", "card", "path", "sizes"] {
+            assert_eq!(stored[key], json[key], "{key}");
+        }
+        for key in ["board", "menus", "raiseCaps", "pot", "stack"] {
+            assert_eq!(
+                stored["request"]["spot"][key], json["request"]["spot"][key],
+                "{key}"
+            );
+        }
+        let decoded = rail_solver::multi::decode_multi_chunk(
+            &std::fs::read(dir.join("multiway-turn.bin")).expect("the fixture"),
+        )
+        .expect("decodes");
+        assert_eq!(decoded.header.streets, ["turn"]);
+        let fresh = rail_solver::multi::decode_multi_chunk(&turn).expect("decodes");
+        assert_eq!(fresh.header.n, decoded.header.n);
+        assert_eq!(fresh.header.nodes.len(), decoded.header.nodes.len());
+    }
+
     /// One river request from a file (`RAIL_RIVER_REQ`, a `RiverRequest` as
     /// the view sends it) solved as the command solves it, the chunk written
     /// to `RAIL_RIVER_OUT`: the browser check of the result view (§5 M6)
@@ -1309,6 +1937,30 @@ mod tests {
             serde_json::from_slice(&std::fs::read(input).expect("the request")).expect("a request");
         let (chunk, _) = river_solve(&req).expect("solved");
         std::fs::write(output, chunk).expect("written");
+    }
+
+    /// One live turn request from a file (`RAIL_TURN_REQ`, a `TurnRequest`
+    /// as the view sends it) checked and solved as the command does it, the
+    /// chunk written to `RAIL_TURN_OUT` (or the refusal to `RAIL_TURN_OUT`
+    /// with `.err`): the browser check of live turns (§5 M7) answers
+    /// `multiway_turn_solve` with it.
+    #[test]
+    #[ignore = "reads RAIL_TURN_REQ, writes RAIL_TURN_OUT"]
+    fn turn_from_file() {
+        let (Ok(input), Ok(output)) = (
+            std::env::var("RAIL_TURN_REQ"),
+            std::env::var("RAIL_TURN_OUT"),
+        ) else {
+            return;
+        };
+        let req: TurnRequest =
+            serde_json::from_slice(&std::fs::read(input).expect("the request")).expect("a request");
+        let solved = turn_check(&req, total_memory_bytes())
+            .and_then(|(_, threads)| turn_solve(&req, threads, &AtomicBool::new(false), |_| {}));
+        match solved {
+            Ok((chunk, _)) => std::fs::write(output, chunk).expect("written"),
+            Err(error) => std::fs::write(format!("{output}.err"), error).expect("written"),
+        }
     }
 
     /// Timing on a real solve's chunk (`RAIL_MULTIWAY_CHUNK=<file>`, as
@@ -1354,6 +2006,82 @@ mod tests {
             );
         }
         assert!(done.0 + done.1 > 0, "no river deal in the chunk");
+    }
+
+    /// Timing on a real solve's chunk (`RAIL_MULTIWAY_CHUNK=<file>`, a flop
+    /// and its turns): live turns with the default finer sizes - three-way
+    /// checked to the turn, three-way after a flop bet called, heads-up
+    /// below a flop fold; two cards each - on every core but one, as the
+    /// command solves them, and a river below each re-solved from it.
+    /// Heavy on a wide single-raised pot (tens of seconds a turn, ~0.3 GB):
+    /// outside working hours.
+    #[test]
+    #[ignore = "reads a real chunk named by RAIL_MULTIWAY_CHUNK"]
+    #[allow(clippy::print_stdout)]
+    fn live_turns_of_a_real_chunk() {
+        let Ok(path) = std::env::var("RAIL_MULTIWAY_CHUNK") else {
+            return;
+        };
+        let bytes = std::fs::read(path).expect("the chunk");
+        let chunk = rail_solver::multi::decode_multi_chunk(&bytes).expect("decodes");
+        let nodes = &chunk.header.nodes;
+        let deals: Vec<usize> = (0..nodes.len())
+            .filter(|&k| nodes[k].kind == "chance" && nodes[k].street == "turn")
+            .collect();
+        let behind = |k: usize| {
+            (0..chunk.header.players)
+                .filter(|&p| nodes[k].live & (1 << p) != 0)
+                .all(|p| chunk.header.stack - nodes[k].contrib[p] > 1e-9)
+        };
+        let checked = deals.first().copied();
+        let called = deals
+            .iter()
+            .copied()
+            .find(|&k| nodes[k].live.count_ones() == 3 && nodes[k].contrib[0] > 0.0 && behind(k));
+        let heads_up = deals
+            .iter()
+            .copied()
+            .find(|&k| nodes[k].live.count_ones() == 2 && behind(k));
+        let (menus, caps) = live_sizes(&chunk);
+        let threads = default_threads();
+        for deal in [checked, called, heads_up].into_iter().flatten() {
+            let node = &nodes[deal];
+            for edge in [0, node.cards.len() / 2 - 1] {
+                let card = &node.cards[2 * edge..2 * edge + 2];
+                let req = turn_request_of(&chunk, deal, card, menus.clone(), caps.clone());
+                let req = TurnRequest {
+                    threads: None,
+                    ..req
+                };
+                let (estimate, _) = turn_check(&req, total_memory_bytes()).expect("fits");
+                let started = Instant::now();
+                let (turn, run) =
+                    turn_solve(&req, threads, &AtomicBool::new(false), |_| {}).expect("solved");
+                let ms = started.elapsed().as_millis();
+                let decoded = rail_solver::multi::decode_multi_chunk(&turn).expect("decodes");
+                let river_deal = (0..decoded.header.nodes.len())
+                    .find(|&k| decoded.header.nodes[k].kind == "chance")
+                    .expect("a river deal");
+                let river_card = decoded.header.nodes[river_deal].cards[..2].to_owned();
+                let river = river_request_of(&decoded, river_deal, &river_card);
+                let river_started = Instant::now();
+                let (_, river_run) = river_solve(&river).expect("a river below it");
+                println!(
+                    "{}-way turn {} {card}: pot {:.1}, hands {:?}, {} MB estimated, {} iterations to {:.3}%, {} KB, {ms} ms on {threads} threads; a river below it ({}): {} iterations, {} ms",
+                    node.live.count_ones(),
+                    chunk.path(deal),
+                    req.spot.pot,
+                    decoded.header.n,
+                    mb(estimate),
+                    run.iterations,
+                    run.nash_conv.as_ref().map_or(f64::NAN, |n| n.percent_pot),
+                    turn.len() / 1000,
+                    decoded.path(river_deal),
+                    river_run.iterations,
+                    river_started.elapsed().as_millis()
+                );
+            }
+        }
     }
 
     /// The command path end to end through Tauri's IPC on the mock runtime,
@@ -1459,6 +2187,8 @@ mod tests {
                     super::super::multiway_solve_result,
                     super::super::multiway_list,
                     super::super::multiway_river_solve,
+                    super::super::multiway_turn_solve,
+                    super::super::multiway_turn_cancel,
                     crate::nodelock_store::nodelock_list,
                     crate::nodelock_store::nodelock_get,
                     crate::nodelock_store::nodelock_folder_save,
@@ -1588,6 +2318,44 @@ mod tests {
                 invoke(&webview, "multiway_river_solve", json!({ "req": bad })).is_err(),
                 "four cards are not a river"
             );
+
+            // A live turn below a stored flop (the M3 fixture) with the finer
+            // sizes, through its command: progress under its key, the turn's chunk.
+            let (turn_tx, turn_events) = channel::<Value>();
+            app.listen_any(super::super::TURN_PROGRESS_EVENT, move |event| {
+                let payload = serde_json::from_str(event.payload()).expect("an event's JSON");
+                let _ = turn_tx.send(payload);
+            });
+            let flop = rail_solver::multi::decode_multi_chunk(include_bytes!(
+                "../../../core/rail-solver/tests/fixtures/multiway-chunk.bin"
+            ))
+            .expect("the M3 fixture");
+            let (turn_deal, turn_card, _) = super::turn_deal(&flop, 3);
+            let (menus, caps) = super::live_sizes(&flop);
+            let turn_req = super::turn_request_of(&flop, turn_deal, &turn_card, menus, caps);
+            let turn = raw(
+                invoke(&webview, "multiway_turn_solve", json!({ "req": turn_req }))
+                    .expect("a live turn"),
+            );
+            let turn = rail_solver::multi::decode_multi_chunk(&turn).expect("decodes");
+            assert_eq!(turn.header.streets, ["turn"]);
+            assert_eq!(turn.header.board.len(), 4);
+            let progress = turn_events.recv_timeout(WAIT).expect("its progress");
+            assert_eq!(progress["key"], json!(turn_req.key));
+            assert!(progress["iteration"].as_u64().is_some(), "{progress}");
+            let mut bad = serde_json::to_value(&turn_req).expect("json");
+            bad["spot"]["board"] = json!(["Ks", "5h", "3s"]);
+            assert!(
+                invoke(&webview, "multiway_turn_solve", json!({ "req": bad })).is_err(),
+                "three cards are not a turn"
+            );
+            assert_eq!(
+                json_of(
+                    invoke(&webview, "multiway_turn_cancel", json!({"key": null})).expect("cancel")
+                ),
+                false,
+                "none runs"
+            );
             assert!(
                 raw(
                     invoke(&webview, "multiway_solve_result", json!({"id": "nope"})).expect("none")
@@ -1628,6 +2396,12 @@ mod tests {
             assert!(
                 nodelock.to_string().contains("multiway solve is running"),
                 "{nodelock}"
+            );
+            let turn = invoke(&webview, "multiway_turn_solve", json!({ "req": turn_req }))
+                .expect_err("no live turn while a multiway solve runs");
+            assert!(
+                turn.to_string().contains("multiway solve is running"),
+                "{turn}"
             );
             loop {
                 let (done, event) = events.recv_timeout(WAIT).expect("an event");

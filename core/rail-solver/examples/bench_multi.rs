@@ -99,17 +99,53 @@ fn main() {
         })
         .collect();
     let seats = ranges.len();
+    let board_cards = split_cards(&board).into_iter().collect::<Vec<CardInput>>();
+    let streets = 6 - board_cards.len();
+    // `--bets 0.33,0.75,1.25:0.33,0.75` and `--raises 0.75:`: a street each
+    // from the board's (a turn board: the turn's and the river's), a raise
+    // cap of 1 where a street has raise sizes (M7's live turns).
+    let parse_street = |text: &str| -> Vec<f64> {
+        text.split(',')
+            .filter(|x| !x.is_empty())
+            .map(|x| x.parse().unwrap())
+            .collect()
+    };
+    let (menus, raise_caps) = if let Some(bets) = arg(&args, "--bets") {
+        let bets: Vec<Vec<f64>> = bets.split(':').map(parse_street).collect();
+        let raises: Vec<Vec<f64>> = arg(&args, "--raises").map_or_else(
+            || vec![Vec::new(); streets],
+            |r| r.split(':').map(parse_street).collect(),
+        );
+        assert_eq!(bets.len(), streets, "--bets: a list per street");
+        let menus = (0..streets)
+            .map(|k| {
+                let mut m = menu(&bets[k]);
+                m.raise = raises.get(k).cloned().unwrap_or_default();
+                vec![m; seats]
+            })
+            .collect::<Vec<_>>();
+        let caps = (0..streets)
+            .map(|k| u32::from(raises.get(k).is_some_and(|r| !r.is_empty())))
+            .collect::<Vec<_>>();
+        (menus, caps)
+    } else {
+        (
+            vec![
+                vec![menu(&flop); seats],
+                vec![menu(&[0.75]); seats],
+                vec![menu(&[0.75]); seats],
+            ][3 - streets..]
+                .to_vec(),
+            vec![0; streets],
+        )
+    };
     let input = MultiSpotInput {
-        board: split_cards(&board).into_iter().collect::<Vec<CardInput>>(),
+        board: board_cards,
         ranges,
         pot: fx["pot"].as_f64().unwrap(),
         stack: fx["stack"].as_f64().unwrap(),
-        menus: vec![
-            vec![menu(&flop); seats],
-            vec![menu(&[0.75]); seats],
-            vec![menu(&[0.75]); seats],
-        ],
-        raise_caps: Some(vec![0, 0, 0]),
+        menus,
+        raise_caps: Some(raise_caps),
         all_in_threshold: Some(0.1),
         min_bet: Some(1.0),
         rake: Some(Rake {

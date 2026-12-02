@@ -78,7 +78,9 @@
 //! - three-way solves on this computer ([`multiway_solve`], docs/MULTIWAY.md
 //!   §5 M4): the Multiway tab's solves, one at a time with the nodelock's,
 //!   kept as `node_locks` rows of the set `multiway`; a river below a
-//!   stored turn re-solved when opened (`multiway_river_solve`, §5 M6).
+//!   stored turn re-solved when opened (`multiway_river_solve`, §5 M6); a
+//!   turn re-solved live with finer sizes on the solve slot
+//!   (`multiway_turn_solve`, §5 M7).
 
 use std::sync::Mutex;
 
@@ -604,6 +606,8 @@ pub fn run() {
         multiway_solve::multiway_solve_result,
         multiway_solve::multiway_list,
         multiway_solve::multiway_river_solve,
+        multiway_solve::multiway_turn_solve,
+        multiway_solve::multiway_turn_cancel,
         dev::dev_pick_file,
         dev::convert_file,
     ]);
@@ -810,6 +814,8 @@ pub fn run() {
         multiway_solve::multiway_solve_result,
         multiway_solve::multiway_list,
         multiway_solve::multiway_river_solve,
+        multiway_solve::multiway_turn_solve,
+        multiway_solve::multiway_turn_cancel,
     ]);
 
     let app = builder

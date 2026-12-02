@@ -57,7 +57,8 @@ fn jobs() -> &'static Mutex<HashMap<String, Job>> {
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// Which solve runs on this computer now: none, a nodelock (a Custom
-/// solve is one) or a multiway solve. One at a time, whichever kind.
+/// solve is one), a multiway solve or a multiway live turn (a few seconds
+/// on every core, docs/MULTIWAY.md §5 M7). One at a time, whichever kind.
 static RUNNING: AtomicU8 = AtomicU8::new(0);
 
 /// The command tests of the nodelock and multiway solves start real solves
@@ -72,6 +73,8 @@ pub(crate) enum SolveKind {
     /// A nodelock, or a Custom solve (a nodelock with no locks).
     Nodelock = 1,
     Multiway = 2,
+    /// A multiway turn re-solved live with finer sizes (§5 M7).
+    LiveTurn = 3,
 }
 
 /// The one solve running now; clears it when dropped: at the end of the
@@ -87,6 +90,9 @@ impl Running {
             Err(running) if running == SolveKind::Multiway as u8 => {
                 Err("a multiway solve is running: wait for it to finish or cancel it".to_owned())
             }
+            Err(running) if running == SolveKind::LiveTurn as u8 => {
+                Err("a multiway turn is being re-solved: wait a moment or cancel it".to_owned())
+            }
             Err(_) if kind == SolveKind::Nodelock => {
                 Err("a nodelock solve is already running".to_owned())
             }
@@ -96,6 +102,11 @@ impl Running {
             ),
         }
     }
+}
+
+/// Whether the solve running now is of `kind`.
+pub(crate) fn running_is(kind: SolveKind) -> bool {
+    RUNNING.load(Ordering::Acquire) == kind as u8
 }
 
 impl Drop for Running {
