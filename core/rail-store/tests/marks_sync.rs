@@ -93,7 +93,7 @@ fn migration_33_keeps_every_mark_and_marks_it_dirty() {
                VALUES ('hands', 'BTN', '{{}}', {T}), ('reports', 'All', '{{\"a\":1}}', 3);"
         ))
         .expect("old rows");
-        assert_eq!(migrate::migrate(&mut conn).expect("migrate"), [33]);
+        assert_eq!(migrate::migrate_to(&mut conn, 33).expect("migrate"), [33]);
     }
     let notes = raw(
         &path,

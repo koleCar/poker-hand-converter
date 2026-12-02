@@ -178,3 +178,17 @@ export function isAdminRefusal(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return code === "42501" || message.includes("admin only");
 }
+
+/**
+ * Free, or Pro until an instant (null: no end): the account's plan as an
+ * admin grant (`20271201100000_admin_edit_user.sql`). Refused for an account
+ * that pays through Stripe.
+ */
+export function adminSetPlan(id: string, plan: "free" | "pro", until: string | null): Promise<void> {
+  return rpc<void>("admin_set_plan", { p_id: id, p_plan: plan, p_until: until });
+}
+
+/** Rename an account (set_username's checks, past "chosen once"). */
+export function adminSetUsername(id: string, username: string): Promise<string> {
+  return rpc<string>("admin_set_username", { p_id: id, p_username: username });
+}

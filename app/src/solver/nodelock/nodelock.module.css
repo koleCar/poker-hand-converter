@@ -30,6 +30,21 @@
   animation: spin 0.9s linear infinite;
 }
 
+/* The Multiway tab's "3" (docs/MULTIWAY.md §5 M5, MW-A). */
+.tabThree {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 17px;
+  block-size: 17px;
+  padding: 0 4px;
+  border-radius: var(--radius-1);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
 /* A locked action's lock (§7.3): after its label on the strip and in the panel. */
 .mark {
   display: inline-flex;

@@ -374,7 +374,7 @@ function NumberField({ label, unit, value, onChange }: { label: string; unit: st
 }
 
 /** The flop: three cards picked on a 4×13 deck, in the order clicked; a click on a picked one takes it back. */
-function BoardPicker({ board, onBoard }: { board: string[]; onBoard: (board: string[]) => void }) {
+export function BoardPicker({ board, onBoard }: { board: string[]; onBoard: (board: string[]) => void }) {
   const c = useT().nodelock.customSolver;
   // High card first, as a flop is read.
   const byRank = (cards: string[]) => [...cards].sort((a, b) => RANKS.indexOf(a[0]) - RANKS.indexOf(b[0]) || SUITS.indexOf(a[1]) - SUITS.indexOf(b[1]));
@@ -588,7 +588,7 @@ function LibraryPicker({ player, onLine, onRange }: { player: 0 | 1; onLine: (li
 }
 
 /** Saved ranges: use one for this player, delete one, or save this player's range under a name. */
-function PresetMenu({ weights, position, onRange }: { weights: readonly number[]; position: string; onRange: (weights: number[]) => void }) {
+export function PresetMenu({ weights, position, onRange }: { weights: readonly number[]; position: string; onRange: (weights: number[]) => void }) {
   const c = useT().nodelock.customSolver;
   const [open, setOpen] = useState(false);
   const [presets, setPresets] = useState<RangePreset[] | null>(null);

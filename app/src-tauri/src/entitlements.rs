@@ -444,6 +444,10 @@ pub struct EntitlementsDto {
     pub hand_cap: Option<u64>,
     /// The server's reason (`subscription`, `grace`, `granted`, ...).
     pub server_reason: Option<String>,
+    /// An admin's grant on this account (Pro with no subscription), and when
+    /// it ends (ISO time; `None`: no end). Shown even while plans are open.
+    pub granted: bool,
+    pub granted_until: Option<String>,
     pub offline_grace_days: Option<u32>,
     /// (Free tier) The day's caps (`None`: unlimited, or not known) and
     /// usage, from this account's last answer; the counts are of the day
@@ -472,6 +476,10 @@ fn status<R: Runtime>(app: &AppHandle<R>, state: &EntitlementsState) -> Entitlem
         hands_stored: account.as_ref().map(|a| a.entitlements.hands_stored),
         hand_cap: account.as_ref().and_then(|a| a.entitlements.hand_cap),
         server_reason: account.as_ref().map(|a| a.entitlements.reason.clone()),
+        granted: account.as_ref().is_some_and(|a| a.entitlements.granted),
+        granted_until: account
+            .as_ref()
+            .and_then(|a| a.entitlements.granted_until.clone()),
         offline_grace_days: account.as_ref().map(|a| a.entitlements.offline_grace_days),
         daily_hand_cap: account.as_ref().and_then(|a| a.entitlements.daily_hand_cap),
         hands_today: account

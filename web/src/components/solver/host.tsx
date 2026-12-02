@@ -67,6 +67,22 @@ export interface SolverHost {
    * flop, and its chunk is the spot's "library" solve (GTO of that spot).
    */
   custom?: SolverCustom;
+  /**
+   * The desktop app's Multiway tab (docs/MULTIWAY.md §5 M5): what shows where
+   * a preflop line ends multiway, in place of the library's notice (which it
+   * may repeat) - the app's door to solving the spot on this computer. None
+   * (the web): the notice alone.
+   */
+  multiway?: (end: SolverMultiwayEnd) => ReactNode;
+}
+
+/** A preflop line that ends with more than two players at the flop. */
+export interface SolverMultiwayEnd {
+  /** The chart set and the line key, as the view names them. */
+  set: string;
+  line: string;
+  /** Who sees the flop, in the set's preflop order. */
+  players: readonly string[];
 }
 
 /** A custom spot's solve, shown as the library shows a flop. */

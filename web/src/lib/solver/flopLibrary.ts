@@ -34,6 +34,7 @@
  */
 
 import { decodeSolution, encodeSolution, SOLVER_VERSION, SolutionFormatError, utf8Decode, utf8Encode } from "./format";
+import { isMultiwayChunk } from "./multiway";
 import type { SolveResult } from "./solve";
 import type { CustomTree } from "./customSpot";
 
@@ -131,6 +132,11 @@ export function encodeChunk(header: FlopChunkHeader, result: SolveResult): Uint8
 /** Reads only a chunk's header (cheap: no per-hand arrays). */
 export function chunkHeader(input: Uint8Array | ArrayBuffer): FlopChunkHeader {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (isMultiwayChunk(bytes)) {
+    // A three-way solve (`multiway.ts`): the Multiway tab reads it, never a heads-up view.
+    const players = bytes.length >= 8 ? bytes[6] | (bytes[7] << 8) : 0;
+    throw new FlopChunkFormatError(`a ${players}-player multiway chunk, not a heads-up flop chunk`);
+  }
   if (bytes.length < 12 || MAGIC.some((b, k) => bytes[k] !== b)) {
     throw new FlopChunkFormatError("not a flop library chunk");
   }

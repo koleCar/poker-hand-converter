@@ -1,0 +1,682 @@
+/* The Multiway tab (docs/MULTIWAY.md §5 M5; canvas ideas-multiway MW-A…E):
+   the Library's door, the setup, the progress. On the Custom solver's form
+   (`custom.module.css`) and the library's controls. */
+
+.seatA,
+.seatB,
+.seatC {
+  --seat: var(--chart-check);
+}
+.seatB {
+  --seat: var(--chart-bet-small);
+}
+.seatC {
+  --seat: var(--chart-call);
+}
+
+/* ---------------------------------------------------------------- the door */
+
+.door {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 18px;
+  align-items: center;
+  margin: var(--space-4) 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--surface-raised);
+}
+
+.doorText {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.doorText p,
+.message {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.doorActs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.quiet {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- the seats */
+
+.seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.seat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--surface-inset);
+  color: var(--text-primary);
+  text-align: start;
+  font: inherit;
+}
+
+button.seat {
+  cursor: pointer;
+}
+
+button.seat:hover {
+  border-color: var(--border-strong);
+}
+
+.seat[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--surface-raised-2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-border) 16%, transparent);
+}
+
+.order {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--seat) 26%, transparent);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.seatText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: var(--font-size-xs);
+  line-height: 1.3;
+}
+
+.seatText b {
+  font-size: var(--font-size-sm);
+}
+
+.seatText span {
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mini {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(13, 5px);
+  gap: 1px;
+}
+
+.mini i {
+  display: block;
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 1px;
+  background: var(--surface-hover);
+}
+
+.mini i[data-w] {
+  background: color-mix(in srgb, var(--seat) calc(25% + var(--w) * 75%), var(--surface-hover));
+}
+
+/* ---------------------------------------------------------------- the setup */
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  block-size: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+  background: var(--surface-inset);
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.pill b {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.pillQuiet {
+  border-style: dashed;
+  color: var(--text-tertiary);
+}
+
+.gap {
+  flex: 1 1 auto;
+}
+
+.streets {
+  display: grid;
+  grid-template-columns: 4rem repeat(3, minmax(0, 1fr));
+  gap: 6px 10px;
+  align-items: center;
+  font-size: var(--font-size-xs);
+}
+
+.streetHead {
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+.streetKind {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  block-size: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-2);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.chipAllIn {
+  background: color-mix(in srgb, var(--chart-allin) 30%, var(--surface-raised));
+}
+
+.chipNone {
+  border: 1px dashed var(--border-default);
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+.sizeInput {
+  inline-size: 3.2rem;
+}
+
+/* the memory line: the estimate's bar against the computer's memory, the tick at two fifths */
+.meter {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 16rem;
+}
+
+.meterBar {
+  position: relative;
+  block-size: 6px;
+  border-radius: 3px;
+  background: var(--control-track);
+}
+
+.meterFill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  max-inline-size: 100%;
+  border-radius: 3px;
+  background: var(--accent-bg);
+}
+
+.meterTick {
+  position: absolute;
+  inset-block: -2px;
+  inline-size: 2px;
+  background: var(--text-tertiary);
+}
+
+.meterBad .meterFill {
+  background: var(--danger-fg);
+}
+
+.meterText {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.meterBad .meterText:first-child {
+  color: var(--danger-fg);
+}
+
+.notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.noticeWarn {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.noticeBad {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+/* ---------------------------------------------------------------- the progress */
+
+.progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  gap: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-4);
+  background: var(--surface-raised);
+}
+
+.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.progressMain {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.progressTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+
+.bar {
+  block-size: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--control-track);
+}
+
+.barFill {
+  display: block;
+  block-size: 100%;
+  border-radius: 4px;
+  background: var(--accent-bg);
+}
+
+.barBusy {
+  inline-size: 30%;
+  background: linear-gradient(90deg, transparent, var(--accent-bg), transparent);
+  animation: slide 1.4s ease-in-out infinite;
+}
+
+@keyframes slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barBusy {
+    animation: none;
+  }
+}
+
+.spark {
+  display: block;
+  inline-size: 100%;
+  block-size: 150px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--surface-inset);
+}
+
+.sparkLine {
+  fill: none;
+  stroke: var(--accent-fg);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.sparkTarget {
+  stroke: var(--success-fg);
+  stroke-dasharray: 4 4;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  align-content: start;
+  margin: 0;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  margin: 0;
+}
+
+.stat dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat dt {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-2xs);
+}
+
+.statWide {
+  grid-column: 1 / -1;
+}
+
+.statWide dd {
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  block-size: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badgeOk {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+
+.badgeWarn {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.badgeBad {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.evs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ev {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  block-size: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 3px solid var(--seat);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.ev b {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.page {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+/* ------------------------------------------------- the result view (§5 M6) */
+
+.result {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+/* A decision's card: the seat's colour down its edge. */
+.seatCard {
+  border-inline-start: 3px solid var(--seat);
+}
+
+/* A fold that leaves two: the hand goes on heads-up. */
+.headsUp {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-inline-size: 9rem;
+  padding: 8px 10px;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: transparent;
+  font-size: var(--font-size-xs);
+}
+
+.headsUp b {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.evActing {
+  background: var(--surface-raised-2);
+}
+
+.evOut {
+  opacity: 0.5;
+}
+
+.lockOff {
+  display: inline-flex;
+  cursor: not-allowed;
+}
+
+/* The Ranges tab: the three seats' ranges side by side. */
+.tri {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  min-inline-size: 0;
+}
+
+@media (max-width: 900px) {
+  .tri {
+    grid-template-columns: minmax(0, 1fr);
+    max-inline-size: 26rem;
+  }
+}
+
+.triCol {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.triOut {
+  opacity: 0.45;
+}
+
+.triHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.triHead b {
+  font-weight: var(--font-weight-semibold);
+}
+
+.triGrid {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 1px;
+  container-type: inline-size;
+}
+
+.triGrid span {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-raised);
+}
+
+.triGrid i {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: calc(var(--w, 0) * 100%);
+  background: color-mix(in srgb, var(--seat) 70%, transparent);
+}
+
+.triGrid em {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-tertiary);
+  font-size: clamp(6px, 2.4cqi, 10px);
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.triGrid span[data-on] em {
+  color: var(--text-primary);
+}
+
+/* Live turns (§5 M7): the turn's sizes bar under the strip, its editor, the strip's "live" tag. */
+.turnBar {
+  display: grid;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+
+.turnRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: var(--font-size-xs);
+}
+
+.turnLabel {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.turnSummary {
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.turnEditor {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.turnStreets {
+  grid-template-columns: 4rem repeat(2, minmax(0, 1fr));
+}
+
+.turnFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.turnBad {
+  color: var(--danger-fg);
+}
+
+.turnActions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.liveTag {
+  padding: 0 5px;
+  border-radius: var(--radius-2);
+  background: var(--accent-subtle);
+  color: var(--accent-on-subtle);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: 1.5;
+}

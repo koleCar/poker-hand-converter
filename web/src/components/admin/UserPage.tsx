@@ -9,6 +9,7 @@ import { paths } from "../../lib/routes";
 import { AdminError } from "./AdminShell";
 import { KindBadge, StatusBadge } from "./badges";
 import { isFuture, useAdminFormat } from "./format";
+import { UserEdit, utcDay } from "./UserEdit";
 import styles from "./admin.module.css";
 
 type Load =
@@ -50,13 +51,13 @@ export function UserPage({ id }: { id: string }) {
       ) : load.user === null ? (
         <p className={styles.state}>{t.user.notFound}</p>
       ) : (
-        <UserDetail user={load.user} />
+        <UserDetail user={load.user} onSaved={() => setAttempt((a) => a + 1)} />
       )}
     </section>
   );
 }
 
-function UserDetail({ user }: { user: AdminUserDetail }) {
+function UserDetail({ user, onSaved }: { user: AdminUserDetail; onSaved: () => void }) {
   const t = useDict().admin;
   const u = t.user;
   const fmt = useAdminFormat();
@@ -100,6 +101,10 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
         <Tile label={u.stats.feedback} value={fmt.number(user.feedback.length)} />
       </div>
 
+      <Card title={u.edit.title}>
+        <UserEdit user={user} onSaved={onSaved} />
+      </Card>
+
       <div className={styles.columns}>
         <Card title={u.account}>
           <dl className={styles.fields}>
@@ -126,7 +131,7 @@ function UserDetail({ user }: { user: AdminUserDetail }) {
             <Field label={u.planFields.plan}>{p?.plan ?? "free"}</Field>
             <Field label={u.planFields.status}>{p?.planStatus ?? none}</Field>
             <Field label={u.planFields.period}>{p?.planPeriod ?? none}</Field>
-            <Field label={u.planFields.periodEnd}>{fmt.date(p?.currentPeriodEnd ?? null) ?? none}</Field>
+            <Field label={u.planFields.periodEnd}>{p?.currentPeriodEnd ? utcDay(p.currentPeriodEnd) : none}</Field>
             <Field label={u.planFields.stripe}>{yesNo(Boolean(p?.billingCustomer))}</Field>
           </dl>
         </Card>

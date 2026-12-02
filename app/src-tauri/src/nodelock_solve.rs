@@ -17,10 +17,12 @@
 //!   (`NodelockWarm`, a cancelled solve's too). The next lock on the same
 //!   spot goes on from it (`stats.warm`); a lock on another spot frees it
 //!   first, and so does `nodelock_release` (the engine's `release()`).
-//! - One solve at a time: a second start while one runs is refused.
+//! - One solve at a time: a second start while one runs is refused, and so
+//!   is a start while a multiway solve runs ([`Running`], shared with
+//!   `multiway_solve.rs`).
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -54,15 +56,62 @@ fn jobs() -> &'static Mutex<HashMap<String, Job>> {
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
-/// A solve is running.
-static RUNNING: AtomicBool = AtomicBool::new(false);
+/// Which solve runs on this computer now: none, a nodelock (a Custom
+/// solve is one), a multiway solve or a multiway live turn (a few seconds
+/// on every core, docs/MULTIWAY.md §5 M7). One at a time, whichever kind.
+static RUNNING: AtomicU8 = AtomicU8::new(0);
 
-/// Clears `RUNNING` when dropped: at the end of a solve, or if it panics.
-struct Running;
+/// The command tests of the nodelock and multiway solves start real solves
+/// in one process: they take turns.
+#[cfg(test)]
+pub(crate) static SOLVE_TESTS: Mutex<()> = Mutex::new(());
+
+/// A kind of solve, for [`Running::begin`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum SolveKind {
+    /// A nodelock, or a Custom solve (a nodelock with no locks).
+    Nodelock = 1,
+    Multiway = 2,
+    /// A multiway turn re-solved live with finer sizes (§5 M7).
+    LiveTurn = 3,
+}
+
+/// The one solve running now; clears it when dropped: at the end of the
+/// solve, or if it panics, or when its thread could not be started.
+#[derive(Debug)]
+pub(crate) struct Running;
+
+impl Running {
+    /// Starts a solve of `kind`, or says which one runs already.
+    pub(crate) fn begin(kind: SolveKind) -> Result<Self, String> {
+        match RUNNING.compare_exchange(0, kind as u8, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => Ok(Self),
+            Err(running) if running == SolveKind::Multiway as u8 => {
+                Err("a multiway solve is running: wait for it to finish or cancel it".to_owned())
+            }
+            Err(running) if running == SolveKind::LiveTurn as u8 => {
+                Err("a multiway turn is being re-solved: wait a moment or cancel it".to_owned())
+            }
+            Err(_) if kind == SolveKind::Nodelock => {
+                Err("a nodelock solve is already running".to_owned())
+            }
+            Err(_) => Err(
+                "a nodelock or Custom solve is running: wait for it to finish or cancel it"
+                    .to_owned(),
+            ),
+        }
+    }
+}
+
+/// Whether the solve running now is of `kind`.
+pub(crate) fn running_is(kind: SolveKind) -> bool {
+    RUNNING.load(Ordering::Acquire) == kind as u8
+}
 
 impl Drop for Running {
     fn drop(&mut self) {
-        RUNNING.store(false, Ordering::Release);
+        RUNNING.store(0, Ordering::Release);
     }
 }
 
@@ -122,6 +171,18 @@ fn total_memory() -> Option<u64> {
     sysctl("hw.memsize")
 }
 
+/// This computer's memory in bytes; `None` where the OS does not say here
+/// (only macOS is asked today).
+pub(crate) fn total_memory_bytes() -> Option<u64> {
+    total_memory()
+}
+
+/// Bytes a solve may take: two fifths of `total` (the rule float32 storage
+/// is chosen by).
+pub(crate) fn solve_share(total: u64) -> u64 {
+    share(total)
+}
+
 fn memory_budget() -> Option<usize> {
     total_memory().and_then(|bytes| usize::try_from(share(bytes)).ok())
 }
@@ -179,9 +240,7 @@ pub fn nodelock_solve_start<R: Runtime>(
     if req.memory_budget.is_none() {
         req.memory_budget = memory_budget();
     }
-    if RUNNING.swap(true, Ordering::AcqRel) {
-        return Err("a nodelock solve is already running".into());
-    }
+    let running = Running::begin(SolveKind::Nodelock)?;
     let id = format!("native-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let cancel = Arc::new(AtomicBool::new(false));
     jobs()
@@ -198,7 +257,7 @@ pub fn nodelock_solve_start<R: Runtime>(
     let spawned = std::thread::Builder::new()
         .name("nodelock-solve".into())
         .spawn(move || {
-            let running = Running;
+            let running = running;
             let mut last = Instant::now()
                 .checked_sub(Duration::from_secs(1))
                 .unwrap_or_else(Instant::now);
@@ -262,8 +321,8 @@ pub fn nodelock_solve_start<R: Runtime>(
                 log::warn!("nodelock: could not send the end of {job}: {error}");
             }
         });
+    // A thread that did not start dropped its `Running` with it.
     if let Err(error) = spawned {
-        RUNNING.store(false, Ordering::Release);
         jobs()
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -277,6 +336,12 @@ pub fn nodelock_solve_start<R: Runtime>(
 /// solve running now keeps its own but does not store it.
 #[tauri::command]
 pub fn nodelock_release() {
+    release_warm();
+}
+
+/// [`nodelock_release`]; a multiway solve frees the nodelock's memory
+/// before it builds its own.
+pub(crate) fn release_warm() {
     let mut slot = warm_slot().lock().unwrap_or_else(PoisonError::into_inner);
     slot.warm = None;
     slot.generation += 1;
@@ -418,6 +483,9 @@ mod tests {
 
         #[test]
         fn a_solve_through_the_commands() {
+            let _serial = super::super::SOLVE_TESTS
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let app = tauri::test::mock_builder()
                 .invoke_handler(tauri::generate_handler![
                     super::super::nodelock_engine_info,

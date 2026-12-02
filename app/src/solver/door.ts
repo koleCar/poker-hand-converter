@@ -43,6 +43,15 @@ export {
   type FlopChunk,
 } from "@rail/web-lib/solver";
 export { cardIndex } from "@rail/web-lib/equity";
+// The Multiway tab (`docs/MULTIWAY.md` §5 M3, M4): the three-way result chunk's reader.
+export {
+  decodeMultiwayChunk,
+  isMultiwayChunk,
+  multiwayChunkHeader,
+  type MultiwayChunk,
+  type MultiwayChunkHeader,
+  type MultiwayNode,
+} from "@rail/web-lib/solver/multiway";
 // Range locks (`docs/NODELOCK.md` §9): the Ranges step of the nodelock editor.
 export {
   canonicalRange,
@@ -93,7 +102,22 @@ export {
   type CustomSpotProblem,
   type CustomStreet,
 } from "@rail/web-lib/solver";
-export { lineSpot } from "@rail/web-lib/analysis/flopJob";
+export { lineSpot, multiwayLineSpot, type MultiwayLineSpot } from "@rail/web-lib/analysis/flopJob";
 export { chartSetKind } from "@rail/web-lib/charts";
 export { TableSelect, type TableOption } from "@rail/web-solver/PreflopBar";
-export type { SolverCustom } from "@rail/web-solver/host";
+export type { SolverCustom, SolverMultiwayEnd } from "@rail/web-solver/host";
+// The Multiway result view (`docs/MULTIWAY.md` §5 M6): the Library's grid and panel, strip, hand filters, and what they read.
+export { StrategyView, type StrategyModel } from "@rail/web-solver/StrategyView";
+export { Strip } from "@rail/web-solver/PreflopBar";
+export { ActiveFilters, HandFilters } from "@rail/web-solver/HandFilters";
+export type { RangeData } from "@rail/web-solver/rangeData";
+export {
+  comboCards,
+  comboIds,
+  EMPTY_FILTER,
+  filterActive,
+  passes,
+  type ExploreCombo,
+  type HandFeature,
+  type HandFilter,
+} from "@rail/web-lib/solver";

@@ -5357,12 +5357,25 @@ export type Database = {
         Args: { p_board: string; p_on: boolean; p_username: string }
         Returns: boolean
       }
+      admin_set_plan: {
+        Args: {
+          p_id: string
+          p_plan: string
+          p_reason?: string
+          p_until?: string
+        }
+        Returns: Json
+      }
       admin_set_role: {
         Args: {
           p_reason?: string
           p_role: Database["public"]["Enums"]["profile_role"]
           p_username: string
         }
+        Returns: string
+      }
+      admin_set_username: {
+        Args: { p_id: string; p_reason?: string; p_username: string }
         Returns: string
       }
       admin_user: { Args: { p_id: string }; Returns: Json }

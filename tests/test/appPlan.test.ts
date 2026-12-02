@@ -64,6 +64,8 @@ function status(effective: Partial<EffectivePlan>, extra: Partial<EntitlementsSt
     handsStored: null,
     handCap: null,
     serverReason: null,
+    granted: false,
+    grantedUntil: null,
     offlineGraceDays: 14,
     dailyHandCap: null,
     handsToday: null,
@@ -192,6 +194,22 @@ describe("the lock, in both languages", () => {
       expect(badge(NOT_CHECKED)).toEqual({ tone: "dashed", icon: null, label: b.none, action: "checkAgain" });
       const unknown = status({ plan: "free", reason: "enforcementUnknown" });
       expect(badge(unknown)).toEqual({ tone: "dashed", icon: null, label: b.none, action: null });
+      // An admin's grant: Pro with its end, even while plans are open; past its end, as before.
+      const until = new Date(AT + 30 * DAY).toISOString();
+      const grant = { granted: true, grantedUntil: until };
+      const gold = (label: string) => ({ tone: "gold", icon: "star", label, action: null });
+      expect(planBadge({ ...OPEN_OFF, ...grant }, b, when, AT)).toEqual(gold(b.proUntil(when(AT + 30 * DAY))));
+      expect(planBadge({ ...PRO, ...grant }, b, when, AT)).toEqual(gold(b.proUntil(when(AT + 30 * DAY))));
+      expect(planBadge({ ...OPEN_OFF, granted: true }, b, when, AT)).toEqual(gold(b.pro));
+      // The end of a UTC day reads as that day (noon), not the next one in a later zone.
+      const endOfDay = { granted: true, grantedUntil: "2027-03-01T23:59:59+00:00" };
+      expect(planBadge({ ...OPEN_OFF, ...endOfDay }, b, when, AT)).toEqual(gold(b.proUntil(when(Date.UTC(2027, 2, 1, 12)))));
+      expect(planBadge({ ...OPEN_OFF, ...grant }, b, when, AT + 31 * DAY)).toEqual({
+        tone: "blue",
+        icon: "check",
+        label: b.open,
+        action: null,
+      });
     });
   }
 });

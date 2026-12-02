@@ -4,6 +4,8 @@
  * beside the box - the lock, "Reposition" and the box's look, the rows of
  * Settings > RNG (`Rng` with `panel`), so nothing needs the main window.
  * Esc, its close button or another right-click on the box closes it.
+ * "Hide RNG box" at its foot switches the RNG off (as Settings' switch),
+ * so the box and the panel close.
  */
 import { useEffect } from "react";
 
@@ -16,6 +18,9 @@ export function RngPanelWindow() {
   const t = useT().settings.rng;
   const close = () => {
     ipc.rngPanelClose().catch(() => undefined);
+  };
+  const hide = () => {
+    ipc.rngBoxHide().catch(() => undefined);
   };
 
   useEffect(() => {
@@ -37,6 +42,11 @@ export function RngPanelWindow() {
       <div className={styles.body}>
         <Rng panel />
       </div>
+      <footer className={styles.footer}>
+        <button type="button" className="btn btn--ghost btn--sm" title={t.hideHint} onClick={hide}>
+          {t.hide}
+        </button>
+      </footer>
     </div>
   );
 }
