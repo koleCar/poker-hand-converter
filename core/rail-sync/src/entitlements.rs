@@ -125,6 +125,13 @@ pub struct ServerEntitlements {
     pub offline_grace_days: u32,
     /// The plan holds at least until then (ISO time, for display).
     pub valid_until: Option<String>,
+    /// An admin's grant: the account's own plan is Pro with no subscription
+    /// behind it (R6.2's `granted`). Shown whether or not plans are enforced.
+    #[serde(default)]
+    pub granted: bool,
+    /// When the grant ends (ISO time); `None` with `granted`: no end.
+    #[serde(default)]
+    pub granted_until: Option<String>,
     /// (Free tier) Hands the plan saves a UTC day, web and desktop together;
     /// `None` = unlimited (Pro, or enforcement off).
     #[serde(default)]
@@ -162,6 +169,11 @@ impl ServerEntitlements {
         let usage = row.get("usage").and_then(Value::as_object);
         let limits = row.get("limits").and_then(Value::as_object);
         let limit = |name: &str| limits.and_then(|l| l.get(name)).and_then(Value::as_u64);
+        let subscription = row.get("subscription").and_then(Value::as_object);
+        let granted = subscription.is_some_and(|sub| {
+            sub.get("plan").and_then(Value::as_str) == Some("pro")
+                && sub.get("status").is_none_or(Value::is_null)
+        });
         let grace = row
             .get("offlineGraceDays")
             .and_then(Value::as_u64)
@@ -198,6 +210,12 @@ impl ServerEntitlements {
             offline_grace_days: grace.min(MAX_GRACE_DAYS),
             valid_until: row
                 .get("validUntil")
+                .and_then(Value::as_str)
+                .map(|t| t.chars().take(40).collect()),
+            granted,
+            granted_until: subscription
+                .filter(|_| granted)
+                .and_then(|sub| sub.get("currentPeriodEnd"))
                 .and_then(Value::as_str)
                 .map(|t| t.chars().take(40).collect()),
             daily_hand_cap: limit("dailyHandCap"),

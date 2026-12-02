@@ -317,6 +317,8 @@ select is((select array_agg(distinct p.proname::text order by p.proname::text) f
                 -- the entitlements themselves
                 -- the admin page (20271119100000): each refuses a non-admin itself
                 'admin_feedback', 'admin_feedback_counts', 'admin_feedback_set_status', 'admin_user', 'admin_users',
+                -- editing an account (20271201100000): each refuses a non-admin itself
+                'admin_set_plan', 'admin_set_username',
                 'my_entitlements', 'has_my_entitlement', 'require_entitlement',
                 -- the solver's daily flops: open to every plan, counted for a capped one
                 'solver_open_flop', 'solver_flops_today',
