@@ -1,10 +1,11 @@
 # Multiway solver (desktop app only) — plan
 
 Status (2026-12-02): **M0** on the canvas (page `ideas-multiway`, MW-A…E),
-waiting for the owner's comments. **M1, M2 and M3 built**
+waiting for the owner's comments. **M1, M2, M3 and M4 built**
 (`core/rail-solver/src/multi`, tests `core/rail-solver/tests/multi.rs` and
-`multi_chunk.rs`, the decoder `web/src/lib/solver/multiway.ts`; §5). M2's
-benchmark (§4): **go**, Fast to 2.5% as the default (5–6 min on a
+`multi_chunk.rs`, the decoder `web/src/lib/solver/multiway.ts`; the app's
+backend `app/src-tauri/src/multiway_solve.rs`, store migration 34; §5).
+M2's benchmark (§4): **go**, Fast to 2.5% as the default (5–6 min on a
 single-raised pot), Standard as the slower choice (10–11 min). M3's result
 chunk stores the flop and every turn (7–21 MB a solve, §5).
 
@@ -297,7 +298,7 @@ and merged when CI is green; benchmarks and long solves only outside Mon–Fri
 | **M1** | `multi` game and tree for 3 seats (§3.1), DCFR (§3.2) with the brute-force terminals, NashConv; 3p Kuhn and Leduc | §3.5's Kuhn, Leduc and brute-force tests pass |
 | **M2** | Fast terminals (§3.3), parallel turns, f32/i16; `examples/bench_multi.rs` on real 3-way spots from the charts (UTG–BTN–BB SRP, CO–BTN–BB SRP, a 3-bet pot) | evaluator matches brute force; deterministic across threads; **benchmark table filled in §4**, presets fixed (go/no-go) |
 | **M3** | Result format: chunk header with `players: 3` and the seats, per-seat strategies, EV and ranges per node; Rust encoder, TS decoder in `web/src/lib/solver` (the app reads it from there) | round-trip test; an older app refuses the chunk cleanly |
-| **M4** | App backend: `multiway_solve_start / result / cancel`, `multiway://progress` and `done` events, one solve at a time (shared with the nodelock's lock), memory refusal; rows in `node_locks` with `set_id = 'multiway'`, folders with scope `multiway` (migration 0034); `.railsolve` carries them | commands and store tests; export → import → same chunk |
+| **M4** | App backend: `multiway_solve_start / result / cancel`, `multiway://progress` and `done` events, one solve at a time (shared with the nodelock's lock), memory refusal; rows in `node_locks` with `set_id = 'multiway'`, folders with scope `multiway` (migration 0034); `.railsolve` carries them | commands and store tests; export → import → same chunk (done, below) |
 | **M5** | App UI: the notice's button, the **Multiway** tab, the setup prefilled from the line (charts' ranges for the three seats - the range walk extended past two seats), presets, solve and progress | from the screenshot's line (UTG open, BTN call, BB call) to a running solve |
 | **M6** | Result view: three seats on the strip, the actor's strategy grid, EV and ranges for each player, filters, turns and rivers from the solve | the owner walks a solved spot to the river |
 | **M7** (optional) | Live turn re-solve with finer turn and river sizes, as the library's live turns | measured after M6 |
@@ -448,6 +449,156 @@ encoder (§3: no twin).
 - **Engine follow-ups.** `MULTI_DCFR` (γ 3) is the multiway default
   (§4.1; `bench_multi` uses it). The §3.5 consistency test (two seats
   against the heads-up engine) found the stall of §3.2, now fixed.
+
+**M4 as built (2026-12-02).** The app's backend, `app/src-tauri/src/multiway_solve.rs`
+(registered in both handler lists of `lib.rs`), the store's migration 34,
+and the TypeScript bindings. No UI.
+
+- **Commands.**
+  - `multiway_memory_estimate(spot, storage?, threads?)` → `MemoryEstimate`
+    `{ storage: "f32"|"i16", memoryMb, f32Mb, i16Mb, totalMemoryMb|null,
+    budgetMb|null, fits, refusal|null, threads, nodes, decisions, entries,
+    hands[] }` (MB = 10⁶ bytes, rounded up). Async: the tree is counted,
+    not built (under a second).
+  - `multiway_solve_start(req)` → the row's id (also the job's). `req` is
+    `MultiwayRequest` (camelCase): `spot` (`MultiSpotInput`), `seats` (a
+    name per seat, first to act first), `name`, `folderId?`, `preset?`
+    (kept on the row), `targetPct?` (2.5), `maxIterations?` (1000),
+    `checkEvery?` (20), `storage?` (`auto` | `f32` | `i16`), `threads?`
+    (all cores but one), `source?` (into the chunk's header and the row).
+    Plateau stop as §4.1 (under 5% in 60 iterations), DCFR `MULTI_DCFR`.
+    Refused: seats that do not match the ranges, a bad spot, **a tree over
+    the memory** (below), **another solve running** - nodelock, Custom or
+    multiway: `nodelock_solve.rs`'s `Running` is now one slot for both
+    kinds ("a nodelock or Custom solve is running: …" / "a multiway solve
+    is running: …"; a nodelock start keeps "a nodelock solve is already
+    running"). Before the solver is built the nodelock's warm solver is
+    freed (`release_warm`). The row is saved `solving` before the answer.
+  - `multiway_solve_cancel(id)` → bool. `multiway_solve_status()` → `{ id,
+    progress|null }` of the running solve, or null (a window that opens
+    while one runs). `multiway_solve_result(id)` → the solved row and its
+    chunk as one frame (`nodelock_get`'s: u32 LE JSON length, the row's
+    JSON, the chunk), no bytes unless the row is a multiway row, `solved`
+    and has a chunk. `multiway_list()` → the Multiway rows (DTOs as
+    `nodelock_list`'s), newest change first.
+  - Open any row with `nodelock_get`; rename (`nodelock_rename`), delete
+    (`nodelock_delete`, `nodelock_delete_preview`), move (`nodelock_move`),
+    folders (`nodelock_folders`, `nodelock_folder_save` with `scope:
+    "multiway"`, `nodelock_folder_delete`) and files (`solve_export`,
+    `solve_import`) are the nodelock store's commands, unchanged.
+- **Events.** `multiway://progress` `{ id, phase: "solving"|"saving",
+  iteration, percentPot|null, elapsedMs, etaMs|null, memoryMb, targetPct }`,
+  at most ten a second and at every measurement; `saving` once, while the
+  chunk is encoded and stored (1–8 s on real spots). `multiway://done` `{
+  id, ok, error|null, stats|null }`, sent after the row is saved and the
+  slot freed; `error` is `cancelled`, `deleted` (the row was deleted while
+  it ran: it is not brought back) or why it failed (a panic too); `stats`
+  (`MultiwayStats`) `{ iterations, nashConvPct|null, stoppedBy, seconds,
+  peakMb, threads, storage, values[], gains[], chunkBytes, seats[] }`
+  whenever iterations ran.
+- **Memory**, as the nodelock: `auto` takes float32 when its estimate fits
+  two fifths of the computer's memory, else 16-bit; a start whose storage's
+  estimate is over two fifths is refused ("This tree needs about 7.8 GB in
+  16-bit storage; a solve may take two fifths of this computer's 16.0 GB,
+  6.4 GB. Choose fewer sizes or narrower ranges."; a forced float32 that
+  16-bit would fit says "Choose 16-bit storage"). The memory is asked of
+  the OS on macOS only (`hw.memsize`, as `nodelock_engine_info`): on
+  Windows `totalMemoryMb` is null, `auto` takes 16-bit and nothing is
+  refused - the same gap the nodelock has (follow-up below).
+- **Rows** (`node_locks`, `set_id = 'multiway'`, `rail_store::MULTIWAY_SET_ID`):
+  `line` `m-` + 12 hex of `lock_hash` (SHA-256 of `[spot, seats]` as JSON),
+  `flop` the board's first three cards (`Qs7h2d`), `turn`/`river` and
+  `street` for a later board, `node_path` empty, no parent, `engine`
+  `native`, `preset`, `lock_json` = `LockJson` `{ version: 1, kind:
+  "multiway", spot, seats, preset, targetPct, maxIterations, checkEvery,
+  storage, threads, source }` (what "Edit spot as new" needs),
+  `summary_json` = `MultiwayStats`, `iterations`, `exploitability_pct`
+  (NashConv % of the pot), `seconds`, `peak_mb`, `threads`; `result` the
+  `RMWY` chunk, flop and turn (`streets: 2`). Statuses: `solving` →
+  `solved` | `cancelled` (no chunk, its stats kept) | `failed`; a row still
+  `solving` at the next start becomes `cancelled` (`cancel_solving`).
+- **Compression.** The store keeps a multiway row's chunk zstd-compressed
+  (level 3): `save_node_lock` compresses when `set_id = 'multiway'`,
+  `Reader::node_lock` decompresses any blob that starts with zstd's magic
+  `28 b5 2f fd` (no chunk starts so: `RFLB`, `RMWY` are ASCII) and gives
+  `result_size` as the chunk's own size; a listing's `result_size` is the
+  stored, compressed size. No column, nothing for a reader to do.
+- **Migration 34** (`0034_multiway_solves.sql`): `node_lock_folders` rebuilt
+  so `scope` takes `multiway` (SQLite cannot change a CHECK); rows, parents,
+  places and the cascade kept (the copy's foreign key points at itself until
+  the rename, foreign keys deferred to the commit). `SCHEMA.md` updated.
+- **Older apps.** An app before M4 cannot open a version-34 store (the
+  store refuses a newer schema). Within this build `Reader::node_locks`
+  (`nodelock_list`) leaves multiway rows out, so My nodelocks and the
+  Custom tree never see one, and the trees' `inScope` is by
+  `scopeOfRow(row)` (`locks` / `custom` / `multiway`). A **`.railsolve`
+  with a multiway solve is written as version 2** (else 1, as before): an
+  older app refuses it ("a newer Rail wrote this file") rather than
+  importing a multiway row as a nodelock. The file carries the chunk as
+  solved (uncompressed); import gives it a new id, the top level of the
+  Multiway tab.
+- **TypeScript.** `app/src/lib/ipc.ts`: types `MultiwaySpot`,
+  `MultiwayBetMenu`, `MultiwaySolveRequest`, `MultiwayStorageChoice`,
+  `MultiwayMemoryEstimate`, `MultiwayProgress`, `MultiwayDone`,
+  `MultiwayStats`, `MultiwaySolveStatus`, `MultiwayLockJson`; constants
+  `MULTIWAY_SET_ID`, `MULTIWAY_PROGRESS_EVENT`, `MULTIWAY_DONE_EVENT`;
+  `ipc.multiwayMemoryEstimate(spot, storage = "auto", threads = null)`,
+  `ipc.multiwaySolveStart(req)`, `ipc.multiwaySolveCancel(id)`,
+  `ipc.multiwaySolveStatus()`, `ipc.multiwaySolveResult(id)` (a
+  `NodeLock` or null), `ipc.multiwayList()`; `onMultiwayProgress(cb)`,
+  `onMultiwayDone(cb)`; `NodeLockScope` takes `"multiway"`.
+  `app/src/solver/multiway/native.ts`: `solveMultiway(req, onProgress,
+  signal, onStart?)` (listens first, early events kept, cancel on the
+  signal → `AbortError`, resolves `{ id, stats }`), `multiwayData` (`list`,
+  `estimate`, `status`, `cancel`, `open(id)` → `{ row, chunk }` decoded),
+  `multiwayLockOf(row)`, `isMultiwayRow`. `nodelock/data.ts`:
+  `isMultiwayRow`, `scopeOfRow`, `nodelockData.multiway()`;
+  `NodelockTree` with `scope="multiway"` lists `multiwayList`'s rows and
+  the `multiway` folders. `src/solver/door.ts` exports
+  `decodeMultiwayChunk`, `isMultiwayChunk`, `multiwayChunkHeader` and
+  their types (the app's one door to the web's solver library).
+- **Tests.** `rail-store` (`node_locks.rs`):
+  `multiway_solves_are_compressed_and_kept_apart` (stored as a zstd frame,
+  read back byte for byte, out of the history, `multiway_solves`, folders,
+  move, rename, folder delete), `migration_34_keeps_the_folders` (a
+  subfolder copied before its parent, scopes, the cascade, the renamed
+  foreign key). `rail-app`: `multiway_solve::tests` (`storage_and_refusal`,
+  `the_rows_shape`, and `commands::a_solve_through_the_commands` on Tauri's
+  mock runtime with a store: the estimate, a tiny three-way turn solved
+  into a Multiway folder - progress, `saving`, done, the saved row and its
+  chunk decoded with the stored turn and river, the lists - then a long
+  solve: a second multiway start and a nodelock start refused, the status,
+  a cancel, the row `cancelled` with no result);
+  `solve_file::tests::a_multiway_solve_exports_and_imports_the_same_chunk`
+  (a real chunk saved compressed, exported as `solve_export` reads it, a
+  version-2 file, imported into another store: the same bytes). The
+  nodelock's and the multiway's command tests take turns
+  (`nodelock_solve::SOLVE_TESTS`). Vitest `tests/test/appMultiwayNative.test.ts`
+  (the commands' arguments, early events, cancel, refusal, `open` decoding
+  the M3 fixture, the trees' scopes); the event stub
+  (`tests/test/support/tauriEvent.ts`) now delivers `fireEvent`s.
+
+**For M5.** Show the memory line from `multiwayData.estimate(spot,
+storage)` (debounced: it counts the tree); disable Solve with
+`estimate.refusal` when `!fits`. Start with `solveMultiway(req, onProgress,
+signal, onStart)`: `onStart` gives the row id at once (the row is already
+in `multiwayList()` as `solving`; call `nodelockData`'s change signal or
+re-read the tree), progress has `phase`, `iteration`, `percentPot`,
+`etaMs`, `memoryMb`. On the tab's mount, `multiwayData.status()` says
+whether a solve runs (and its last progress): subscribe with
+`onMultiwayProgress` / `onMultiwayDone` to follow it. The tree is
+`NodelockTree scope="multiway"` (its route param and empty text are still
+My nodelocks': M5 gives it its own); folders are saved with `scope:
+"multiway"`. A solved row opens with `multiwayData.open(id)` (row + decoded
+chunk); "Edit spot as new" reads `multiwayLockOf(row)`. Nothing refuses a
+drag of a multiway row into a My nodelocks folder in the store (as with
+Custom rows): the tree only offers its own folders.
+
+**Left for later.** Windows (and Linux) memory: the OS is asked on macOS
+only, so a Windows start is never refused and `auto` takes 16-bit
+(`GlobalMemoryStatusEx` would close it, for the nodelock too). The
+TypeScript worker nodelock engine (the web's, not used by the app's
+native path) does not take the backend's slot.
 
 **For M4–M6.** M4: after `run`, `encode_multi_chunk(&mut solver,
 &MultiChunkInput { spot, seats, run: Some(&result), streets: 2, dcfr:
