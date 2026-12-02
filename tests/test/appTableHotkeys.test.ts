@@ -107,6 +107,6 @@ describe("the settings' bindings", () => {
     expect(boundElsewhere(kept, "nextLayout", "F9")).toBe("unknown");
     expect(boundElsewhere(kept, "retile", "F5")).toBeNull();
     expect(boundElsewhere(kept, "nextLayout", "F5")).toBe("retile");
-    expect(HOTKEY_ACTIONS).toEqual(["retile", "nextLayout", "previousLayout", "toggleTiling", "rollRng"]);
+    expect(HOTKEY_ACTIONS).toEqual(["retile", "nextLayout", "previousLayout", "toggleTiling", "rollRng", "toggleRng"]);
   });
 });

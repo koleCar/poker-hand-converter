@@ -12,7 +12,7 @@ import type { HotkeyAction, HotkeyBinding, TilingSettings } from "../../lib/ipc"
 export type KnownHotkeyAction = Exclude<HotkeyAction, "unknown">;
 
 /** The actions the Hotkeys card lists, in order (`HotkeyAction::ALL`). */
-export const HOTKEY_ACTIONS: readonly KnownHotkeyAction[] = ["retile", "nextLayout", "previousLayout", "toggleTiling", "rollRng"];
+export const HOTKEY_ACTIONS: readonly KnownHotkeyAction[] = ["retile", "nextLayout", "previousLayout", "toggleTiling", "rollRng", "toggleRng"];
 
 /** Bindings at most (`MAX_HOTKEYS`). */
 export const MAX_HOTKEYS = 16;

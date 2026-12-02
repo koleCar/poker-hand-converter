@@ -883,6 +883,8 @@ export const hr: Dict = {
       panelTitle: "RNG",
       close: "Zatvori",
       resetLook: "Vrati izgled",
+      hide: "Sakrij RNG box",
+      hideHint: "Isključuje RNG. Ponovno ga uključi u Postavke > RNG ili prečacem za prikaz / skrivanje RNG-a.",
     },
     startup: {
       heading: "Pokretanje",
@@ -2270,6 +2272,7 @@ export const hr: Dict = {
         previousLayout: "Prethodni raspored",
         toggleTiling: "Slaganje uklj. / isklj.",
         rollRng: "Novi RNG broj",
+        toggleRng: "RNG box prikaži / sakrij",
       },
       none: "Postavi",
       listening: "Pritisni tipke…",

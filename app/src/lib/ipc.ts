@@ -988,7 +988,7 @@ export interface TilingSettings {
  * `rail_hud_ipc::hotkeys::HotkeyAction` (T7): what a global hotkey does.
  * A newer build's action reads as `unknown` on the Rust side.
  */
-export type HotkeyAction = "retile" | "nextLayout" | "previousLayout" | "toggleTiling" | "rollRng" | "unknown";
+export type HotkeyAction = "retile" | "nextLayout" | "previousLayout" | "toggleTiling" | "rollRng" | "toggleRng" | "unknown";
 
 /** `rail_hud_ipc::hotkeys::HotkeyBinding`: `keys` as `Ctrl+Alt+Shift+Super+KeyR` (modifiers in that order, then a `KeyboardEvent.code`). */
 export interface HotkeyBinding {
@@ -2041,6 +2041,8 @@ export const ipc = {
   /** A right-click on the box: its panel (lock, reposition, look) opens beside it, or closes. */
   rngPanelToggle: () => invoke<null>("rng_panel_toggle"),
   rngPanelClose: () => invoke<null>("rng_panel_close"),
+  /** The RNG panel's "Hide": the RNG switch off, so the box and the panel close. */
+  rngBoxHide: () => invoke<null>("rng_box_hide"),
   retileTables: () => invoke<boolean>("retile_tables"),
   captureTilingLayout: () => invoke<TilingSlot[]>("capture_tiling_layout"),
   /** (T7) The global hotkeys: how each binding stands, and letting every key go while one is recorded. */

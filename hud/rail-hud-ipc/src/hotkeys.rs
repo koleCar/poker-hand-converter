@@ -8,9 +8,10 @@
 //! through the permits that already decide them: they reach the HUD as
 //! `tiling_changed` / `retile`, and the HUD's tiler holds only the tables
 //! of rooms whose policy gives a `TilingPermit`. [`HotkeyAction::RollRng`]
-//! never reaches the HUD: it shows a new number in the app's own RNG box
-//! (2026-11-16, `app/src-tauri/src/rng_box.rs`), which the app handles
-//! before [`dispatch`]. Nothing here clicks, types or acts inside a
+//! and [`HotkeyAction::ToggleRng`] never reach the HUD: they roll, or show
+//! and hide, the app's own RNG box (2026-11-16,
+//! `app/src-tauri/src/rng_box.rs`), which the app handles before
+//! [`dispatch`]. Nothing here clicks, types or acts inside a
 //! table - no fold / call / bet keys: the rooms forbid them, and they are
 //! out of scope.
 //!
@@ -56,6 +57,8 @@ pub enum HotkeyAction {
     ToggleTiling,
     /// A new number in the app's RNG box.
     RollRng,
+    /// The app's RNG box shown or hidden (its switch, `RngSettings.enabled`).
+    ToggleRng,
     /// An action of a newer build: kept in the list (its keys still count
     /// as taken), never run.
     #[serde(other)]
@@ -64,12 +67,13 @@ pub enum HotkeyAction {
 
 impl HotkeyAction {
     /// Every action this build runs, in the order the app lists them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Retile,
         Self::NextLayout,
         Self::PreviousLayout,
         Self::ToggleTiling,
         Self::RollRng,
+        Self::ToggleRng,
     ];
 }
 
@@ -262,7 +266,9 @@ pub fn dispatch(action: HotkeyAction, tiling: &TilingSettings) -> HotkeyEffect {
         HotkeyAction::Retile | HotkeyAction::NextLayout | HotkeyAction::PreviousLayout => {
             HotkeyEffect::Nothing("tiling is off")
         }
-        HotkeyAction::RollRng => HotkeyEffect::Nothing("the RNG box is the app's"),
+        HotkeyAction::RollRng | HotkeyAction::ToggleRng => {
+            HotkeyEffect::Nothing("the RNG box is the app's")
+        }
         HotkeyAction::Unknown => HotkeyEffect::Nothing("an action of a newer Rail"),
     }
 }
@@ -454,6 +460,10 @@ mod tests {
         );
         assert!(matches!(
             dispatch(HotkeyAction::RollRng, &on),
+            HotkeyEffect::Nothing(_)
+        ));
+        assert!(matches!(
+            dispatch(HotkeyAction::ToggleRng, &on),
             HotkeyEffect::Nothing(_)
         ));
         // Tiling off: only the switch acts.

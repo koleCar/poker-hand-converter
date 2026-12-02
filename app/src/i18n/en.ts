@@ -902,6 +902,8 @@ export const en = {
       panelTitle: "RNG",
       close: "Close",
       resetLook: "Reset look",
+      hide: "Hide RNG box",
+      hideHint: "Switches the RNG off. Turn it back on in Settings > RNG, or with the RNG show / hide hotkey.",
     },
     startup: {
       heading: "Startup",
@@ -2339,6 +2341,7 @@ export const en = {
         previousLayout: "Previous layout",
         toggleTiling: "Tiling on / off",
         rollRng: "Roll the RNG",
+        toggleRng: "RNG box show / hide",
       },
       none: "Set",
       listening: "Press keys…",

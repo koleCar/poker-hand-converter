@@ -440,6 +440,39 @@ pub fn spawn<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
+/// The "Show / hide the RNG box" hotkey: the RNG switch flipped (stored
+/// and synced like Settings' switch), the box shown or closed as
+/// [`wanted`] then says. Whether it was saved.
+pub fn toggle_from_hotkey<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let mut rng = settings(app);
+    rng.enabled = !rng.enabled;
+    match save(app, &rng, "hotkey") {
+        Ok(()) => {
+            restyle(app);
+            true
+        }
+        Err(error) => {
+            log::warn!("rng box: switching it: {error}");
+            false
+        }
+    }
+}
+
+/// "Hide the RNG box" (the RNG panel's button): the RNG switch off, as in
+/// Settings, so the box and its panel close until the user switches it on
+/// again (Settings > RNG, or the hotkey).
+#[tauri::command]
+pub async fn rng_box_hide<R: Runtime>(
+    app: AppHandle<R>,
+    window: tauri::Window<R>,
+) -> Result<(), String> {
+    let mut rng = settings(&app);
+    rng.enabled = false;
+    save(&app, &rng, window.label())?;
+    refresh(&app);
+    Ok(())
+}
+
 /// (T7) The "Roll the RNG" hotkey: a new number in the box, when it shows.
 /// Whether it did.
 pub fn roll_from_hotkey<R: Runtime>(app: &AppHandle<R>) -> bool {
