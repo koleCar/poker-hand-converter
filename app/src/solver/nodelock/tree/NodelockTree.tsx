@@ -26,7 +26,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useT } from "../../../i18n";
 import { go } from "../../../lib/router";
 import { solverStyles, ToolButton } from "../../door";
-import { isCustomRow, nodelockData, onNodelocksChanged, type NodeLockFolder, type NodeLockRow, type NodeLockScope } from "../data";
+import { nodelockData, onNodelocksChanged, scopeOfRow, type NodeLockFolder, type NodeLockRow, type NodeLockScope } from "../data";
 import { progressLine } from "../progress";
 import { boardText, cancelAll, cancelSolve, CUSTOM_PARAM, editLock, LOCKS_PARAM, nodelockSession, openLock, parseRow, useNodelockSession } from "../session";
 import { HoverCard } from "./HoverCard";
@@ -79,13 +79,13 @@ interface Kept {
 }
 const freshKept = (): Kept => ({ loaded: { status: "loading" }, searching: false, query: "", scrollTop: 0 });
 /** One per tree: My nodelocks', and the Custom solver's. */
-const keptBy: Record<NodeLockScope, Kept> = { locks: freshKept(), custom: freshKept() };
+const keptBy: Record<NodeLockScope, Kept> = { locks: freshKept(), custom: freshKept(), multiway: freshKept() };
 
 /** The import's note, for the tree mounted again on the solve it opens. */
 let carriedNote: string | null = null;
 
-/** A row is this tree's: the Custom solver's solves (and the locks on them), or every other lock. */
-const inScope = (row: NodeLockRow, scope: NodeLockScope) => isCustomRow(row) === (scope === "custom");
+/** A row is this tree's: the Custom solver's solves (and the locks on them), the Multiway tab's, or every other lock. */
+const inScope = (row: NodeLockRow, scope: NodeLockScope) => scopeOfRow(row) === scope;
 
 /** What search matches: the name, the board (both ways of writing it), the line and the table. */
 function searchText(node: Node): string {
@@ -150,7 +150,8 @@ export function NodelockTree({ openId, onHide, scope = "locks", onEditSpot }: No
 
   // ---- data ---------------------------------------------------------------
   const read = useCallback(() => {
-    Promise.all([nodelockData.list(), nodelockData.folders().catch(() => [] as NodeLockFolder[])]).then(
+    const rows = scope === "multiway" ? nodelockData.multiway() : nodelockData.list();
+    Promise.all([rows, nodelockData.folders().catch(() => [] as NodeLockFolder[])]).then(
       ([rows, folders]) =>
         setLoaded({
           status: "ready",

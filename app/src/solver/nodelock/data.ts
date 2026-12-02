@@ -6,7 +6,7 @@
  * A save replaces the whole row, its chunk included: re-saving a solved row
  * sends its chunk again, and a rename goes through `rename`.
  */
-import { ipc, type NodeLock, type NodeLockFolder, type NodeLockInput, type NodeLockRow, type NodeLockScope, type RangePreset } from "../../lib/ipc";
+import { ipc, MULTIWAY_SET_ID, type NodeLock, type NodeLockFolder, type NodeLockInput, type NodeLockRow, type NodeLockScope, type RangePreset } from "../../lib/ipc";
 
 export type { NodeLock, NodeLockFolder, NodeLockInput, NodeLockRow, NodeLockScope, RangePreset };
 
@@ -16,6 +16,19 @@ export const CUSTOM_SET_ID = "custom";
 /** A row of the Custom solver's tree: a custom solve, or a lock made on one. */
 export function isCustomRow(row: Pick<NodeLockRow, "set_id">): boolean {
   return row.set_id === CUSTOM_SET_ID;
+}
+
+/**
+ * A row of the Multiway tab (`docs/MULTIWAY.md` §5 M4): a three-way solve, never a nodelock.
+ * `nodelockList` leaves them out; `multiwayList` lists them.
+ */
+export function isMultiwayRow(row: Pick<NodeLockRow, "set_id">): boolean {
+  return row.set_id === MULTIWAY_SET_ID;
+}
+
+/** A row's tree: My nodelocks, the Custom solver's or the Multiway tab's. */
+export function scopeOfRow(row: Pick<NodeLockRow, "set_id">): NodeLockScope {
+  return isMultiwayRow(row) ? "multiway" : isCustomRow(row) ? "custom" : "locks";
 }
 
 /** A row or a folder of My nodelocks' tree (§7.1). */
@@ -41,8 +54,10 @@ function announce() {
 }
 
 export const nodelockData = {
-  /** Every nodelock, newest change first, without the chunk. */
+  /** Every nodelock and Custom solve (never a multiway solve), newest change first, without the chunk. */
   list: () => ipc.nodelockList(),
+  /** (docs/MULTIWAY.md §5 M4) The Multiway tab's rows, newest change first, without the chunk. */
+  multiway: () => ipc.multiwayList(),
   /** One nodelock with its chunk, or null. */
   get: (id: string) => ipc.nodelockGet(id),
   /** Insert (no id) or replace a row, with its chunk; the row's id back. */

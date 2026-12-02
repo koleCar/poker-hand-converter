@@ -1333,12 +1333,12 @@ export interface NodeLockFolder {
   sort: number;
   created_at: number;
   updated_at: number;
-  /** The tree it belongs to (migration 31): My nodelocks (`locks`) or the Custom solver (`custom`). */
+  /** The tree it belongs to (migration 31): My nodelocks (`locks`), the Custom solver (`custom`) or (34) the Multiway tab (`multiway`). */
   scope: NodeLockScope;
 }
 
-/** Which tree a folder is in: My nodelocks, or the Custom solver's solves. */
-export type NodeLockScope = "locks" | "custom";
+/** Which tree a folder is in: My nodelocks, the Custom solver's solves or (migration 34) the Multiway tab's. */
+export type NodeLockScope = "locks" | "custom" | "multiway";
 
 /** What `nodelockFolderSave` takes: no `id` makes a folder; no `sort`: the top of its list (or where it was). */
 export interface NodeLockFolderInput {
@@ -1442,6 +1442,168 @@ export function nodeLockUnframe(buffer: ArrayBuffer): NodeLock | null {
   const row = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length))) as NodeLockRow;
   const result = row.result_size === null ? null : new Uint8Array(buffer.slice(4 + length));
   return { ...row, result };
+}
+
+// ---------------------------------------------------------------------------
+// The Multiway solver (docs/MULTIWAY.md §5 M4, `multiway_solve.rs`)
+// ---------------------------------------------------------------------------
+
+/** The set id of the Multiway tab's rows (`rail_store::MULTIWAY_SET_ID`). */
+export const MULTIWAY_SET_ID = "multiway";
+
+/** `multiway://progress`: a running solve's progress. */
+export const MULTIWAY_PROGRESS_EVENT = "multiway://progress";
+/** `multiway://done`: a solve's end (its row is saved by then). */
+export const MULTIWAY_DONE_EVENT = "multiway://done";
+
+/** A seat's bet menu on one street (`rail_solver::betting::BetMenu`): sizes as fractions of the pot. */
+export interface MultiwayBetMenu {
+  bet: number[];
+  raise: number[];
+  allIn: boolean;
+  /** Offer the all-in only while it is at most this many pots; unset: always. */
+  allInMaxPot?: number;
+}
+
+/**
+ * `rail_solver::multi::MultiSpotInput`: a three-way (or two-way) spot. Seats are in postflop order,
+ * first to act first (BB, UTG, BTN).
+ */
+export interface MultiwaySpot {
+  /** Three to five cards, codes ("Ks") or indices. */
+  board: (string | number)[];
+  /** One per seat, first to act first: 1,326 weights (`combos.ts` order) or their base64 (f64 LE). */
+  ranges: (number[] | string)[];
+  /** The pot at the start, no one's; bb. */
+  pot: number;
+  /** Chips behind for every seat (one effective stack). */
+  stack: number;
+  /** Per street from the board's on, a menu per seat. */
+  menus: MultiwayBetMenu[][];
+  /** Per street: raises after the first bet (default none). */
+  raiseCaps?: number[];
+  /** Default 0.1. */
+  allInThreshold?: number;
+  /** Default 1. */
+  minBet?: number;
+  /** `percent` a fraction (0.05), `cap` bb. */
+  rake?: { percent: number; cap: number } | null;
+}
+
+/** The storage of a solve: float32 when it fits two fifths of the memory (`auto`), else 16-bit. */
+export type MultiwayStorageChoice = "auto" | "f32" | "i16";
+/** The storage a solve takes. */
+export type MultiwayStorage = "f32" | "i16";
+
+/** `multiway_solve::MultiwayRequest`: what `multiwaySolveStart` takes. */
+export interface MultiwaySolveRequest {
+  spot: MultiwaySpot;
+  /** A name per seat, first to act first. */
+  seats: string[];
+  /** The row's name. */
+  name: string;
+  /** A Multiway folder; none or unknown: the top level. */
+  folderId?: string | null;
+  /** The tree preset it was built from (`fast`, `standard`, `custom`), kept on the row. */
+  preset?: string | null;
+  /** Stop at this NashConv, % of the pot (default 2.5). */
+  targetPct?: number;
+  /** Default 1000. */
+  maxIterations?: number;
+  /** Measure every this many iterations (default 20). */
+  checkEvery?: number;
+  storage?: MultiwayStorageChoice;
+  /** Default all cores but one. */
+  threads?: number;
+  /** What it was solved from (set, line, names): into the chunk's header and the row. */
+  source?: unknown;
+}
+
+/** `multiway_solve::MemoryEstimate`: the setup's memory line, MB throughout. */
+export interface MultiwayMemoryEstimate {
+  /** The storage a start would take. */
+  storage: MultiwayStorage;
+  /** That storage's estimate. */
+  memoryMb: number;
+  f32Mb: number;
+  i16Mb: number;
+  /** This computer's memory; null where the OS does not say (no refusal then, 16-bit for `auto`). */
+  totalMemoryMb: number | null;
+  /** What a solve may take: two fifths of it. */
+  budgetMb: number | null;
+  /** Whether a start would go ahead. */
+  fits: boolean;
+  /** The message a start would refuse with. */
+  refusal: string | null;
+  threads: number;
+  nodes: number;
+  decisions: number;
+  entries: number;
+  /** Each seat's hands once the board is out, first to act first. */
+  hands: number[];
+}
+
+/** `multiway://progress`. */
+export interface MultiwayProgress {
+  /** The row's id. */
+  id: string;
+  /** `solving`, then `saving` (the chunk encoded and stored). */
+  phase: "solving" | "saving";
+  iteration: number;
+  /** NashConv at the last measurement, % of the pot; null before the first. */
+  percentPot: number | null;
+  elapsedMs: number;
+  /** To the target, once two measurements show the figure falling. */
+  etaMs: number | null;
+  memoryMb: number;
+  targetPct: number;
+}
+
+/** `multiway_solve::MultiwayStats`: how a solve ran (`multiway://done`, and the row's `summary_json`). */
+export interface MultiwayStats {
+  iterations: number;
+  /** % of the pot: the sum of the seats' best-response gains. */
+  nashConvPct: number | null;
+  stoppedBy: "target" | "plateau" | "maxIterations" | "cancelled";
+  seconds: number;
+  peakMb: number;
+  threads: number;
+  storage: MultiwayStorage;
+  /** Each seat's value of the game, chips, first to act first. */
+  values: number[];
+  gains: number[];
+  /** The chunk's size (before the store compresses it); 0 without one. */
+  chunkBytes: number;
+  seats: string[];
+}
+
+/** `multiway://done`. `ok` false: `error` is `cancelled`, `deleted` (the row went while it ran) or why it failed. */
+export interface MultiwayDone {
+  id: string;
+  ok: boolean;
+  error: string | null;
+  stats: MultiwayStats | null;
+}
+
+/** The running multiway solve (`multiway_solve_status`). */
+export interface MultiwaySolveStatus {
+  id: string;
+  progress: MultiwayProgress | null;
+}
+
+/** A multiway row's `lock_json` (`multiway_solve::LockJson`): what was solved and how. */
+export interface MultiwayLockJson {
+  version: 1;
+  kind: "multiway";
+  spot: MultiwaySpot;
+  seats: string[];
+  preset: string | null;
+  targetPct: number;
+  maxIterations: number;
+  checkEvery: number;
+  storage: MultiwayStorageChoice;
+  threads: number | null;
+  source: unknown;
 }
 
 /** `analysis::ChartSummaryDto`. */
@@ -1945,6 +2107,31 @@ export const ipc = {
   /** What deleting these locks (with branches) and folders (with contents) would take; changes nothing. */
   nodelockDeletePreview: (locks: string[], folders: string[]) =>
     invoke<NodeLockDeletePreview>("nodelock_delete_preview", { locks, folders }),
+  /**
+   * (docs/MULTIWAY.md §5 M4) What a three-way solve of `spot` would take here, before anything is
+   * allocated: the setup's memory line and the refusal a start would give.
+   */
+  multiwayMemoryEstimate: (spot: MultiwaySpot, storage: MultiwayStorageChoice = "auto", threads: number | null = null) =>
+    invoke<MultiwayMemoryEstimate>("multiway_memory_estimate", { spot, storage, threads }),
+  /**
+   * Starts a three-way solve: saves its row (`solving`) and answers its id at once. Rejects a bad spot,
+   * a tree over the memory, or another solve (nodelock, Custom or multiway) running. Listen to
+   * `onMultiwayProgress` / `onMultiwayDone` first: the solve may report before this answers.
+   */
+  multiwaySolveStart: (req: MultiwaySolveRequest) => invoke<string>("multiway_solve_start", { req }),
+  /** Asks the solve to stop (it ends `cancelled`, its row kept as cancelled); false: no such solve. */
+  multiwaySolveCancel: (id: string) => invoke<boolean>("multiway_solve_cancel", { id }),
+  /** The running multiway solve and its last progress; null: none runs. */
+  multiwaySolveStatus: () => invoke<MultiwaySolveStatus | null>("multiway_solve_status"),
+  /** A solved multiway row with its chunk (`decodeMultiwayChunk` reads it); null while it is not solved. */
+  multiwaySolveResult: async (id: string): Promise<NodeLock | null> =>
+    nodeLockUnframe(await invoke<ArrayBuffer>("multiway_solve_result", { id })),
+  /**
+   * The Multiway tab's rows, newest change first, without chunks (`nodelockList` leaves them out).
+   * Open any row with `nodelockGet`; rename, delete, move, folders (scope `multiway`) and files are the
+   * nodelock commands'.
+   */
+  multiwayList: () => invoke<NodeLockRow[]>("multiway_list"),
   /** (R5.5) The user's settings per tournament (`site:id` keys), kept in the store only; a save or delete re-queues its hands. */
   tournamentSettingsList: () =>
     invoke<{ key: string; settings: Record<string, unknown>; updatedAt: string }[]>("tournament_settings_list"),
@@ -2162,6 +2349,16 @@ export function emitHandAnnotated(change: HandAnnotated): void {
 
 export function onHandAnnotated(onChange: (change: HandAnnotated) => void): () => void {
   return onAppEvent<HandAnnotated>("hand-annotated", onChange);
+}
+
+/** (docs/MULTIWAY.md §5 M4) Every multiway solve's progress; the returned function stops listening. */
+export function onMultiwayProgress(onProgress: (progress: MultiwayProgress) => void): () => void {
+  return onAppEvent<MultiwayProgress>(MULTIWAY_PROGRESS_EVENT, onProgress);
+}
+
+/** Every multiway solve's end (its row saved by then); the returned function stops listening. */
+export function onMultiwayDone(onDone: (done: MultiwayDone) => void): () => void {
+  return onAppEvent<MultiwayDone>(MULTIWAY_DONE_EVENT, onDone);
 }
 
 function onAppEvent<T = unknown>(name: string, onChange: (payload: T) => void): () => void {

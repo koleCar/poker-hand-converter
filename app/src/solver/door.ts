@@ -43,6 +43,15 @@ export {
   type FlopChunk,
 } from "@rail/web-lib/solver";
 export { cardIndex } from "@rail/web-lib/equity";
+// The Multiway tab (`docs/MULTIWAY.md` §5 M3, M4): the three-way result chunk's reader.
+export {
+  decodeMultiwayChunk,
+  isMultiwayChunk,
+  multiwayChunkHeader,
+  type MultiwayChunk,
+  type MultiwayChunkHeader,
+  type MultiwayNode,
+} from "@rail/web-lib/solver/multiway";
 // Range locks (`docs/NODELOCK.md` §9): the Ranges step of the nodelock editor.
 export {
   canonicalRange,

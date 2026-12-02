@@ -75,6 +75,9 @@
 //!   computer only.
 //! - nodelock solves on this computer ([`nodelock_solve`], docs/NODELOCK.md
 //!   §2.5): the native engine (`core/rail-solver`) on its own threads.
+//! - three-way solves on this computer ([`multiway_solve`], docs/MULTIWAY.md
+//!   §5 M4): the Multiway tab's solves, one at a time with the nodelock's,
+//!   kept as `node_locks` rows of the set `multiway`.
 
 use std::sync::Mutex;
 
@@ -102,6 +105,7 @@ pub mod hotkeys;
 pub mod hud;
 pub mod hud_editor;
 pub mod manual_import;
+pub mod multiway_solve;
 pub mod nodelock_solve;
 pub mod nodelock_store;
 pub mod players;
@@ -592,6 +596,12 @@ pub fn run() {
         nodelock_solve::nodelock_solve_cancel,
         nodelock_solve::nodelock_solve_result,
         nodelock_solve::nodelock_release,
+        multiway_solve::multiway_memory_estimate,
+        multiway_solve::multiway_solve_start,
+        multiway_solve::multiway_solve_cancel,
+        multiway_solve::multiway_solve_status,
+        multiway_solve::multiway_solve_result,
+        multiway_solve::multiway_list,
         dev::dev_pick_file,
         dev::convert_file,
     ]);
@@ -791,6 +801,12 @@ pub fn run() {
         nodelock_solve::nodelock_solve_cancel,
         nodelock_solve::nodelock_solve_result,
         nodelock_solve::nodelock_release,
+        multiway_solve::multiway_memory_estimate,
+        multiway_solve::multiway_solve_start,
+        multiway_solve::multiway_solve_cancel,
+        multiway_solve::multiway_solve_status,
+        multiway_solve::multiway_solve_result,
+        multiway_solve::multiway_list,
     ]);
 
     let app = builder
