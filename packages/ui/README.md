@@ -56,6 +56,7 @@ this README is the working summary.
 | Folder / file | What it is |
 | --- | --- |
 | `tokens/` | The one token layer: `primitives.css`, `semantic.css`, `theme-light.css`, `motion.css`, and `density.css` (comfortable / compact, imported by the desktop app only). Each file declares its own `@layer tokens`. |
+| `styles/fonts.css` | Inter's faces and its two metric-matched fallbacks; the web and the app load it first. |
 | `styles/controls.css` | Global base controls: `.muted`, the `.btn` family, `.icon`, `.chip-btn`; touch sizes under `@media (pointer: coarse)`. |
 | `styles/motion.css` | Global enter motion: `.rail-enter`, `.rail-fade`, `.rail-stagger` (lists, 30 ms apart), `.rail-dims` + `aria-busy` (refetch in place). Skipped under reduced motion. |
 | `loader/` | `RailLoader`: the Rail mark with a light running round the rail. Sizes `inline` / `small` / `section` / `page`; invisible for its first 150 ms; `role="status"` with the surface's own label. Use it for every wait instead of text or a spinner. |

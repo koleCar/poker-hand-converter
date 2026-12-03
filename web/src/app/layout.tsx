@@ -41,7 +41,7 @@
  * lost. New components use CSS Modules.
  */
 
-import "../styles/fonts.css";
+import "@rail/ui/styles/fonts.css";
 import "../index.css";
 import "../styles/shell.css";
 import "../styles/share.css";
