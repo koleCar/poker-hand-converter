@@ -72,12 +72,13 @@ export function decisionAt(decisions: readonly DecisionAnalysis[], position: Rep
   return ordered.find((d) => d.actionIndex >= position.actionIndex) ?? ordered[ordered.length - 1];
 }
 
-/** Three or more saw the flop: the analysis grades none of its postflop decisions (analysis/46). */
-function multiwayFlop(decisions: readonly DecisionAnalysis[]): boolean {
+/** Three or more saw the flop: the analysis grades none of its postflop decisions (analysis/46). Also the app's. */
+export function multiwayFlop(decisions: readonly DecisionAnalysis[]): boolean {
   return decisions.some((d) => d.street !== "preflop" && (d.reason === "multiway" || d.facts.players > 2));
 }
 
-function setDepth(set: string | null): number | null {
+/** A chart set's stack depth in bb, read off its id (`…-100bb…`). Also the app's. */
+export function setDepth(set: string | null): number | null {
   const match = set ? /-(\d{1,3})bb(?:-|$)/.exec(set) : null;
   return match ? Number(match[1]) : null;
 }

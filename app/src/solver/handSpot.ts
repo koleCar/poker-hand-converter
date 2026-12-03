@@ -21,7 +21,7 @@
  */
 import type { ReplayPosition } from "@rail/ui/replayer/position";
 
-import type { DecisionAnalysis } from "../analysis/library";
+import { decisionAt, multiwayFlop, setDepth, type DecisionAnalysis } from "../analysis/library";
 import type { StrategyHero } from "./door";
 import { spotParam } from "./param";
 import { solverSpotOf } from "./spot";
@@ -37,34 +37,9 @@ export interface HandSpot {
   handDepth: number | null;
 }
 
-const STREETS = ["preflop", "flop", "turn", "river"] as const;
-
-/** The hero's decision at the replayer's position, else the next one, else the last. */
-export function decisionAt(decisions: readonly DecisionAnalysis[], position: ReplayPosition | null): DecisionAnalysis | null {
-  if (!decisions.length) return null;
-  const ordered = [...decisions].sort((a, b) => a.order - b.order);
-  if (!position || position.kind === "start") return ordered[0];
-  if (position.kind === "end") return ordered[ordered.length - 1];
-  if (position.kind === "street") {
-    const at = STREETS.indexOf(position.street as (typeof STREETS)[number]);
-    return ordered.find((d) => STREETS.indexOf(d.street as (typeof STREETS)[number]) >= at) ?? ordered[ordered.length - 1];
-  }
-  return ordered.find((d) => d.actionIndex >= position.actionIndex) ?? ordered[ordered.length - 1];
-}
-
 function heroOf(decision: DecisionAnalysis): StrategyHero | null {
   const facts = decision.facts;
   return facts.holeCards.length === 2 && facts.position ? { cards: facts.holeCards.join(""), position: facts.position } : null;
-}
-
-function setDepth(set: string | null): number | null {
-  const match = set ? /-(\d{1,3})bb(?:-|$)/.exec(set) : null;
-  return match ? Number(match[1]) : null;
-}
-
-/** Three or more saw the flop: the analysis grades none of its postflop decisions (analysis/46). */
-export function multiwayFlop(decisions: readonly DecisionAnalysis[]): boolean {
-  return decisions.some((d) => d.street !== "preflop" && (d.reason === "multiway" || d.facts.players > 2));
 }
 
 export function handSpotOf(decisions: readonly DecisionAnalysis[], hand: unknown, position: ReplayPosition | null): HandSpot | null {

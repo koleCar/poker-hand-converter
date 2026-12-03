@@ -66,3 +66,5 @@ export {
 } from "@rail/web-lib/db/villainCounters";
 export type { PhfHand } from "@rail/web-lib/phf/types";
 export { bombSummary } from "@rail/web-lib/analysis/potKinds";
+// The replayer's "Open in Solver" picks its decision the way the web does.
+export { decisionAt, multiwayFlop, setDepth } from "@rail/web-lib/analysis/handSpot";
