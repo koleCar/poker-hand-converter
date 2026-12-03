@@ -18,7 +18,6 @@ const hands = (count: number) => `${num(count)} ${plural(count, "ruka", "ruke", 
 const handsLoc = (count: number) => `${num(count)} ${plural(count, "ruci", "ruke", "ruku")}`;
 const moves = (count: number) =>
   `${num(count)} ${plural(count, "ocijenjeni potez", "ocijenjena poteza", "ocijenjenih poteza")}`;
-const decisions = (count: number) => `${num(count)} ${plural(count, "odluka", "odluke", "odluka")}`;
 const mistakes = (count: number) => `${num(count)} ${plural(count, "greška", "greške", "grešaka")}`;
 /** Lokativ iza "u": u 1 odluci, u 2 odluke, u 5 odluka. */
 const decisionsLoc = (count: number) => `${num(count)} ${plural(count, "odluci", "odluke", "odluka")}`;
@@ -37,7 +36,6 @@ const signed = (value: number, digits = 1) => {
 };
 
 const streets = { preflop: "Preflop", flop: "Flop", turn: "Turn", river: "River" } as Record<string, string>;
-const streetsIn = { preflop: "preflop", flop: "na flopu", turn: "na turnu", river: "na riveru" } as Record<string, string>;
 const actionWords = { fold: "Fold", check: "Check", call: "Call", bet: "Bet", raise: "Raise" } as Record<string, string>;
 
 const kinds: Record<LeakKind, string> = {
@@ -210,7 +208,6 @@ export const leaksHr = {
   emptyBody:
     "Leakovi nastaju iz ocijenjenih odluka: preflop prema našim chartovima, river prema našem solveru. Prvo pokreni analizu svojih ruku.",
   goToAnalysis: "Idi na svoju analizu",
-  noneInScope: "Nijedna ocijenjena odluka ne odgovara ovim filtrima.",
   noLeaks: "Nijedna situacija u ovom uzorku nije koštala više od greške zaokruživanja. Proširi filtre ili odigraj više ruku.",
   sample: (graded: number, handCount: number) => `${moves(graded)} u ${handsLoc(handCount)}`,
   total: (ev: number, per100: number, count: number) =>
@@ -232,7 +229,6 @@ export const leaksHr = {
 
   controls: {
     street: "Street",
-    anyStreet: "Svi streetovi",
     sort: "Poredaj po",
     sorts: {
       ev: "Ukupno izgubljeni EV",
@@ -242,7 +238,6 @@ export const leaksHr = {
   },
 
   streets,
-  streetsIn,
   actions: actionWords,
   kinds,
   title,
@@ -269,33 +264,22 @@ export const leaksHr = {
   rank: (index: number) => `${num(index)}.`,
   evLost: (ev: number) => `${bb(ev)} izgubljeno`,
   per100: (value: number) => `${bb(value)} / 100 ruku`,
-  spotTimes: (mistakeCount: number, spotCount: number) => `${mistakes(mistakeCount)} u ${decisionsLoc(spotCount)}`,
   perMistake: (value: number) => `${bb(value)} po grešci`,
   confidence,
-  confidenceHint: (spotCount: number, mistakeCount: number) =>
-    `${decisions(spotCount)} u ovoj situaciji, ${mistakes(mistakeCount)}`,
-  showAll: (count: number) => `Prikaži sve leakove (${num(count)})`,
-  showFewer: "Prikaži manje",
   expand: (name: string) => `Prikaži detalje: ${name}`,
 
   detail: {
     describe: (contextText: string, streetIn: string, mistakeCount: number, spotCount: number, ev: number) =>
       `${contextText}, ${streetIn}: od najboljeg poteza reference odstupio si u ${num(mistakeCount)} od svojih ${decisionsGen(spotCount)} i izgubio ${bb(ev)}.`,
-    youDid: "Što si ovdje radio",
-    referenceDoes: "Što referenca radi s tvojim rukama",
-    mixNote:
-      "Preko svih tvojih odluka u ovoj situaciji: tvoje akcije i najbolji potez reference za ruku koju si svaki put imao — pošteno uspoređivanje, jer tvoje ruke nisu podijeljene iz njezina raspona.",
     mix,
     best: (action: string) => `Najbolji potez reference u ovom leaku: ${actionWords[action] ?? action}.`,
     merged: (count: number) =>
       `Spojeno iz ${num(count)} ${plural(count, "manje situacije", "manje situacije", "manjih situacija")}, svaka ispod 10 odluka.`,
     partial: "Situacije s dovoljno ruku imaju svoj red; ovaj skuplja ostatak.",
     numbers: "Brojke",
-    seriousNote: (count: number) => `Od toga ${num(count)} Inaccurate ili lošije.`,
     per100: (value: number) => `${bb(value)} na 100 ruku`,
     perSpot: (value: number) => `${bb(value)} po situaciji`,
     perMistake: (value: number) => `${bb(value)} po grešci`,
-    lowNote: "Niska pouzdanost: nekoliko ruku, možda jedna. Otvori ih prije nego što išta mijenjaš.",
     drill: "Vježbaj ovo",
   },
 
@@ -329,16 +313,11 @@ export const summaryHr = {
     `${name}: ${now !== null ? score(now) : "—"} prema ${before !== null ? score(before) : "—"}`,
   trends,
   trendNotes,
-  improvedHeading: "Što je bolje",
-  improvedNone: "Ništa se nije popravilo dovoljno jasno da bi se to moglo reći. To je normalno u kratkom razdoblju.",
-  workHeading: "Na čemu raditi",
-  workNone: "Nijedan leak u ovom razdoblju nije koštao ništa vrijedno spomena.",
   rate: (nowMade: number, nowN: number, beforeMade: number, beforeN: number) =>
     `Greške u ${nowN > 0 ? pct(nowMade / nowN) : "—"} tvojih odluka ovdje (${num(nowMade)} od ${num(nowN)}), prema ${
       beforeN > 0 ? pct(beforeMade / beforeN) : "—"
     } (${num(beforeMade)} od ${num(beforeN)}) prije.`,
   cost: (ev: number, made: number, spot: number) => `${bb(ev)} izgubljeno, ${mistakes(made)} u ${decisionsLoc(spot)}.`,
-  openLeak: (name: string) => `Otvori leak: ${name}`,
   allLeaks: "Svi leakovi",
   progress: "Napredak kroz vrijeme",
 };

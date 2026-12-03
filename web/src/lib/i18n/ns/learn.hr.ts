@@ -141,7 +141,6 @@ export const learnHr: Dict["learn"] = {
       presets: "Primjeri",
       suitRow: (suit: string) => `${suit}`,
       selected: (cards: string) => (cards ? `Odabrano: ${cards}` : "Ništa nije odabrano"),
-      noBoard: "Bez boarda (preflop)",
     },
 
     texture: {

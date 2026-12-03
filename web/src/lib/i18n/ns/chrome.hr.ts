@@ -31,7 +31,6 @@ export const chromeHr: Dict["chrome"] = {
     toSignIn: "← Natrag na prijavu",
     guest: "Nastavi bez računa",
     guestNote: "Pretvaranje radi. Za spremanje i dijeljenje treba račun.",
-    turnstileFailed: "Provjera da nisi robot nije se učitala. Osvježi stranicu i pokušaj ponovno.",
   },
   menu: {
     signIn: "Prijava",
@@ -101,7 +100,6 @@ export const chromeHr: Dict["chrome"] = {
         spot: "Zaustavi ruku na",
         hideCards: "Sakrij karte heroja",
         analysisHidden: "Čitatelji neće vidjeti tvoju analizu.",
-        showIt: "Prikaži",
         pollIntro: "Čitatelji vide ruku do ovdje, a onda odgovaraju:",
         pollAfter: "Rezultati se vide nakon glasanja.",
         justNow: "upravo sada",

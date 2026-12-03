@@ -145,7 +145,6 @@ export const learnEn = {
       presets: "Examples",
       suitRow: (suit: string) => `${suit}`,
       selected: (cards: string) => (cards ? `Selected: ${cards}` : "Nothing selected"),
-      noBoard: "No board (preflop)",
     },
 
     texture: {

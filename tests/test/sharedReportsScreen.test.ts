@@ -58,7 +58,6 @@ function strings(locale: "en" | "hr"): UiStrings {
     reports: locale === "en" ? reportsUiEn : reportsUiHr,
     analytics: locale === "en" ? analyticsUiEn : analyticsUiHr,
     replayer: locale === "en" ? replayerEn : replayerHr,
-    statTile: (locale === "en" ? statsUiEn : statsUiHr).tile,
     statTable: { ...(locale === "en" ? statsUiEn : statsUiHr).table, sampleOnly: (locale === "en" ? statsUiEn : statsUiHr).sampleOnly },
     statTip: (locale === "en" ? statsUiEn : statsUiHr).tip,
   } as unknown as UiStrings;

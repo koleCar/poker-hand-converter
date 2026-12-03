@@ -37,8 +37,6 @@ export const solverHr: Dict["solver"] = {
   unavailable: "Solver library nije postavljen na ovom serveru.",
   loadingLibrary: "Učitavam solver library…",
   loadingSolve: "Učitavam solve…",
-  solvingTurn: (iteration: number, exploitability: number | null) =>
-    exploitability === null ? `Solvam turn… ${num(iteration)} iteracija` : `Solvam turn… ${num(exploitability, 2)} % pota`,
   loadError: "Ovaj solve se nije mogao učitati. Pokušaj ponovno za trenutak.",
   retry: "Pokušaj ponovno",
 
@@ -156,7 +154,6 @@ export const solverHr: Dict["solver"] = {
   notOffered: (label: string) => `Nije ponuđeno u ovom locku; ${label} je igra`,
   share: (share: number, count: number) => `${pct1(share)} · ${combos(Math.round(count))}`,
   shareOnly: pct1,
-  combosCount: (count: number) => combos(Math.round(count)),
   gridLabel: (position: string) => `${position}: strategija za svih 169 ruku`,
   cellLabel: (hand: string, parts: string[], absent: boolean) => `${hand}: ${absent ? "nije u rasponu" : parts.join(", ")}`,
   part: (label: string, freq: number) => `${label} ${pct1(freq)}`,
@@ -175,7 +172,6 @@ export const solverHr: Dict["solver"] = {
   signedBb,
   /** An EV without the unit, signed: "+1.25", "−0.40". */
   signed: (value: number) => signedBb(value).replace(/ bb$/, ""),
-  evShort: (value: number) => num(Math.round(value * 100) / 100 || 0, 2),
 
   tabs: { label: "Prikaz", strategy: "Strategija + EV", ranges: "Rangeovi" },
 
@@ -204,7 +200,6 @@ export const solverHr: Dict["solver"] = {
       (equity === null ? "" : ` · equity ${pct1(equity)}`) +
       (ev === null ? "" : ` · EV ${num(ev, 2)} bb`),
     otherNote: (position: string) => `${position} ovdje ne odlučuje: za svaku kombinaciju težina u rasponu, equity i EV (bb).`,
-    hoverEmpty: "Prijeđi mišem preko ruke da vidiš kombinacije, equity i EV.",
     scale: {
       ev: (pot: number) => ["0", `${num(pot, 1)} bb`] as const,
       equity: () => [pct(0), pct(1)] as const,
@@ -222,7 +217,6 @@ export const solverHr: Dict["solver"] = {
     share: pct1,
     /** EQR goes past 100%: not a share, so not capped. */
     eqrValue: (value: number) => pct(value),
-    ofFiltered: (share: number) => `${pct1(share)} rangea`,
     note: "EV je ono što ruka vrati iz pota (zbroj oba igrača je pot, bez rakea); EQR je EV kroz equity puta pot.",
   },
 

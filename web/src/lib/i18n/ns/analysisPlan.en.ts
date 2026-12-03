@@ -48,7 +48,6 @@ export const planEn = {
 
   week: (from: string, toExclusive: string) => `Week of ${dayRange(from, toExclusive)}`,
   daysLeft: (days: number) => (days <= 1 ? "Last day of the week" : `${num(days)} days left`),
-  progressLabel: "This week's progress",
   progress: (done: number, total: number) => `${num(done)} of ${count(total, "task", "tasks")} done`,
   builtOn: (date: string) => `Built ${new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.`,
   rebuild: "Rebuild from my latest analysis",

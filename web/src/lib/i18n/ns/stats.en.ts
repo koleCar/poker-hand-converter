@@ -7,7 +7,7 @@
  * Functions that take a count format it themselves, so the number and the
  * noun it governs are decided in one place.
  *
- * The tile's, the statistics table's and the win-rate graph's words (with the
+ * The statistics table's and the win-rate graph's words (with the
  * three `common` ones the graph reads and `hud.sample`) are the shared UI
  * package's (`packages/ui/strings/stats.en.ts`, R2.7b), which the desktop app
  * shows too; the blocks below name them.
@@ -56,8 +56,6 @@ export const statsEn = {
     emptyLink: "Upload a hand history →",
     emptyBody:
       "Statistics are derived from the hands in your library, on the server, as they are saved. Upload a hand history and this screen fills in.",
-    winRateNote:
-      "Cumulative big blinds, bucketed by hand count rather than by date — a break between sessions is not worth any of the x-axis.",
   },
 
   coverage: {
@@ -74,12 +72,8 @@ export const statsEn = {
       spin: "Spins",
     },
     stakes: "Stakes",
-    allStakes: "All stakes",
-    /** One entry in the stakes picker: "$0.25/$0.50 · 1,234 hands". */
-    stakeOption: (stake: string, count: number) => `${stake} · ${hands(count)}`,
   },
 
-  tile: statsUiEn.tile,
 
   /** The shared package's statistics table (`packages/ui/stats/StatTable.tsx`, R2.6): its column headings. */
   table: statsUiEn.table,
@@ -87,7 +81,6 @@ export const statsEn = {
   hud: {
     mixedUnitKind:
       "This sample mixes tournament chips with cash. Chips are not money — their value is the payout structure — so there is no total to show. Filter to one game format.",
-    noMoney: "No money figure for this sample.",
     /** A figure without an interval: its sample, already formatted. */
     sample: statsUiEn.sampleOnly,
     provisional: (count: number, floor: number) =>
@@ -103,7 +96,6 @@ export const statsEn = {
     /** Around an emphasised word. */
     postflopNote: {
       before: "The continuation-bet chain follows PokerTracker’s rule: a turn cbet counts only when the flop cbet was ",
-      emphasis: "called",
       after: ", which is the definition that answers “do I barrel”.",
     },
     aggressionFactor: "Aggression factor",
@@ -153,12 +145,9 @@ export const statsEn = {
       walk: "Walk",
       bomb: "Bomb pot",
     } as Record<string, string>,
-    bb100Title: "Big blinds won per 100 hands",
     unknown: "Unknown",
     headsUp: "Heads-up",
     handed: (players: string) => `${players}-handed`,
-    /** Tooltip on a bb/100 cell; `net` is already formatted. */
-    moneyTitle: (net: string, count: number) => `${net} bb over ${hands(count)}`,
     opportunities: (count: number) => `${num(count)} ${count === 1 ? "opportunity" : "opportunities"}`,
     note: (thin: number) =>
       `Grey numbers rest on fewer than ${thin} opportunities, and a dotted win rate on fewer than 100 hands — a direction, not a reading.`,
@@ -174,13 +163,10 @@ export const statsEn = {
       hands: "Dealt",
     },
     position: "Position",
-    everySeat: "Every seat",
     gridLabel: "Starting hands, thirteen by thirteen",
     /** A cell's accessible name; `count` is null for a class never dealt. */
     cellLabel: (handClass: string, count: number | null) =>
       `${handClass}: ${count === null ? "never dealt" : hands(count)}`,
-    /** Amounts already formatted. */
-    detailMoney: (net: string, bb100: string) => `${net} bb (${bb100} bb/100)`,
     neverDealt: "never dealt in this sample",
     hint: {
       bb100: "Win rate per hand, in bb per hand played. Pale cells are thin samples, not small results.",

@@ -57,7 +57,6 @@ function strings(locale: "en" | "hr"): UiStrings {
     hands: locale === "en" ? handsUiEn : handsUiHr,
     reports: locale === "en" ? reportsUiEn : reportsUiHr,
     players: locale === "en" ? playersUiEn : playersUiHr,
-    statTile: stats.tile,
     statTable: { ...stats.table, sampleOnly: stats.sampleOnly },
     statTip: stats.tip,
   } as unknown as UiStrings;

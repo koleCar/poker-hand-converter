@@ -49,7 +49,6 @@ function uiStrings(
     closeNamed: dict.ui.closeNamed,
     dismissNotice: dict.ui.dismissNotice,
     replayer,
-    statTile: stats.tile,
     statTable: { ...stats.table, sampleOnly: stats.sampleOnly },
     statTip: stats.tip,
     winrateGraph: {

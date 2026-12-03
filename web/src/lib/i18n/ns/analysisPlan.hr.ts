@@ -47,7 +47,6 @@ export const planHr = {
   week: (from: string, toExclusive: string) => `Tjedan ${dayRange(from, toExclusive)}`,
   daysLeft: (days: number) =>
     days <= 1 ? "Zadnji dan tjedna" : `Još ${num(days)} ${plural(days, "dan", "dana", "dana")}`,
-  progressLabel: "Napredak ovaj tjedan",
   progress: (done: number, total: number) => `Gotovo ${num(done)} od ${tasks(total)}`,
   builtOn: (date: string) =>
     `Složen ${new Date(date).toLocaleDateString("hr-HR", { day: "numeric", month: "short" })}.`,

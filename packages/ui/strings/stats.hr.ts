@@ -19,17 +19,6 @@ export const statsUiHr = {
   bb: (amount: string) => `${amount} bb`,
   sampleOnly: (n: string) => `n = ${n}`,
 
-  tile: {
-    reliability: {
-      ok: "Dovoljan uzorak — ovaj broj je stabilan.",
-      low: "Srednji uzorak — oblik je stvaran, decimala nije.",
-      insufficient: "Mali uzorak — čitaj ovo kao naznaku, ne kao mjerenje.",
-    },
-    noOpportunities: "nema prilika",
-    interval: (low: string, high: string) => `95% interval pouzdanosti, od ${low}% do ${high}%`,
-    sample: (n: string, low: string, high: string) => `n = ${n}, 95% interval pouzdanosti ${low}–${high}%`,
-    noSample: "nema uzorka",
-  },
 
   tip: {
     sample: "Uzorak",

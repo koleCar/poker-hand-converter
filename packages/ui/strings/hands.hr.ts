@@ -47,7 +47,6 @@ export const handsUiHr: typeof handsUiEn = {
   rowLabel: (date, room, stakes, result) => `${date}, ${room}, ${stakes}, ${result}`,
   allIn: "All-in",
   allInEv: (ev) => `All-in · EV ${ev} bb`,
-  evShort: (ev) => `EV ${ev}`,
   allInPending: "All-in · EV se računa",
   showdown: "Showdown",
   hasNote: "Ima bilješku",
@@ -217,7 +216,6 @@ export const handsUiHr: typeof handsUiEn = {
     },
     search: {
       heroCards: "Heroeve karte",
-      heroCardsHint: "Karte (AhKh) ili klasa ruke (AKs, TT, AK).",
       board: "Board",
       boardHint: "Karte koje su sve na boardu (Kd 7c), ili samo rangovi bez obzira na boje (K75).",
       player: "Igrač za stolom",

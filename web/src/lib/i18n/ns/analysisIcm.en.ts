@@ -118,7 +118,6 @@ export const icmEn = {
   call: "Call",
   fold: "Fold",
   pushRange: (who: string, share: number) => `${who} pushes ${pct(share)} of hands`,
-  callRange: (who: string, share: number) => `${who} calls ${pct(share)}`,
   you: "You",
   bubbleFactor: "Bubble factor",
   riskPremium: "Risk premium",

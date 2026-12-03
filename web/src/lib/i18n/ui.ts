@@ -42,7 +42,6 @@ function uiStrings(locale: Locale): UiStrings {
     closeNamed: dict.chrome.closeNamed,
     dismissNotice: dict.chrome.dismissNotice,
     replayer: dict.replayer,
-    statTile: dict.stats.tile,
     statTable: { ...dict.stats.table, sampleOnly: dict.stats.hud.sample },
     statTip: locale === "hr" ? statsUiHr.tip : statsUiEn.tip,
     winrateGraph: {

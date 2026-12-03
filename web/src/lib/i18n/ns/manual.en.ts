@@ -15,7 +15,6 @@ export const manualEn = {
   title: "Enter a hand manually",
   back: "Back to the converter",
   reset: "Start a new hand",
-  resetConfirm: "Clear this hand and start a new one?",
   restart: "Restart",
   restartConfirm: "Clear the action and the board and start this hand again?",
   restored: "Your unfinished hand was restored from this browser.",
@@ -64,11 +63,8 @@ export const manualEn = {
     },
     hint: "Click a player to enter their action, a name to rename it, or the board to deal the cards.",
     next: (position: string, name: string) => `Next: ${position ? `${position} ` : ""}${name}`,
-    notTheirTurn: (name: string) => `It is ${name}'s turn.`,
-    goToActor: "Go to the player to act",
     skipped: (list: string) => `Before them: ${list}`,
     startingStack: "Starting stack",
-    handOver: "The hand is over. Pick the winners below if they are not decided, then replay or save it.",
   },
 
   /** The hero's position above the table, and renaming on the felt. */

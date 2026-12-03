@@ -111,7 +111,6 @@ export const icmHr = {
   call: "Call",
   fold: "Fold",
   pushRange: (who: string, share: number) => `${who} pusha ${pct(share)} ruku`,
-  callRange: (who: string, share: number) => `${who} calla ${pct(share)}`,
   you: "Vi",
   bubbleFactor: "Bubble faktor",
   riskPremium: "Premija rizika",
