@@ -24,9 +24,9 @@
  * Hold'em only, like `range.ts`.
  */
 
-import { DEFAULT_SEED, EquityInputError, mulberry32 } from "./enumerate";
-import { cardIndex, evaluateMasks, STANDARD } from "./evaluator";
-import { rangeCombos, type ClassWeights, type WeightedCombo } from "./range";
+import { choose, DEFAULT_SEED, EquityInputError, mulberry32 } from "./enumerate";
+import { evaluateMasks, STANDARD } from "./evaluator";
+import { card, pickWeighted, rangeCombos, walkRunouts, type ClassWeights, type WeightedCombo } from "./range";
 
 export interface MultiwayEquityRequest {
   /** The hero's two hole cards, as codes like `"Ah"`. */
@@ -63,20 +63,6 @@ export const DEFAULT_MULTIWAY_EXHAUSTIVE_LIMIT = 500_000;
 export const DEFAULT_MULTIWAY_TRIALS = 8_000;
 /** A sampler gives up on a deal after this many collisions in a row (ranges that can barely coexist). */
 const MAX_REJECTIONS = 2_000;
-
-function choose(n: number, k: number): number {
-  let out = 1;
-  for (let i = 0; i < k; i += 1) out = (out * (n - i)) / (i + 1);
-  return Math.round(out);
-}
-
-function card(code: string, seen: Set<number>): number {
-  const index = cardIndex(code);
-  if (index < 0) throw new EquityInputError(`not a card: ${code}`);
-  if (seen.has(index)) throw new EquityInputError(`${code} appears twice`);
-  seen.add(index);
-  return index;
-}
 
 const isComboList = (range: ClassWeights | readonly WeightedCombo[]): range is readonly WeightedCombo[] => Array.isArray(range);
 
@@ -256,42 +242,4 @@ export function equityVsRanges(request: MultiwayEquityRequest): MultiwayEquityRe
     method: exhaustive ? "exhaustive" : "monte-carlo",
     samples,
   };
-}
-
-/** First index whose cumulative weight exceeds `target`. */
-function pickWeighted(cumulative: Float64Array, target: number): number {
-  let lo = 0;
-  let hi = cumulative.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (cumulative[mid] > target) hi = mid;
-    else lo = mid + 1;
-  }
-  return lo;
-}
-
-/** Every way to deal `missing` cards from `stub` onto the board's masks. */
-function walkRunouts(
-  stub: number[],
-  missing: number,
-  boardMasks: number[],
-  visit: (s: number, h: number, d: number, c: number) => void,
-): void {
-  const masks = [...boardMasks];
-  const recurse = (from: number, left: number) => {
-    if (left === 0) {
-      visit(masks[0], masks[1], masks[2], masks[3]);
-      return;
-    }
-    for (let i = from; i <= stub.length - left; i += 1) {
-      const index = stub[i];
-      const bit = 1 << (index >> 2);
-      const suit = index & 3;
-      const before = masks[suit];
-      masks[suit] |= bit;
-      recurse(i + 1, left - 1);
-      masks[suit] = before;
-    }
-  };
-  recurse(0, missing);
 }
