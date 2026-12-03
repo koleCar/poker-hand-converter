@@ -29,11 +29,11 @@
  *  * `app.css` last, because its `.btn` / `.card` families are the base that
  *    `converter.css`, `stats.css` and the rest override.
  *
- * The remaining sheets — `overlay.css` (the package's `Overlay`), the
- * statistic tile's (the package's `StatTile`), `converter.css`, `upload.css`,
- * `stats.css` — stay imported from the components that own them, so Next
- * code-splits them onto the routes that use them. They were the lazily-injected
- * chunk CSS under Vite too, so their cascade position is unchanged.
+ * The remaining sheets — `overlay.css` (the package's `Overlay`),
+ * `converter.css`, `upload.css`, `stats.css` — stay imported from the
+ * components that own them, so Next code-splits them onto the routes that use
+ * them. They were the lazily-injected chunk CSS under Vite too, so their
+ * cascade position is unchanged.
  *
  * Deliberately **not Tailwind**. These ~4400 lines carry the replayer's
  * container-query layout, which is genuinely hard CSS and was tuned against

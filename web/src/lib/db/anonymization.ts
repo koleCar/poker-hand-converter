@@ -123,20 +123,3 @@ export function hasUsablePlayerNames(anonymization: SiteAnonymization): boolean 
   return anonymization === "none";
 }
 
-/** Human-readable explanation for the UI when names are not identities. */
-export function anonymizationNote(anonymization: SiteAnonymization): string | null {
-  switch (anonymization) {
-    case "positional":
-      return (
-        "This room labels every seat by its position relative to the button, and the button " +
-        "moves every hand, so villain names are not people. Filter by position instead."
-      );
-    case "opaque-id":
-      return (
-        "This room replaces villain names with per-session tokens. They group correctly " +
-        "within one session, but the same token may be a different player in another."
-      );
-    default:
-      return null;
-  }
-}

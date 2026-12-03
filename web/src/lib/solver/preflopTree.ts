@@ -704,14 +704,6 @@ export function buildPreflopTree(config: PreflopTreeConfig = {}): PreflopTree {
   };
 }
 
-/**
- * The action node at a line key, or -1. Keys include the folds of players
- * whose only option was to fold (they have no node of their own).
- */
-export function preflopNodeAt(tree: PreflopTree, line: string): number {
-  return tree.lineIndex.get(line) ?? -1;
-}
-
 /** Total pot at a node, in bb: every seat's chips in, plus the antes. */
 export function potAt(tree: PreflopTree, node: number): number {
   const n = tree.players.length;

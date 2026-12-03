@@ -23,7 +23,7 @@
  */
 
 import type { Solver } from "./cfr";
-import { combosToHands, comboRowsToHands, NUM_COMBOS, parseCards } from "./combos";
+import { combosToHands, comboRowsToHands, NUM_COMBOS } from "./combos";
 import type { FlopChunk, FlopChunkHeader } from "./flopLibrary";
 import { isCustomSet, readCustomSpot, type CustomSpot } from "./customSpot";
 import { utf8Encode } from "./format";
@@ -115,9 +115,6 @@ export interface LockSet {
   custom?: CustomSpot;
 }
 
-/** The newest `LockSet.version` this code reads. */
-export const LOCK_SET_VERSION = 3;
-
 /**
  * A stored lock set (a row's `lock_json`), checked: v1 as it is, v2 with its
  * ranges. Null for anything else (a newer version, a broken shape): the row
@@ -157,11 +154,6 @@ export function withLockRanges(set: LockSet, ranges: readonly RangeLock[] | null
   void _old;
   if (!ranges?.length) return { ...rest, version: rest.custom ? 3 : 1 };
   return { ...rest, version: rest.custom ? 3 : 2, ranges: [...ranges].sort((a, b) => a.player - b.player) };
-}
-
-/** `set` on a custom spot (`custom`), its version 3; null or undefined: `set` as it is. */
-export function withCustomSpot(set: LockSet, custom: CustomSpot | null | undefined): LockSet {
-  return custom ? { ...set, version: 3, custom } : set;
 }
 
 /**
@@ -508,7 +500,3 @@ export function nodelockHeader(baseline: FlopChunkHeader, set: LockSet): FlopChu
   return header;
 }
 
-/** The flop of a lock set's spot as card indices (`spot.flop` is a flop key, e.g. `Ks5h3s`). */
-export function lockFlopCards(set: LockSet): number[] {
-  return parseCards(set.spot.flop.match(/../g) ?? []);
-}

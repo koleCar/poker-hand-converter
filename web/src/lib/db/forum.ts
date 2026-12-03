@@ -104,10 +104,6 @@ export function createComment(input: {
   });
 }
 
-export function editComment(post: string, seq: number, body: string) {
-  return rpc<boolean>("edit_comment", { p_post_public_id: post, p_seq: seq, p_body: body });
-}
-
 export function deleteComment(post: string, seq: number) {
   return rpc<boolean>("delete_comment", { p_post_public_id: post, p_seq: seq });
 }

@@ -50,15 +50,6 @@ export function bestOption(decision: Pick<DecisionAnalysis, "options">): number 
   return best;
 }
 
-/** Index of the reference's most frequent option. */
-export function mostFrequent(decision: Pick<DecisionAnalysis, "options">): number | null {
-  let top: number | null = null;
-  decision.options.forEach((option, index) => {
-    if (top === null || option.freq > decision.options[top].freq) top = index;
-  });
-  return top;
-}
-
 /** The reference's mix: options played at least `MIX_MIN_FREQ`, most frequent first. */
 export function referenceMix(decision: Pick<DecisionAnalysis, "options">): Array<{ option: OptionAnalysis; index: number }> {
   return decision.options

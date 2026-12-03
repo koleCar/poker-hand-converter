@@ -694,20 +694,8 @@ span.chipOpen {
   font-weight: var(--font-weight-semibold);
 }
 
-.savedApply:hover,
-.savedDelete:hover {
+.savedApply:hover {
   background: var(--surface-hover);
-}
-
-.savedDelete {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius-2);
-  background: none;
-  color: var(--text-tertiary);
-  cursor: pointer;
 }
 
 .saveForm {
@@ -1264,7 +1252,6 @@ button.conditionBody:hover {
   }
 
   .chipRemove,
-  .savedDelete,
   .iconButton {
     width: 44px;
     height: 44px;

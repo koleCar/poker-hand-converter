@@ -36,8 +36,6 @@ import {
 } from "../model/checker";
 import type { PoolFilters, PoolSums, PoolType, PoolTypeSums, PoolYou, PoolYouSums } from "./model";
 
-export const POOL_TYPES: readonly PoolType[] = ["reg", "fish"];
-
 /* ----------------------------------------------------------- filters -- */
 
 /**

@@ -36,11 +36,6 @@ export function rememberKind(kind: GameKind): void {
   lastShown = kind;
 }
 
-/** Test seam: forget the visit's kind. */
-export function forgetKind(): void {
-  lastShown = null;
-}
-
 let counts: Promise<Record<GameKind, number> | null> | null = null;
 
 /** The kinds' hands, read once per visit (an import between screens changes them little). */

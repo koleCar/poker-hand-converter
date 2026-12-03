@@ -376,7 +376,6 @@ export {
   betterAlternative,
   impliedOddsClass,
   modelCaveat,
-  mostFrequent,
   outOfRange,
   referenceMix,
 } from "./reference";

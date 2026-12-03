@@ -38,18 +38,6 @@ export async function publishHand(
   });
 }
 
-export async function unpublishHand(publicId: string): Promise<boolean> {
-  return rpc<boolean>("unpublish_hand", { p_public_id: publicId });
-}
-
-/** `{ [storedHandId]: publicId }` for the given ids that are published. */
-export async function myPublishedHandIds(handIds: string[]): Promise<Record<string, string>> {
-  if (handIds.length === 0) {
-    return {};
-  }
-  return rpc<Record<string, string>>("my_published_hand_ids", { p_hand_ids: handIds.slice(0, 500) });
-}
-
 /** The sentence part of a `publish_hand` refusal. */
 export function publishErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);

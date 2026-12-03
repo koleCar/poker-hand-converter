@@ -9,11 +9,6 @@
   min-inline-size: 0;
 }
 
-.muted {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-sm);
-}
-
 @keyframes spin {
   to {
     transform: rotate(360deg);

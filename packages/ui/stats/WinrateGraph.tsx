@@ -62,9 +62,8 @@ export type { SeriesKey } from "./WinratePlot";
  * the same graph. The web passes what it always passed (its `StatsGraph`
  * satisfies {@link WinrateGraphData}) and renders exactly what it rendered;
  * its words are `UiStrings.winrateGraph` (`strings/stats.{en,hr}.ts`), its
- * rules `stats/winrate-graph.css` (imported here, as `StatTile` imports its
- * sheet). The desktop app adds
- * the money view: `unit="money"` draws the same lines in the currency, from
+ * rules `stats/winrate-graph.css` (imported here). The desktop app adds the
+ * money view: `unit="money"` draws the same lines in the currency, from
  * the `cum*Net` columns, which only it sends for every line.
  */
 

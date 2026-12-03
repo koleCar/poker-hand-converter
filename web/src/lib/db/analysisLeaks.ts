@@ -4,8 +4,7 @@
  *
  * `analysis_leaks` returns graded decisions summed per finest spot;
  * `lib/analysis/leaks.ts` groups them into leaks, merges thin ones, ranks and
- * compares periods. `analysis_leak_hands` is the list behind a leak, and
- * `analysis_trend` the same sums per week, month or session.
+ * compares periods. `analysis_leak_hands` is the list behind a leak.
  *
  * Every call says which `analysis_version` it reads, like every other
  * analysis report (`withVersion` in `analysis.ts`).
@@ -13,11 +12,10 @@
 
 import { potKindOfScenario, type PotKindOf } from "../analysis/potKinds";
 import { ANALYSIS_VERSION } from "../analysis";
-import type { HandsPot, LeakTable, SpotRow, TrendRow } from "../analysis/leaks";
+import type { HandsPot, LeakTable, SpotRow } from "../analysis/leaks";
 import type { OptionAnalysis } from "../analysis/types";
 import { currentUserId, rpc } from "./client";
 import type { AnalysisFilters } from "./analysis";
-import type { ReportFacets } from "./analysisReports";
 
 type Row = Record<string, unknown>;
 
@@ -32,6 +30,24 @@ const str = (value: unknown): string | null => (typeof value === "string" && val
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[]) : []);
 
 const withVersion = (filters: AnalysisFilters): AnalysisFilters => ({ analysisVersion: ANALYSIS_VERSION, ...filters });
+
+/** A stake in the filtered sample. */
+export interface ReportStake {
+  currency: string;
+  currencyMinorUnits: number;
+  smallBlind: number | null;
+  bigBlind: number | null;
+  hands: number;
+}
+
+/** What the filtered sample spans: its rooms, stakes and dates. */
+export interface ReportFacets {
+  sites: Array<{ site: string; hands: number }>;
+  stakes: ReportStake[];
+  /** First and last graded hand, ISO. */
+  first: string | null;
+  last: string | null;
+}
 
 function facetsOf(value: unknown): ReportFacets {
   const facets = (value ?? {}) as Row;
@@ -206,59 +222,3 @@ export async function fetchLeakHands(filters: AnalysisFilters, query: LeakHandsQ
   };
 }
 
-/* ----------------------------------------------------------------- trend - */
-
-export const TREND_BUCKETS = ["week", "month", "session"] as const;
-export type TrendBucket = (typeof TREND_BUCKETS)[number];
-export const TREND_GROUPS = ["all", "street", "position", "pot_type"] as const;
-export type TrendGroup = (typeof TREND_GROUPS)[number];
-
-export interface TrendReport {
-  analysisVersion: string;
-  bucket: TrendBucket;
-  group: TrendGroup;
-  gapMinutes: number;
-  rows: TrendRow[];
-  facets: ReportFacets;
-}
-
-export async function fetchTrend(
-  filters: AnalysisFilters,
-  bucket: TrendBucket,
-  group: TrendGroup = "all",
-): Promise<TrendReport | null> {
-  if (!(await currentUserId())) {
-    return null;
-  }
-  const payload = await rpc<Row | null>("analysis_trend", {
-    p_filters: withVersion(filters),
-    p_bucket: bucket,
-    p_group: group,
-  });
-  if (!payload) {
-    return null;
-  }
-  return {
-    analysisVersion: str(payload.analysisVersion) ?? ANALYSIS_VERSION,
-    bucket,
-    group,
-    gapMinutes: num(payload.gapMinutes) || 30,
-    rows: rows(payload.rows).map((row) => ({
-      start: String(row.start ?? ""),
-      end: String(row.end ?? ""),
-      first: str(row.first),
-      last: str(row.last),
-      key: String(row.key ?? ""),
-      bucketHands: num(row.bucketHands),
-      hands: num(row.hands),
-      graded: num(row.graded),
-      nonPerfect: num(row.nonPerfect),
-      mistakes: num(row.mistakes),
-      evLossBb: num(row.evLossBb),
-      evLossPot: num(row.evLossPot),
-      scoreSum: num(row.scoreSum),
-      scoreSq: num(row.scoreSq),
-    })),
-    facets: facetsOf(payload.facets),
-  };
-}

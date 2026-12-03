@@ -24,7 +24,7 @@
 
 import { grade, type GradeResult } from "../analysis/grading";
 import { boardTexture, draws, madeHand, toIndices } from "../analysis/texture";
-import { GRADES, type Grade, type MadeHandClass, type OptionAnalysis } from "../analysis/types";
+import { GRADES, type MadeHandClass, type OptionAnalysis } from "../analysis/types";
 import { cardCode, evaluate } from "../equity/evaluator";
 import { NINE_SCRIPT_POSITIONS, scriptMoney, type HandScript, type ScriptAct, type ScriptPosition } from "../training/handText";
 import { pickOne, seeded, type Rng } from "../training/rng";
@@ -679,9 +679,6 @@ export function gradeCalc(item: CalcItem, value: number): CalcVerdict {
   // Half a hundredth of slack for rounding on screen.
   return { correct: Math.abs(error) <= item.tolerance + 1e-9, error };
 }
-
-/** `GRADES`, for the grade question's choices. */
-export const GRADE_CHOICES: readonly Grade[] = GRADES;
 
 /* -------------------------------------------------------------- classify - */
 

@@ -26,9 +26,6 @@ import type {
   PositionLabel,
   SiteAnonymization,
   StreetReached,
-  UnparsedGap,
-  UnparsedHand,
-  UnparsedSummary,
 } from "./types";
 
 /** The snake_case row shape the `save_hands` RPC accepts. */
@@ -348,45 +345,3 @@ export function storedStandardText(stored: unknown, phf: unknown): string {
   }
 }
 
-export function toUnparsedHand(row: Row): UnparsedHand {
-  return {
-    id: String(row.id),
-    fingerprint: String(row.fingerprint),
-    rawText: String(row.raw_text ?? ""),
-    detectedSite: str(row.detected_site),
-    detectionConfidence: num(row.detection_confidence),
-    stage: String(row.stage) as UnparsedHand["stage"],
-    reason: String(row.reason),
-    message: String(row.message),
-    parserVersion: String(row.parser_version),
-    sourceFilename: str(row.source_filename),
-    status: String(row.status) as UnparsedHand["status"],
-    notes: str(row.notes),
-    occurrences: num(row.occurrences) ?? 1,
-    firstSeenAt: String(row.first_seen_at),
-    lastSeenAt: String(row.last_seen_at),
-  };
-}
-
-export function toUnparsedGap(row: Row): UnparsedGap {
-  return {
-    detectedSite: String(row.detected_site ?? "(unknown)"),
-    stage: String(row.stage) as UnparsedGap["stage"],
-    reason: String(row.reason),
-    status: String(row.status) as UnparsedGap["status"],
-    distinctHands: num(row.distinct_hands) ?? 0,
-    totalOccurrences: num(row.total_occurrences) ?? 0,
-    firstSeenAt: String(row.first_seen_at),
-    lastSeenAt: String(row.last_seen_at),
-  };
-}
-
-export function toUnparsedSummary(payload: Row): UnparsedSummary {
-  const gaps = Array.isArray(payload.gaps) ? (payload.gaps as Row[]) : [];
-  return {
-    total: num(payload.total) ?? 0,
-    occurrences: num(payload.occurrences) ?? 0,
-    byStatus: (payload.byStatus ?? {}) as UnparsedSummary["byStatus"],
-    gaps: gaps.map(toUnparsedGap),
-  };
-}

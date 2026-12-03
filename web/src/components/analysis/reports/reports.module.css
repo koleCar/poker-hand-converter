@@ -6,76 +6,9 @@
   font-size: var(--font-size-sm);
 }
 
-/* The 95% interval, or "of 120", under a number. */
-.interval {
-  display: block;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-regular);
-}
-
-.how {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.how[hidden] {
-  display: none;
-}
-
-.how p {
-  margin: 0;
-  line-height: var(--line-height-normal);
-}
-
-.busy {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-
 /* -------------------------------------------------------------- tables */
 
-.table th[scope="row"] {
-  white-space: normal;
-  min-inline-size: 9rem;
-}
-
-.table td,
-.table th {
-  vertical-align: top;
-}
-
-/* One stat: its row and, under it, the detail row it opens. */
-.group + .group {
-  border-block-start: 1px solid var(--border-subtle);
-}
-
-.detail {
-  display: grid;
-  gap: var(--space-2);
-  padding-block: var(--space-2);
-  justify-items: start;
-}
-
-.detail > * {
-  max-inline-size: 100%;
-}
-
-.detail p {
-  margin: 0;
-  line-height: var(--line-height-normal);
-}
-
-.detail > div {
-  inline-size: 100%;
-}
-
 /* ---------------------------------------------------------------- hands */
-
-.hands {
-  inline-size: 100%;
-}
 
 .handList {
   display: grid;

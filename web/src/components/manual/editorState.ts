@@ -227,14 +227,6 @@ export function store(state: EditorState): void {
   }
 }
 
-export function clearStored(): void {
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Nothing to clear.
-  }
-}
-
 /* -------------------------------------------------------------- amounts - */
 
 const BB_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, useGrouping: false });

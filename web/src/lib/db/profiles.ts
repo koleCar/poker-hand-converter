@@ -63,11 +63,3 @@ export function usernameErrorMessage(error: unknown): string {
   return message.replace(/^set_username:\s*/, "");
 }
 
-/**
- * The shape rule, mirrored from `profiles_username_shape` so the form can say
- * "too short" without a round trip. **The server is the authority** — it also
- * checks reservations, blocked terms and uniqueness, none of which belong in a
- * bundle — so this only ever answers the questions that are properties of the
- * string alone.
- */
-export const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_]{2,23}$/;

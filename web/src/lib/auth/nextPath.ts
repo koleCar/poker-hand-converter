@@ -68,5 +68,3 @@ export function safeNextPath(raw: string | null | undefined): string {
   return ALLOWED.has(raw) ? raw : paths.home();
 }
 
-/** Exposed for the test of the thing, and for the callback route's logging. */
-export const ALLOWED_NEXT_PATHS: readonly string[] = [...ALLOWED];

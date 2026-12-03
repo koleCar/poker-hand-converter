@@ -196,9 +196,6 @@ export const HEADS_UP_TABLE = "hu";
 export const LEAK_TABLES = [NINE_MAX_TABLE, HEADS_UP_TABLE] as const;
 export type LeakTable = (typeof LEAK_TABLES)[number];
 
-/** Whether a chart set id is a full-ring set (`nlhe-cash-9max-100bb`). */
-export const isNineMaxSet = (set: string | null | undefined): boolean => !!set && /-9max-/.test(set);
-
 /** The table tag of a chart set (`"9max"`, `"hu"`), null for 6-max, the straddle set and no set. */
 export function tableOfSet(set: string | null | undefined): LeakTable | null {
   if (!set) return null;
