@@ -2089,68 +2089,22 @@ mod tests {
     /// saved row and chunk, the lists, a second start refused while one
     /// runs (a nodelock's too), a cancel, `.railsolve` export and import.
     mod commands {
-        use std::sync::mpsc::{Receiver, channel};
+        use std::sync::mpsc::channel;
         use std::time::Duration;
 
         use serde_json::{Value, json};
-        use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
-        use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response};
-        use tauri::webview::InvokeRequest;
-        use tauri::{Listener, WebviewWindow, WebviewWindowBuilder};
+        use tauri::ipc::InvokeResponseBody;
+        use tauri::{Listener, WebviewWindowBuilder};
 
         use super::super::{DONE_EVENT, PROGRESS_EVENT, tiny_spot_json};
         use crate::commands::StoreState;
+        use crate::ipc_test::{WAIT, events_of, invoke, job_events, json_of};
         use crate::nodelock_store::unframe;
-
-        const WAIT: Duration = Duration::from_secs(120);
-
-        fn invoke(
-            webview: &WebviewWindow<MockRuntime>,
-            cmd: &str,
-            args: Value,
-        ) -> Result<InvokeResponseBody, Value> {
-            let url = if cfg!(windows) {
-                "http://tauri.localhost"
-            } else {
-                "tauri://localhost"
-            };
-            get_ipc_response(
-                webview,
-                InvokeRequest {
-                    cmd: cmd.into(),
-                    callback: CallbackFn(0),
-                    error: CallbackFn(1),
-                    url: url.parse().expect("a url"),
-                    body: InvokeBody::Json(args),
-                    headers: tauri::http::HeaderMap::default(),
-                    invoke_key: INVOKE_KEY.into(),
-                },
-            )
-        }
-
-        fn json_of(body: InvokeResponseBody) -> Value {
-            body.deserialize::<Value>().expect("a JSON answer")
-        }
 
         fn raw(body: InvokeResponseBody) -> Vec<u8> {
             match body {
                 InvokeResponseBody::Raw(bytes) => bytes,
                 other => panic!("raw bytes: {other:?}"),
-            }
-        }
-
-        /// The job's events up to and including its end: (progress, done).
-        fn events_of(events: &Receiver<(bool, Value)>, id: &str) -> (Vec<Value>, Value) {
-            let mut progress = Vec::new();
-            loop {
-                let (done, event) = events.recv_timeout(WAIT).expect("an event");
-                if event["id"] != id {
-                    continue;
-                }
-                if done {
-                    return (progress, event);
-                }
-                progress.push(event);
             }
         }
 
@@ -2200,14 +2154,7 @@ mod tests {
             let webview = WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default())
                 .build()
                 .expect("a window");
-            let (tx, events) = channel::<(bool, Value)>();
-            for (name, done) in [(PROGRESS_EVENT, false), (DONE_EVENT, true)] {
-                let tx = tx.clone();
-                app.listen_any(name, move |event| {
-                    let payload = serde_json::from_str(event.payload()).expect("an event's JSON");
-                    let _ = tx.send((done, payload));
-                });
-            }
+            let events = job_events(&app, PROGRESS_EVENT, DONE_EVENT);
 
             // The setup's memory line.
             let estimate = json_of(
@@ -2478,14 +2425,7 @@ mod tests {
             let webview = WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default())
                 .build()
                 .expect("a window");
-            let (tx, events) = channel::<(bool, Value)>();
-            for (name, done) in [(PROGRESS_EVENT, false), (DONE_EVENT, true)] {
-                let tx = tx.clone();
-                app.listen_any(name, move |event| {
-                    let payload = serde_json::from_str(event.payload()).expect("an event's JSON");
-                    let _ = tx.send((done, payload));
-                });
-            }
+            let events = job_events(&app, PROGRESS_EVENT, DONE_EVENT);
             let fx: Value = serde_json::from_str(include_str!(
                 "../../../core/rail-solver/tests/fixtures/multiway-co-btn-bb-3bp.json"
             ))

@@ -107,6 +107,8 @@ pub mod hands;
 pub mod hotkeys;
 pub mod hud;
 pub mod hud_editor;
+#[cfg(test)]
+mod ipc_test;
 pub mod manual_import;
 pub mod multiway_solve;
 pub mod nodelock_solve;
