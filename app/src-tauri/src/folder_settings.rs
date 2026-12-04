@@ -17,9 +17,8 @@
 //!   parser forced for every file of the folder, `sources.site_override`);
 //! - `set_folder_enabled`, `set_folder_recursive`, `set_folder_poll_only`;
 //! - `remove_folder` (its hands stay);
-//! - `folder_rooms`: the rooms that can be chosen; `folder_quarantine`: a
-//!   folder's refused hands with their reasons (the raw text and "try
-//!   again after an update" are `quarantine.rs`, R1.6).
+//! - `folder_rooms`: the rooms that can be chosen. A folder's refused hands
+//!   are `quarantine.rs` (R1.6), which uses the types below.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -28,7 +27,6 @@ use rail_watch::NewSource;
 use serde::Serialize;
 use tauri::State;
 
-use crate::commands::StoreState;
 use crate::watch::WatcherState;
 
 /// How many refused hands of a folder the list shows at most.
@@ -321,54 +319,6 @@ impl From<rail_store::read::QuarantineEntry> for RefusedHand {
             last_seen: entry.last_seen,
         }
     }
-}
-
-/// A folder's quarantine: counts per reason, and the most recent entries.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FolderQuarantine {
-    reasons: Vec<ReasonCount>,
-    entries: Vec<RefusedHand>,
-    /// More entries exist than are listed.
-    truncated: bool,
-    /// Refused by an older parser version: "Try again after an update"
-    /// reads them again (R1.6).
-    retryable: crate::quarantine::Retryable,
-}
-
-#[tauri::command]
-pub async fn folder_quarantine(
-    store: State<'_, StoreState>,
-    id: i64,
-) -> Result<FolderQuarantine, String> {
-    let store = store
-        .store
-        .as_ref()
-        .ok_or_else(|| "the store is not open".to_owned())?;
-    let reader = store.reader();
-    let reasons: Vec<ReasonCount> = reader
-        .source_quarantine_reasons(id)
-        .map_err(|error| error.to_string())?
-        .into_iter()
-        .map(|(reason, count)| ReasonCount { reason, count })
-        .collect();
-    let entries: Vec<RefusedHand> = reader
-        .source_quarantine(id, QUARANTINE_LIMIT)
-        .map_err(|error| error.to_string())?
-        .into_iter()
-        .map(RefusedHand::from)
-        .collect();
-    let total: i64 = reasons.iter().map(|reason| reason.count).sum();
-    let retryable = reader
-        .stale_refusals(&rail_watch::Watcher::parser_versions(), Some(id))
-        .map_err(|error| error.to_string())?
-        .into();
-    Ok(FolderQuarantine {
-        truncated: usize::try_from(total).is_ok_and(|total| total > entries.len()),
-        reasons,
-        entries,
-        retryable,
-    })
 }
 
 #[cfg(test)]

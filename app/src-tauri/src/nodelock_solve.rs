@@ -394,71 +394,23 @@ mod tests {
     /// warm second lock, `nodelock_release`, a refused second start and a
     /// cancel.
     mod commands {
-        use std::sync::mpsc::{Receiver, channel};
-        use std::time::Duration;
-
         use serde_json::{Value, json};
-        use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
-        use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response};
-        use tauri::webview::InvokeRequest;
-        use tauri::{Listener, WebviewWindow, WebviewWindowBuilder};
+        use tauri::ipc::InvokeResponseBody;
+        use tauri::test::MockRuntime;
+        use tauri::{WebviewWindow, WebviewWindowBuilder};
 
         use super::super::{DONE_EVENT, PROGRESS_EVENT};
-
-        const WAIT: Duration = Duration::from_secs(120);
+        use crate::ipc_test::{WAIT, events_of, invoke, job_events, json_of};
 
         fn fixture() -> Value {
             serde_json::from_str(include_str!("../tests/fixtures/nodelock-request.json"))
                 .expect("the request fixture")
         }
 
-        fn invoke(
-            webview: &WebviewWindow<MockRuntime>,
-            cmd: &str,
-            args: Value,
-        ) -> Result<InvokeResponseBody, Value> {
-            let url = if cfg!(windows) {
-                "http://tauri.localhost"
-            } else {
-                "tauri://localhost"
-            };
-            get_ipc_response(
-                webview,
-                InvokeRequest {
-                    cmd: cmd.into(),
-                    callback: CallbackFn(0),
-                    error: CallbackFn(1),
-                    url: url.parse().expect("a url"),
-                    body: InvokeBody::Json(args),
-                    headers: tauri::http::HeaderMap::default(),
-                    invoke_key: INVOKE_KEY.into(),
-                },
-            )
-        }
-
-        fn json_of(body: InvokeResponseBody) -> Value {
-            body.deserialize::<Value>().expect("a JSON answer")
-        }
-
         fn start(webview: &WebviewWindow<MockRuntime>, request: &Value) -> String {
             let id = invoke(webview, "nodelock_solve_start", json!({ "req": request }))
                 .expect("started");
             json_of(id).as_str().expect("a job id").to_owned()
-        }
-
-        /// The job's events up to and including its end: (progress, done).
-        fn events_of(events: &Receiver<(bool, Value)>, id: &str) -> (Vec<Value>, Value) {
-            let mut progress = Vec::new();
-            loop {
-                let (done, event) = events.recv_timeout(WAIT).expect("an event");
-                if event["id"] != id {
-                    continue;
-                }
-                if done {
-                    return (progress, event);
-                }
-                progress.push(event);
-            }
         }
 
         /// The chunk's header (`RFLB`, version, its JSON's length, the JSON).
@@ -499,14 +451,7 @@ mod tests {
             let webview = WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default())
                 .build()
                 .expect("a window");
-            let (tx, events) = channel::<(bool, Value)>();
-            for (name, done) in [(PROGRESS_EVENT, false), (DONE_EVENT, true)] {
-                let tx = tx.clone();
-                app.listen_any(name, move |event| {
-                    let payload = serde_json::from_str(event.payload()).expect("an event's JSON");
-                    let _ = tx.send((done, payload));
-                });
-            }
+            let events = job_events(&app, PROGRESS_EVENT, DONE_EVENT);
             let fx = fixture();
 
             // What a solve will use.

@@ -308,16 +308,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.colour {
-  width: 48px;
-  height: 32px;
-  padding: 2px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-2);
-  background: var(--surface-sunken);
-  cursor: pointer;
-}
-
 .formActions,
 .inline {
   display: flex;

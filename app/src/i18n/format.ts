@@ -10,10 +10,11 @@
  * Settings changes it); the screens re-render with the new dictionary.
  * Pure, so the dictionaries and the tests can import it.
  */
+import { dateFormat as dateIn, numberFormat as numberIn } from "@rail/ui/stats/format";
+
 import { DEFAULT_LOCALE, INTL_LOCALE, type Locale } from "./types";
 
 let tag = INTL_LOCALE[DEFAULT_LOCALE];
-const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
 
 /** Called by `lib/appearance.ts`; the tests call it to pin a language. */
 export function setFormatLocale(locale: Locale): void {
@@ -23,26 +24,6 @@ export function setFormatLocale(locale: Locale): void {
 /** The current language's BCP 47 tag. */
 export function formatLocale(): string {
   return tag;
-}
-
-function numberIn(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
-  const key = `n|${locale}|${JSON.stringify(options)}`;
-  let format = cache.get(key) as Intl.NumberFormat | undefined;
-  if (!format) {
-    format = new Intl.NumberFormat(locale, options);
-    cache.set(key, format);
-  }
-  return format;
-}
-
-function dateIn(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const key = `d|${locale}|${JSON.stringify(options)}`;
-  let format = cache.get(key) as Intl.DateTimeFormat | undefined;
-  if (!format) {
-    format = new Intl.DateTimeFormat(locale, options);
-    cache.set(key, format);
-  }
-  return format;
 }
 
 export interface LiveNumberFormat {

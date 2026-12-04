@@ -75,8 +75,6 @@ export const playersUiEn = {
     stats: "Their statistics",
     sample: (count: number) =>
       count === 1 ? "Over 1 hand of theirs, yours or not." : `Over ${num(count)} of their hands, yours or not.`,
-    statsNote:
-      "These are the player's own numbers from every hand of theirs Rail has seen. All-in EV is computed for your hands only and is not shown here. A value fades while its sample is thin; hover it for the sample and its 95% interval.",
     breakdown: "Breakdown",
     tabs: {
       position: "Position",

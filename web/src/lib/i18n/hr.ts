@@ -402,7 +402,6 @@ export const hr: Dict = {
     downvote: "Glasaj protiv",
     anchorAfter: (where: string, what: string) => `${where}, nakon: ${what}`,
     handBadge: "Ruka",
-    postDate: (date: string) => date,
 
     nav: {
       label: "Forum",
@@ -525,7 +524,6 @@ export const hr: Dict = {
       results: (count: number, query: string) =>
         `${count} ${plural(count, "rezultat", "rezultata", "rezultata")} za „${query}”`,
       none: (query: string) => `Ništa ne odgovara upitu „${query}”.`,
-      inPost: "u",
       commentOn: "Komentar na",
       button: "Traži",
     },
@@ -558,7 +556,6 @@ export const hr: Dict = {
     signIn: "Prijavi se da vidiš svoje obavijesti.",
     newComments: (count: number) => `${count} ${plural(count, "novi komentar", "nova komentara", "novih komentara")} — prikaži`,
     menuSaved: "Spremljeni postovi",
-    menuNotifications: "Obavijesti",
   },
 
   moderation: {
@@ -641,12 +638,9 @@ export const hr: Dict = {
 
   publish: {
     button: "Objavi ruku",
-    publishedButton: "Objavljeno — pogledaj",
     heading: "Objavi ovu ruku",
     lead: "Objavljuješ ruku koju si odigrao/la. Imena protivnika se po defaultu zamjenjuju.",
-    titleLabel: "Naslov (neobavezno)",
     titlePlaceholder: "Koje je pitanje?",
-    modeLabel: "Imena",
     modes: {
       pseudonyms: {
         label: "Villain1, Villain2… (preporučeno)",

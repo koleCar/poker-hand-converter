@@ -18,13 +18,11 @@
 //!   `analysis_offline` (hands analysed without the flop library, to do
 //!   again once it can be reached), `analysis_save`, `analysis_counts`,
 //!   `hand_analysis` (one hand's row, `analysis_hand`'s shape),
-//!   `analysis_villains` (the web's `villain_counters` over the store),
-//!   `analysis_clear`.
+//!   `analysis_villains` (the web's `villain_counters` over the store).
 //! - **The flop library** (`rail_sync::floplib`): `flop_library_file`
 //!   answers a file from the disk or the web's public bucket (raw bytes; an
 //!   error `absent`, `transient:<status>` or `offline`),
-//!   `flop_library_reachable` probes the bucket, `flop_library_usage` says
-//!   what is kept on disk.
+//!   `flop_library_reachable` probes the bucket.
 //! - **Chart sets** (R5.3): the user's own preflop charts, stored here
 //!   only.
 
@@ -385,16 +383,6 @@ pub async fn analysis_villains(
         .collect())
 }
 
-/// Forget every hand's analysis: everything is analysed again.
-#[tauri::command]
-pub async fn analysis_clear(store: State<'_, StoreState>) -> Result<u64, String> {
-    open(&store)?
-        .writer()
-        .map_err(text)?
-        .clear_analysis()
-        .map_err(text)
-}
-
 /// One file of the flop library: its bytes, or an error `absent`,
 /// `transient:<status>` or `offline`.
 #[tauri::command]
@@ -414,20 +402,6 @@ pub async fn flop_library_file(
 #[tauri::command]
 pub async fn flop_library_reachable(state: State<'_, AnalysisState>) -> Result<bool, String> {
     Ok(state.flop()?.reachable(PROBE_MANIFEST).await)
-}
-
-/// What the flop library keeps on disk.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UsageDto {
-    bytes: u64,
-    files: u64,
-}
-
-#[tauri::command]
-pub async fn flop_library_usage(state: State<'_, AnalysisState>) -> Result<UsageDto, String> {
-    let (bytes, files) = state.flop()?.disk_usage();
-    Ok(UsageDto { bytes, files })
 }
 
 /* ----------------------------------------------------------- chart sets - */

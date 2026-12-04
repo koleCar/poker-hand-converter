@@ -6,14 +6,12 @@ import { extractCards, parseHeroHand } from "../cards";
 import { toStandardText } from "../phf/serialize";
 import type { PhfHand } from "../phf/types";
 import { currentUserId, isDatabaseConfigured, requireDb, requireUserId, rpc } from "./client";
-import { handInsertFromPhf, handKeyOf, storedStandardText, toHandRecord, toHandSummary, type HandInsert } from "./mapping";
+import { handInsertFromPhf, handKeyOf, storedStandardText, toHandRecord, type HandInsert } from "./mapping";
 import { handOfRow, ingestPhfOf, storableText, type StoredHandRow } from "./storedHand";
 import type {
   HandFilterForm,
   HandFilters,
   HandRecord,
-  HandSearchResult,
-  HandSummary,
   SaveHandsResult,
 } from "./types";
 
@@ -176,41 +174,6 @@ export interface HandPage {
 }
 
 /**
- * Filtered, sorted, paginated list of **the caller's own** hands, plus the
- * total count, in one request.
- *
- * The scoping is not applied here and cannot be bypassed here: `search_hands`
- * is `security invoker`, so the `hands_owner_select` policy rewrites the query
- * server-side. There is no filter key for "somebody else's hands" because there
- * is no query that could carry one.
- *
- * Returns an empty page rather than throwing when signed out — the library is a
- * passive part of a page a guest is allowed to be on, and an empty list under a
- * "sign in to see your hands" prompt reads better than an error.
- *
- * The heavy columns are not in the response; call `getHand(id)` when the user
- * actually opens a hand.
- */
-export async function searchHands(
-  filters: HandFilters = {},
-  page: HandPage = { offset: 0, limit: 25 },
-): Promise<HandSearchResult> {
-  if (!(await currentUserId())) {
-    return { rows: [], total: 0, limit: page.limit, offset: page.offset };
-  }
-  const payload = await rpc<{ rows: Record<string, unknown>[]; total: number; limit: number; offset: number }>(
-    "search_hands",
-    { p_filters: filters, p_limit: page.limit, p_offset: page.offset },
-  );
-  return {
-    rows: (payload.rows ?? []).map(toHandSummary),
-    total: payload.total ?? 0,
-    limit: payload.limit ?? page.limit,
-    offset: payload.offset ?? page.offset,
-  };
-}
-
-/**
  * Full stored hand including its PHF document - parsed from its standard text
  * when the row is stored as text (20271114090000).
  *
@@ -345,12 +308,6 @@ export async function latestDesktopSync(): Promise<DesktopSync | null> {
   } catch {
     return null;
   }
-}
-
-/** One page of hands for a single filter-free listing; a thin `searchHands` alias. */
-export async function listRecentHands(limit = 25): Promise<HandSummary[]> {
-  const { rows } = await searchHands({ sort: "played_desc" }, { offset: 0, limit });
-  return rows;
 }
 
 /* -------------------------------------------------------------- filters - */

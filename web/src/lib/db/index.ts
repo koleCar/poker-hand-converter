@@ -38,14 +38,11 @@ export {
   pruneVillainStats,
   setVillainRowsEnabled,
   handStatsRows,
-  saveHandStats,
   villainRowsEnabled,
   type HandStatsInsert,
-  type MoneyUnitState,
   type OpponentFilters,
   type OpponentRow,
   type PlayerNote,
-  type SaveHandStatsResult,
   type StatsFilters,
   type StatsOpponents,
   type StakeVolume,
@@ -53,7 +50,6 @@ export {
 
 export {
   ANALYSIS_SORTS,
-  fetchAnalysisBreakdown,
   fetchAnalysisCoverage,
   fetchAnalysisHands,
   fetchAnalysisOverview,
@@ -64,8 +60,6 @@ export {
   studyRiver,
   studyTurn,
   studyFlop,
-  type AnalysisBreakdownGroup,
-  type AnalysisBreakdownRow,
   type AnalysisCoverage,
   type AnalysisFilters,
   type AnalysisHandDecision,
@@ -87,10 +81,8 @@ export {
   handKeyOf,
   handsText,
   latestDesktopSync,
-  listRecentHands,
   saveHand,
   saveHands,
-  searchHands,
   type DesktopSync,
   type FilterFormOptions,
   type HandPage,
@@ -99,20 +91,14 @@ export {
 } from "./hands";
 
 export {
-  fetchUnparsedRawText,
-  fetchUnparsedSummary,
-  listUnparsedHands,
   recordConversionFailures,
-  type UnparsedQuery,
 } from "./failures";
 
 export { createShare, resolveShare, setShareNames, shareNamesState, type ShareNamesState } from "./shares";
 
 export {
-  myPublishedHandIds,
   publishErrorMessage,
   publishHand,
-  unpublishHand,
   type PublishMode,
   type PublishResult,
 } from "./publishing";
@@ -121,14 +107,12 @@ export {
   fetchMyProfile,
   setUsername,
   usernameErrorMessage,
-  USERNAME_PATTERN,
   type MyProfile,
   type ProfileRole,
   type UsernameChange,
 } from "./profiles";
 
 export {
-  anonymizationNote,
   detectAnonymization,
   hasUsablePlayerNames,
 } from "./anonymization";
@@ -136,9 +120,7 @@ export {
 export { handInsertFromPhf, storedStandardText, type HandInsert } from "./mapping";
 
 export {
-  EMPTY_HAND_FILTER_FORM,
   handUnit,
-  type ConversionStage,
   type CreateShareInput,
   type FacetCount,
   type GameFormat,
@@ -146,7 +128,6 @@ export {
   type HandFilterForm,
   type HandFilters,
   type HandRecord,
-  type HandSearchResult,
   type HandSortKey,
   type HandSummary,
   type PositionLabel,
@@ -157,10 +138,6 @@ export {
   type ShareRef,
   type StakeFacet,
   type StreetReached,
-  type UnparsedGap,
-  type UnparsedHand,
-  type UnparsedStatus,
-  type UnparsedSummary,
 } from "./types";
 
 export { DELETE_BATCH, countMyHands, deleteAllHands, deleteHands, type DeleteProgress } from "./handDeletion";

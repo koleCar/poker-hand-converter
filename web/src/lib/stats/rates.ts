@@ -189,15 +189,3 @@ export function rates(totals: StatsTotals): StatsRates {
   };
 }
 
-/** Sums a `SeatMoney` and `SeatCounters` pair straight from facts, for tests. */
-export function addCounters(into: SeatCounters, from: SeatCounters): void {
-  for (const key of COUNTER_KEYS) {
-    into[key] += from[key];
-  }
-}
-
-export function addMoney(into: SeatMoney, from: SeatMoney): void {
-  for (const key of MONEY_KEYS) {
-    into[key] += from[key];
-  }
-}

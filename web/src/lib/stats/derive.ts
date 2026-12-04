@@ -169,7 +169,3 @@ export function potTypeOf(context: ReturnType<typeof buildContext>): PotType {
   return "4bet+";
 }
 
-/** `handFacts` over many hands, flattened. Convenience for a backfill batch. */
-export function handFactsAll(hands: PhfHand[]): HandFacts[] {
-  return hands.map((hand) => handFacts(hand));
-}

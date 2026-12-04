@@ -31,7 +31,6 @@ export const chromeEn = {
     toSignIn: "← Back to sign in",
     guest: "Continue without an account",
     guestNote: "Converting works. Saving and sharing need an account.",
-    turnstileFailed: "The robot check did not load. Reload the page and try again.",
   },
   menu: {
     signIn: "Sign in",
@@ -106,7 +105,6 @@ export const chromeEn = {
         spot: "Stop the hand at",
         hideCards: "Hide hero's cards",
         analysisHidden: "Readers won't see your analysis.",
-        showIt: "Show it",
         pollIntro: "Readers see the hand up to here, then answer:",
         pollAfter: "Results show after they vote.",
         justNow: "just now",

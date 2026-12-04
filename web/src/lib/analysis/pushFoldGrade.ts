@@ -35,7 +35,7 @@
 
 import { handClass } from "../cards";
 import type { PhfAction, PhfHand, Position } from "../phf/types";
-import { classByName, HAND_CLASSES } from "../solver";
+import { classByName } from "../solver";
 import type { StatsContext } from "../stats/context";
 import { grade, type GradeResult } from "./grading";
 import { allInPrice, icm, type IcmResult } from "./icm";
@@ -393,5 +393,3 @@ export function gradePushFold(
   };
 }
 
-/** The class names, for the hand view's range grid. */
-export const PUSH_FOLD_CLASSES = HAND_CLASSES.map((c) => c.name);

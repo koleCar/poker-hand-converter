@@ -37,11 +37,6 @@ export interface PlanRefusal {
   message: string;
 }
 
-/** The two hand caps' hints: the library (`hand_cap`) and the day (`daily_cap`). */
-export function isCapRefusal(refusal: PlanRefusal | null | undefined): boolean {
-  return Boolean(refusal && (refusal.feature === "hand_cap" || refusal.feature === "daily_cap" || refusal.cap));
-}
-
 /** What a PostgREST / supabase-js error carries. */
 export interface PostgrestLikeError {
   code?: string | null;

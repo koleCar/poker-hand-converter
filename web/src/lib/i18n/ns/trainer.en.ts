@@ -83,7 +83,6 @@ export const trainerEn = {
   },
 
   settings: "Settings",
-  settingsTitle: "Trainer settings",
   close: "Close",
   reset: "Reset",
   sections: { spot: "Spot", play: "Training", show: "Show" },
@@ -128,7 +127,6 @@ export const trainerEn = {
   rangeNone: "No range for this spot.",
   /** How much of all two-card hands the range (or one action of it) holds. */
   rangeCombos: (combos: number, share: number) => `${num(Math.round(combos))} combos · ${pct(share)} of all hands`,
-  rangeAll: "Whole range",
   rangeShow: "Show the hands that",
   tabs: {
     label: "More about this spot",
@@ -136,7 +134,6 @@ export const trainerEn = {
     strategy: "Strategy",
     facts: "Your hand",
     why: "Why",
-    afterAnswer: "After you answer",
   },
   timebankLabel: "Time to answer",
   timebanks: { "0": "No clock", "7": "7 s", "15": "15 s", "25": "25 s" } as Record<string, string>,
@@ -151,8 +148,6 @@ export const trainerEn = {
   mixSubmit: "Answer",
   mixHint: "Split 100% across the actions: how often you would take each.",
   mixAccuracy: (share: number) => `Accuracy ${pct(share)}`,
-  mixYours: "You",
-  mixRef: "Solver",
   tablesLabel: "Tables",
   tablesNote: "One spot each; keys go to the first table waiting for an answer.",
   drills: {
@@ -294,10 +289,6 @@ export const trainerEn = {
   best: (label: string) => `Best: ${label}`,
   evLost: (value: number) => `−${num(value, 2)} bb`,
   noLoss: "No EV lost",
-  inStrategy: (share: number) => `played ${pct(share)} of the time`,
-  notInStrategy: "never played here",
-  strategyHeading: "What the solver does with this hand",
-  evHeading: "EV",
   whyHeading: "Why",
   ruleOfThumb: "Rule of thumb",
   /** Details (#424): the size against the other options, and a river bluff's blockers (`lib/training/details.ts`). */
@@ -386,7 +377,6 @@ export const trainerEn = {
     "river-vs-raise": "River raises are rarely bluffs in practice and in theory are very polarised: continue with the hands near the top of your range and fold the rest.",
   } as Record<string, string>,
   notGraded: (reason: string) => `This answer could not be graded: ${reason}.`,
-  learnMore: "Read more",
 
   play: {
     label: "How much of the hand",
@@ -412,7 +402,6 @@ export const trainerEn = {
   focus: {
     working: "Working on",
     costs: (per100: number) => `costs you ${num(per100, 2)} bb/100`,
-    yourMistake: (taken: string, best: string) => `you ${taken} where ${best} is right`,
     nextArea: "Next leak",
     none: "No leaks in your analysed hands yet that the trainer can deal. Practising the spots most players misplay.",
     signIn: "Sign in and analyse your hands: the trainer then deals the spots where you lose the most.",

@@ -10,7 +10,6 @@ export const manualHr: Dict["manual"] = {
   title: "Ručni unos ruke",
   back: "Natrag na konverter",
   reset: "Nova ruka",
-  resetConfirm: "Obrisati ovu ruku i početi novu?",
   restart: "Ispočetka",
   restartConfirm: "Obrisati akcije i board i ponovno unijeti ovu ruku?",
   restored: "Tvoja nedovršena ruka vraćena je iz ovog preglednika.",
@@ -55,11 +54,8 @@ export const manualHr: Dict["manual"] = {
     },
     hint: "Klikni igrača da uneseš njegovu akciju, ime da ga promijeniš ili board da podijeliš karte.",
     next: (position: string, name: string) => `Sljedeći: ${position ? `${position} ` : ""}${name}`,
-    notTheirTurn: (name: string) => `Na potezu je ${name}.`,
-    goToActor: "Idi na igrača na potezu",
     skipped: (list: string) => `Prije njega: ${list}`,
     startingStack: "Početni stack",
-    handOver: "Ruka je gotova. Ako pobjednici nisu određeni, odaberi ih ispod, pa je odigraj ili spremi.",
   },
 
   hero: {

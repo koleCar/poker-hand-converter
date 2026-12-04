@@ -10,7 +10,7 @@
  * way shows here and can be continued.
  */
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { runAccountDeletion } from "../../lib/account/deletion";
 import { useAuth } from "../../lib/auth";
 import {
@@ -32,6 +32,25 @@ import { Dismissible } from "@rail/ui/notice/Dismissible";
 
 /** Set when the account is gone, so the signed-out Settings page can say so. */
 export const ACCOUNT_DELETED_FLAG = "rail.accountDeleted";
+
+const noSubscription = () => () => undefined;
+
+function readDeletedFlag(): boolean {
+  try {
+    return window.sessionStorage.getItem(ACCOUNT_DELETED_FLAG) === "1";
+  } catch {
+    return false; // Storage off: the plain signed-out page.
+  }
+}
+
+/**
+ * Whether this tab just deleted its account (the flag above): false on the
+ * server render, the flag after hydration. /settings and
+ * /settings/delete-account both say it is done instead of "signed out".
+ */
+export function useAccountDeleted(): boolean {
+  return useSyncExternalStore(noSubscription, readDeletedFlag, () => false);
+}
 
 type Phase =
   | { kind: "idle" }

@@ -63,8 +63,6 @@ export const TOP_MIN_MISTAKES = 2;
 export const EXAMPLES_MAX = 5;
 /** ... asked of the server per leak, so the spread across finer spots has some to choose from. */
 export const EXAMPLES_FETCH = 15;
-/** The period a "last N days" view and the was / now comparison use, in days of play. */
-export const TOP_PERIOD_DAYS = 30;
 /** z for a two-sided 95% interval. */
 const Z95 = 1.959964;
 

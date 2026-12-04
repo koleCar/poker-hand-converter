@@ -47,10 +47,6 @@ const bb = (value: number) => {
 };
 
 const streets = { preflop: "Preflop", flop: "Flop", turn: "Turn", river: "River" } as Record<string, string>;
-const streetsLower = { preflop: "preflop", flop: "on the flop", turn: "on the turn", river: "on the river" } as Record<
-  string,
-  string
->;
 
 const made = {
   "straight-flush": "a straight flush",
@@ -925,11 +921,6 @@ export const analysisEn = {
     emptyHeading: "Nothing analysed yet",
     emptyBody:
       "The analysis walks every decision you made in your saved hands: the board, your hand, the price, and the checks that hold whatever the strategy. It runs in this browser tab.",
-    updatedHeading: "The analysis has a new version",
-    updatedBody:
-      "Your hands were analysed by an earlier version. This one also covers multiway pots: facts and notes against every opponent's range, an approximate grade for a river call or fold, and the solver for a turn or river that became heads-up. Bring your hands up to date to see them; it runs in this tab, and a turn solve takes a second or two per hand, so a large library takes a while. You can start with your most recent hands.",
-    noHandsHeading: "No hands in your library yet",
-    noHandsBody: "Upload a hand history first; the analysis reads the hands you have saved.",
   },
 
   /** The line above everything about what the analysis can and cannot say. */
@@ -1174,7 +1165,6 @@ export const analysisEn = {
     blockersValue: (facts: SpotFacts) => list(facts.blockers.map((b) => blockers[b] ?? b)),
     textureValue: (facts: SpotFacts) => textureLabel(facts) ?? "",
     spotValue: (facts: SpotFacts) => scenarioLabel(facts),
-    streetLower: (street: string) => streetsLower[street] ?? street,
   },
 
   hand: {

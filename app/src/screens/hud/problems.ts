@@ -7,11 +7,6 @@
 import type { Dict } from "../../i18n/types";
 import type { DesignProblem, HudStat } from "../../lib/ipc";
 
-/** A problem a room only notes (the design may still be used there). */
-export function isNote(problem: DesignProblem): boolean {
-  return problem.code === "labels";
-}
-
 /** The problem as a sentence; `label` names a statistic by id. */
 export function problemText(problem: DesignProblem, t: Dict["hudEditor"]["problems"], label: (id: string) => string): string {
   switch (problem.code) {

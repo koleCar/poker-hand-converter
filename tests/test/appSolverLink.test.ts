@@ -6,8 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { DecisionAnalysis } from "../../app/src/analysis/library";
-import { decisionAt, handSpotOf } from "../../app/src/solver/handSpot";
+import { decisionAt, type DecisionAnalysis } from "../../app/src/analysis/library";
+import { handSpotOf } from "../../app/src/solver/handSpot";
 import { parseSolverParam, spotParam } from "../../app/src/solver/param";
 
 const SET = "nlhe-cash-6max-100bb";

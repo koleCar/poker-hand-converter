@@ -11,6 +11,7 @@
  */
 import { formatAmount, type CurrencyUnit } from "../model/phf";
 import type { HandRow, StakeFacet } from "./model";
+import { dateFormat as dateIn, numberFormat as numberIn } from "../stats/format";
 
 export function unitOf(row: Pick<HandRow, "currency" | "currencySymbol" | "minorUnits">): CurrencyUnit {
   const minorUnits = row.minorUnits || 1;
@@ -53,28 +54,6 @@ export function stakeLabel(facet: StakeFacet): string | null {
     smallBlind: facet.smallBlind,
     bigBlind: facet.bigBlind,
   });
-}
-
-const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
-
-function numberIn(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
-  const key = `n|${locale}|${JSON.stringify(options)}`;
-  let format = cache.get(key) as Intl.NumberFormat | undefined;
-  if (!format) {
-    format = new Intl.NumberFormat(locale, options);
-    cache.set(key, format);
-  }
-  return format;
-}
-
-function dateIn(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const key = `d|${locale}|${JSON.stringify(options)}`;
-  let format = cache.get(key) as Intl.DateTimeFormat | undefined;
-  if (!format) {
-    format = new Intl.DateTimeFormat(locale, options);
-    cache.set(key, format);
-  }
-  return format;
 }
 
 const BIG_BLINDS: Intl.NumberFormatOptions = {

@@ -20,12 +20,12 @@
  * hard rather than on folding 72o.
  */
 
-import { chartTree, handClassOf, isChartLibrary, isOpenLimpNode, type ChartAction, type ChartNode, type ChartPosition, type ChartSet } from "../charts";
+import { chartTree, isChartLibrary, isOpenLimpNode, type ChartAction, type ChartNode, type ChartPosition, type ChartSet } from "../charts";
 import { opponentRanges, removalFactors, walkLine } from "../analysis";
 import type { PhfHand } from "../phf/types";
 import { comboCode, combosOfClass, HAND_CLASSES, NUM_CLASSES } from "../solver";
 import { completePreflop, handUpTo, scriptHand, type HandScript, type ScriptAct } from "./handText";
-import { nextSeed, pickOne, pickWeighted, seeded, type Rng } from "./rng";
+import { pickOne, pickWeighted, seeded, type Rng } from "./rng";
 
 /** The scenario families a session can pick, in the chart browser's vocabulary. */
 export const PREFLOP_FAMILIES = ["rfi", "vs-open", "vs-3bet", "squeeze", "bvb", "vs-4bet", "vs-limp"] as const;
@@ -374,12 +374,3 @@ export function preflopAnswer(spot: PreflopTrainerSpot, menuIndex: number): { ha
   return answered(spot.script, answerAct(spot.hero, item, spot.script.stackBb));
 }
 
-/** The class index of a spot's hand (for the chart grid). */
-export function spotClass(spot: PreflopTrainerSpot): number {
-  return handClassOf(spot.handClass);
-}
-
-/** A seed for the next spot. */
-export function freshSeed(rng?: Rng): number {
-  return nextSeed(rng);
-}

@@ -427,12 +427,8 @@ export const en = {
       dataDir: "Local data",
       settingsFile: "Settings file",
       logs: "Log files",
-      removeLocal:
-        "To remove them from this computer: quit Rail (also from the tray), uninstall it, then delete the folders above. Signing out keeps them, and removes the session Rail kept in the system keychain.",
       export: "Download my account's data",
       delete: "Delete my account…",
-      deleteHint:
-        "Both open the account settings on the web, where you sign in and confirm. Deleting the account does not touch the data on this computer.",
       privacy: "Privacy policy",
       openFailed: (reason: string) => `The browser did not open: ${reason}`,
     },
@@ -452,20 +448,15 @@ export const en = {
       waiting === 0 ? "Sync is paused." : `Sync is paused. ${hands(waiting)} wait to be sent.`,
     mismatch: (owner: string, email: string, count: number) =>
       `This computer's ${count === 1 ? "hand was" : `${n(count)} hands were`} synced to ${owner}. You are now signed in as ${email}.`,
-    mismatchQuestion: (email: string) => `Upload them to ${email} too?`,
-    mismatchHint:
-      "Uploading copies them into this account's library; nothing is removed anywhere. Until you choose, nothing is sent or fetched.",
     upload: (email: string) => `Upload to ${email}`,
     keepApart: "Keep them apart",
     declined: (email: string) =>
       `Not syncing: this computer's hands stay apart from ${email}. Sign in with the other account to sync again.`,
-    uploadInstead: (email: string) => `Upload them to ${email} instead`,
     anotherAccount: "another account",
     syncing: (sent: number, total: number) => `Syncing ${n(sent)} of ${hands(total)}.`,
     speed: (perSecond: number, kb: number) => `About ${hands(perSecond)} a second (${n(kb)} KB/s).`,
     capped: (limit: string) => `Upload limited to ${limit} while a large backlog syncs.`,
     upToDate: "Up to date.",
-    lastSync: (time: string) => `Last synced ${time}.`,
     offline: (waiting: number) =>
       waiting === 0
         ? "Offline. Rail syncs again by itself when the connection is back."
@@ -476,8 +467,6 @@ export const en = {
     pulled: (count: number) =>
       `${hands(count)} from the web and your other computers ${count === 1 ? "was" : "were"} added here.`,
     pullSkipped: (count: number) => `${hands(count)} from the web ${count === 1 ? "needs" : "need"} a newer Rail to open.`,
-    rejectedHeading: (count: number) => `The server refused ${hands(count)}`,
-    rejectedHint: "Sending them again cannot help. After a Rail update, try again.",
     reasons: {
       shape: "Missing parts of the hand",
       schema: "Unknown hand format version",
@@ -487,7 +476,6 @@ export const en = {
       invalid: "A value the server does not accept",
       unreadable: "Could not be read here",
     } as Record<string, string>,
-    otherReason: (code: string) => `Other (${code})`,
     tryAgain: "Try again",
     syncNow: "Sync now",
     pause: "Pause sync",
@@ -669,38 +657,21 @@ export const en = {
       },
 
       room: "Room",
-      roomFound: (name: string) => `${name} (found by Rail)`,
-      roomChosen: (name: string) => `${name} (chosen by you)`,
-      roomDetected: "Detected per file",
       roomAuto: "Detect per file",
-      roomHint:
-        "Choose a room only if Rail does not recognise this folder's hands: every file in it is then read as that room's.",
-      lastImport: "Last import",
       never: "Never",
       handsToday: "Hands today",
       hands: "Hands",
       files: "Files",
       problems: "Problems",
-      noProblems: "None",
       fileErrors: (count: number) => (count === 1 ? "1 file cannot be read" : `${count} files cannot be read`),
       pending: (count: number) =>
         count === 1 ? "1 file is waiting for its hand to finish" : `${count} files are waiting for their hand to finish`,
       quarantined: (count: number) => (count === 1 ? "1 hand refused" : `${count} hands refused`),
 
-      showRefused: (count: number) => (count === 1 ? "Show the refused hand" : `Show the ${count} refused hands`),
-      hideRefused: "Hide refused hands",
       refusedHeading: (path: string) => `Refused hands in ${path}`,
-      refusedLoading: "Loading refused hands…",
-      refusedFailed: (reason: string) => `Could not load the refused hands: ${reason}`,
-      refusedEmpty: "No refused hands.",
-      refusedLead:
-        "Rail could not read these hands. They are kept, so a later version can read them; the reason says why.",
-      byReason: "By reason",
-      refusedMore: (shown: number, total: number) => `Showing the ${shown} most recent of ${total}.`,
 
       settingsOf: (path: string) => `Settings for ${path}`,
       enabled: "Watch this folder",
-      enabledHint: "Switched off, the folder is not read. Its hands stay in Rail.",
       recursive: "Include subfolders",
       pollOnly: "Check for changes by polling",
       pollOnlyHint: "For network folders, whose change notifications may not arrive: Rail looks every few seconds.",
@@ -870,11 +841,9 @@ export const en = {
       dark: "Dark",
       light: "Light",
       density: "Density",
-      densityHint: "How tightly lists and tables are set: row height, spacing and their type size.",
       comfortable: "Comfortable",
       compact: "Compact",
       language: "Language",
-      languageHint: "The window and the tray menu. Numbers and dates follow it.",
       languages: {
         en: "English",
         hr: "Hrvatski",
@@ -908,7 +877,6 @@ export const en = {
     startup: {
       heading: "Startup",
       startAtLogin: "Start Rail when you log in",
-      startAtLoginHint: "Rail starts in the tray, ready to import, without opening this window.",
     },
 
     about: {
@@ -918,7 +886,6 @@ export const en = {
       handFormat: "Hand format",
       parsers: (count: number) => (count === 1 ? "1 parser" : `${n(count)} parsers`),
       sites: "Rooms in sites.json",
-      sitesCount: (count: number, version: number) => `${n(count)} (format version ${version})`,
       configError: (reason: string) => `sites.json did not load: ${reason}`,
       logs: "Log files",
       settingsFile: "Settings file",
@@ -1018,9 +985,6 @@ export const en = {
     loadFailed: (reason: string) => `Could not load the refused hands: ${reason}`,
     none: "No refused hands.",
     total: (count: number) => (count === 1 ? "1 hand was refused." : `${n(count)} hands were refused.`),
-    byReason: "By reason",
-    pickReason: "Choose a reason to see its hands.",
-    ofReason: (reason: string) => `Hands refused as ${reason}`,
     more: (shown: number, total: number) => `Showing the ${n(shown)} most recent of ${n(total)}.`,
     reason: "Reason",
     file: "File",
@@ -1044,10 +1008,6 @@ export const en = {
     close: "Close",
     retry: "Try again after an update",
     retrying: "Reading again…",
-    retryHint: (hands: number, files: number) =>
-      `${hands === 1 ? "1 hand was" : `${hands} hands were`} refused by an older version of ${
-        hands === 1 ? "its parser" : "their parsers"
-      } (${files === 1 ? "1 file" : `${files} files`}). This version may read ${hands === 1 ? "it" : "them"}.`,
     upToDate: "These hands were refused by this version's parsers.",
     retried: (files: number) =>
       files === 0 ? "Nothing to read again." : files === 1 ? "1 file is being read again." : `${files} files are being read again.`,
@@ -1443,7 +1403,6 @@ export const en = {
   /** Compliance mode (R3.10): the HUD at the tables, and why it stays off where a room does not allow it. */
   hudStatus: {
     heading: "HUD",
-    tablesHeading: "At the tables",
     preferredSeat: "My client seats me at the bottom",
     preferredSeatAuto: "As the room's settings say",
     preferredSeatYes: "Yes, it turns the table",
@@ -1539,7 +1498,6 @@ export const en = {
     explain4:
       "Statistics, reports and your hands work at every room either way. If a room's rules say otherwise than Rail does, tell us with a link to them.",
     roomsHeading: "Where the HUD may be used",
-    allowedLead: "Allowed, within each room's rules:",
     notAllowedLead: (count: number) =>
       `Not allowed at ${count === 1 ? "1 room" : `${n(count)} rooms`}: forbidden, or the rules are not established`,
     noneAllowed: "No room: the list allows none.",
@@ -1610,14 +1568,12 @@ export const en = {
       errors: { tooSmall: "Type a size above 0.", there: "That size is already there.", noBet: "No chips are left for a bet here." },
     },
     classesHint: "Pick a class, then set how often it takes each action.",
-    classesNone: "No hands of this class reach the decision.",
     made: "Made hands",
     draws: "Draws",
     frequency: (action: string) => `${action}, % of the range`,
     current: "Current strategy",
     locked: (locked: number, reaching: number) => `${n(locked)} of ${n(reaching)} combos locked`,
     cellLabel: (hand: string, mix: string, locked: boolean) => `${hand}: ${mix}${locked ? ", locked" : ""}`,
-    lockBadge: "Locked",
     toggleLock: (hand: string) => `Lock or unlock ${hand}`,
     pickCell: "Pick a hand in the grid to see its combos.",
     suggestions: "Suggestions",
@@ -1644,7 +1600,6 @@ export const en = {
     cancelAll: "Cancel all",
     starting: "Starting the solve…",
     cancel: "Cancel",
-    solvingHere: "Solving on this computer. Keep studying; Rail tells you when it is ready.",
     editLock: "Edit lock",
     compare: "Compare with GTO",
     removeLock: "Remove this lock",
@@ -1767,8 +1722,6 @@ export const en = {
       raiseCapTitle: "Raises allowed after the first bet on the street",
       addSize: (kind: string) => `Add a ${kind.toLowerCase()} size`,
       removeSize: (size: string) => `Remove ${size}`,
-      sameForBoth: "Same as out of position",
-      copyFlop: "Copy flop sizes to turn and river",
       librarySizes: "Library sizes",
       problems: {
         board: "Pick three cards for the flop",
@@ -2139,13 +2092,7 @@ export const en = {
     roomRefused: (room: string) => `${room}: may not be used -`,
     roomNotes: (room: string) => `${room}: may be used; there -`,
 
-    assignmentsHint:
-      "Every table gets its game's design, so there is nothing to set up. Pick another design for a game here, or add a rule for one room or table size: the most specific rule wins.",
     gameRows: { cash: "Cash tables", mtt: "Tournaments and sit-and-gos", spin: "Spins" },
-    byDefault: "Rail's default",
-    yourChoice: "Your choice",
-    rulesHeading: "Rules",
-    noRules: "No rules: every table follows its game.",
     addRule: "Add rule",
     removeRule: (where: string) => `Remove the rule for ${where}`,
     allRooms: "Every room",

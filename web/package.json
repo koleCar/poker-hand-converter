@@ -27,7 +27,6 @@
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "eslint": "^9.39.1",
-    "eslint-config-next": "^15.5.26",
     "eslint-plugin-react-hooks": "^7.0.1",
     "globals": "^16.5.0",
     "stylelint": "^16.26.1",

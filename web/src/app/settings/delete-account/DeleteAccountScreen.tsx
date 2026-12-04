@@ -1,11 +1,10 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { RailLoader } from "@rail/ui/loader/RailLoader";
 import {
-  ACCOUNT_DELETED_FLAG,
   AccountDeletedNotice,
   DeleteAccountPanel,
+  useAccountDeleted,
 } from "../../../components/account/DeleteAccountPanel";
 import rows from "../../../components/account/rows.module.css";
 import { AppFrame } from "../../../components/shell/AppFrame";
@@ -18,22 +17,12 @@ export function DeleteAccountScreen() {
   return <AppFrame tab={null}>{() => <DeleteAccountBody />}</AppFrame>;
 }
 
-const noSubscription = () => () => undefined;
-
-function readDeletedFlag(): boolean {
-  try {
-    return window.sessionStorage.getItem(ACCOUNT_DELETED_FLAG) === "1";
-  } catch {
-    return false;
-  }
-}
-
 function DeleteAccountBody() {
   const en = useDict();
   const auth = useAuth();
   const { status, profile } = useMyProfile();
   // Right after the deletion the session is gone: say it is done.
-  const deleted = useSyncExternalStore(noSubscription, readDeletedFlag, () => false);
+  const deleted = useAccountDeleted();
 
   if (!auth.isSignedIn) {
     return (

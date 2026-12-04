@@ -32,12 +32,3 @@ export function LearnLinks({ concepts }: { concepts: readonly ConceptId[] }) {
   );
 }
 
-/** One link, for a table row: "Learn: Pot odds". */
-export function LearnLink({ concept }: { concept: ConceptId }) {
-  const t = useDict().learn;
-  return (
-    <Link href={paths.analysisConcept(concept)} className={styles.learnInline}>
-      {t.learnLink(t.titles[concept] ?? concept)}
-    </Link>
-  );
-}
