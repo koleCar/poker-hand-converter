@@ -2,9 +2,10 @@
  * Reports: your frequencies against the reference's (`docs/ANALYSIS-PLAN.md`
  * §0.1 *Reports*, §2 on mixed strategies, §6.3, phase A3).
  *
- * The database counts (`analysis_node_actions`): how often the player took
- * each action at each chart node, and with which hand classes. Everything
- * here is the chart side of the comparison, pure and deterministic:
+ * The counts (the shape `analysis_node_actions` returned before
+ * `20271204090000` dropped it): how often the player took each action at each
+ * chart node, and with which hand classes. Everything here is the chart side
+ * of the comparison, pure and deterministic:
  *
  * - **The range reference** at a node: how often a player who follows the
  *   charts takes each action when it is at this node, i.e. the chart's
@@ -403,7 +404,7 @@ export function compare(made: number, decisions: number, reference: number | nul
 
 /* ------------------------------------------------------- the samples - */
 
-/** One `analysis_node_actions.actions` row. */
+/** One node × action count (`analysis_node_actions.actions`, dropped). */
 export interface NodeActionCount {
   set: string;
   line: string;
@@ -414,7 +415,7 @@ export interface NodeActionCount {
   evLossBb: number;
 }
 
-/** One `analysis_node_actions.classes` row. */
+/** One node × hand class × action count (`analysis_node_actions.classes`, dropped). */
 export interface NodeClassCount {
   set: string;
   line: string;
@@ -895,7 +896,7 @@ export function buildReports(
 
 /* ------------------------------------------------------------ postflop - */
 
-/** One `analysis_node_actions.postflop` row. */
+/** One postflop street × role × action count (`analysis_node_actions.postflop`, dropped). */
 export interface PostflopCount {
   street: string;
   scenario: string;

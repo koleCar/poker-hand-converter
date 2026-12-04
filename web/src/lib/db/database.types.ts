@@ -5425,14 +5425,6 @@ export type Database = {
           standard_text: string
         }[]
       }
-      analysis_breakdown: {
-        Args: { p_filters?: Json; p_group?: string }
-        Returns: Json
-      }
-      analysis_breakdown_scan: {
-        Args: { p_filters?: Json; p_group?: string }
-        Returns: Json
-      }
       analysis_chosen_action: {
         Args: { p_chosen: number; p_options: Json }
         Returns: string
@@ -5589,32 +5581,6 @@ export type Database = {
         Args: { p_stats_version?: string; p_version: string }
         Returns: Json
       }
-      analysis_node_actions: { Args: { p_filters?: Json }; Returns: Json }
-      analysis_node_actions_scan: { Args: { p_filters?: Json }; Returns: Json }
-      analysis_node_hands: {
-        Args: {
-          p_action?: string
-          p_deviations?: boolean
-          p_filters?: Json
-          p_limit?: number
-          p_nodes?: string[]
-          p_offset?: number
-          p_sort?: string
-        }
-        Returns: Json
-      }
-      analysis_node_hands_scan: {
-        Args: {
-          p_action?: string
-          p_deviations?: boolean
-          p_filters?: Json
-          p_limit?: number
-          p_nodes?: string[]
-          p_offset?: number
-          p_sort?: string
-        }
-        Returns: Json
-      }
       analysis_overview: { Args: { p_filters?: Json }; Returns: Json }
       analysis_overview_scan: { Args: { p_filters?: Json }; Returns: Json }
       analysis_pot_kind_decisions: {
@@ -5679,15 +5645,6 @@ export type Database = {
         Args: { p_filters?: Json; p_period?: string }
         Returns: Json
       }
-      analysis_trend: {
-        Args: {
-          p_bucket?: string
-          p_filters?: Json
-          p_gap_minutes?: number
-          p_group?: string
-        }
-        Returns: Json
-      }
       analysis_trend_matches: {
         Args: {
           p_grp: string
@@ -5697,15 +5654,6 @@ export type Database = {
           p_street: string
         }
         Returns: boolean
-      }
-      analysis_trend_scan: {
-        Args: {
-          p_bucket?: string
-          p_filters?: Json
-          p_gap_minutes?: number
-          p_group?: string
-        }
-        Returns: Json
       }
       analysis_trimmed_phf: { Args: { p_phf: Json }; Returns: Json }
       analysis_version_of: { Args: { p_filters: Json }; Returns: string }

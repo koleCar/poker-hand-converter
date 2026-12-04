@@ -955,7 +955,7 @@ export function periodWindows(last: string, days: number): { current: { from: st
 
 /* ----------------------------------------------------------------- trend - */
 
-/** One row of `analysis_trend`. */
+/** One trend bucket (the row `analysis_trend` returned before `20271204090000` dropped it). */
 export interface TrendRow {
   start: string;
   end: string;
@@ -998,7 +998,7 @@ export interface TrendSeries {
 }
 
 /**
- * `analysis_trend` rows as one series per key, oldest bucket first, with the
+ * Trend rows as one series per key, oldest bucket first, with the
  * means and intervals the chart draws. Per 100 hands divides by the key's own
  * hands, except by street, where a hand has decisions on several streets and
  * the bucket's graded hands are the denominator (so the streets add up to the

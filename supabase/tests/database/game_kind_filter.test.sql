@@ -14,7 +14,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(16);
+select plan(15);
 
 insert into auth.users (id, email, email_confirmed_at, created_at) values
   ('00000000-0000-0000-0000-0000000b1dd1', 'kind.a@example.com', now(), now());
@@ -92,11 +92,6 @@ select is(
         from unnest(array['{}', '{"gameKind":"cash"}', '{"gameKind":"tournament"}']::jsonb[]) with ordinality u(f, o) order by o),
   array[3, 1, 2],
   'analysis_leaks: the graded decisions of every hand, of cash, of the tournaments');
-select is(
-  array(select (public.analysis_trend(jsonb_build_object('analysisVersion', 'analysis/3') || f, 'month', 'all', 45) -> 'rows' -> 0 ->> 'graded')::int
-        from unnest(array['{}', '{"gameKind":"cash"}', '{"gameKind":"tournament"}']::jsonb[]) with ordinality u(f, o) order by o),
-  array[3, 1, 2],
-  'analysis_trend: a month of every hand, of cash, of the tournaments');
 select is(
   array(select (public.analysis_top_leaks(jsonb_build_object('analysisVersion', 'analysis/3') || f, 'all') -> 'sample' ->> 'graded')::int
         from unnest(array['{}', '{"gameKind":"cash"}', '{"gameKind":"tournament"}']::jsonb[]) with ordinality u(f, o) order by o),

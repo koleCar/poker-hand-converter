@@ -206,10 +206,10 @@ generator is in `~/Projects/poker-hand-converter-wt/canvas-backups/ideas-analyti
   - The flat copy `analysis_leak_rows` (`20270825090000_analysis_screen_summaries.sql`)
     has street, pot type, position, `spot_key`, grade and `ev_loss_bb`, and
     the preflop node columns.
-- **A3 reports** (`web/src/lib/analysis/reports.ts`,
-  `analysis_node_actions`): hero frequencies against the hand-adjusted
-  chart reference per preflop node. This is the method the stat checker
-  generalises.
+- **A3 reports** (`web/src/lib/analysis/reports.ts`; its database reader
+  `analysis_node_actions` was dropped in `20271204090000`): hero
+  frequencies against the hand-adjusted chart reference per preflop node.
+  This is the method the stat checker generalises.
 - **A6 leak finder and top 3** (`leaks.ts`, `topLeaks.ts`): EV lost per
   spot, confidence wording, was / now.
 - **Stats engine** (`core/rail-stats`):

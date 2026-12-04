@@ -17,6 +17,11 @@
 --     single decision are deleted and a decision added to a stored hand;
 --   * the triggers keep exactly what a rebuild recounts, after every step;
 --   * a deleted account leaves nothing.
+--
+-- (20271204090000 dropped `analysis_breakdown`, `analysis_node_actions`,
+-- `analysis_node_hands` and `analysis_trend` with their scans; their sums,
+-- `analysis_node_totals` and `analysis_trend_days`, are still kept and still
+-- held to a rebuild here.)
 
 begin;
 
@@ -90,10 +95,9 @@ select is(
 select is(
   (select array_agg(p.proname::text order by p.proname) from pg_proc p
    where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('analysis_overview', 'analysis_breakdown', 'analysis_hands', 'analysis_coverage',
-                       'hands_needing_analysis_recent', 'analysis_leaks', 'analysis_leak_hands', 'analysis_trend',
-                       'analysis_node_actions', 'analysis_node_hands', 'drill_due_by_spot', 'analysis_graded_facets',
-                       'analysis_top_leaks', 'analysis_leak_sample')
+     and p.proname in ('analysis_overview', 'analysis_hands', 'analysis_coverage',
+                       'hands_needing_analysis_recent', 'analysis_leaks', 'analysis_leak_hands',
+                       'drill_due_by_spot', 'analysis_graded_facets', 'analysis_top_leaks', 'analysis_leak_sample')
      and (p.prosecdef or has_function_privilege('anon', p.oid, 'execute')
           or not has_function_privilege('authenticated', p.oid, 'execute'))),
   null, 'the readers stay invoker, executable by authenticated, not by anon');
@@ -503,9 +507,8 @@ insert into olddefs
 select replace(p.proname, '_scan', ''), pg_get_functiondef(p.oid)
 from pg_proc p
 where p.pronamespace = 'public'::regnamespace
-  and p.proname in ('analysis_overview_scan', 'analysis_breakdown_scan', 'analysis_node_actions_scan',
-                    'analysis_node_hands_scan', 'analysis_leaks_scan', 'analysis_leak_hands_scan',
-                    'analysis_trend_scan', 'hands_needing_analysis_recent_scan');
+  and p.proname in ('analysis_overview_scan', 'analysis_leaks_scan', 'analysis_leak_hands_scan',
+                    'hands_needing_analysis_recent_scan');
 
 create function pg_temp.make_old(p_fn text) returns void language plpgsql as $$
 declare
@@ -520,8 +523,8 @@ $$;
 select pg_temp.make_old(fn) from olddefs order by fn = 'analysis_graded_facets' desc, fn;
 grant execute on all functions in schema pg_temp to authenticated;
 
-select is((select count(*)::int from pg_proc where pronamespace = pg_my_temp_schema() and proname like 'old\_%'), 12,
-  'the twelve previous bodies are rebuilt');
+select is((select count(*)::int from pg_proc where pronamespace = pg_my_temp_schema() and proname like 'old\_%'), 8,
+  'the eight previous bodies are rebuilt');
 
 -- ---------------------------------------------------------------------------
 -- 4. The comparisons
@@ -564,28 +567,14 @@ create function pg_temp.call(p_reader text, p_args text, p_light boolean default
   insert into calls (reader, args, light) values (p_reader, p_args, p_light);
 $$;
 select pg_temp.call('analysis_overview', quote_literal(f) || '::jsonb') from filters;
-select pg_temp.call('analysis_breakdown', quote_literal(f) || '::jsonb, ' || quote_literal(g), g in ('street', 'position'))
-  from filters, unnest(array['street', 'position', 'pot_type', 'scenario', 'preflop_scenario']) g;
 select pg_temp.call('analysis_hands', quote_literal(f) || '::jsonb, ' || quote_literal(s) || ', 15, 3', s in ('recent', 'ev_loss'))
   from filters, unnest(array['recent', 'oldest', 'flags', 'ev_loss', 'ev_loss_pot', 'score', 'result']) s;
 select pg_temp.call('analysis_hands', quote_literal(f) || '::jsonb, ''recent'', 100, 0') from filters;
-select pg_temp.call('analysis_node_actions', quote_literal(f) || '::jsonb') from filters;
-select pg_temp.call('analysis_node_hands', quote_literal(f) || '::jsonb, '
-                    || 'array[''nlhe-cash-6max-100bb:r'', ''nlhe-cash-6max-100bb:'', ''nlhe-cash-9max-100bb:rc'', ''nlhe-cash-6max-100bb:f'', ''nlhe-cash-6max-100bb:f''], '
-                    || coalesce(quote_literal(a), 'null') || ', ' || d || ', ' || quote_literal(s) || ', 10, ' || o, a is null and s = 'ev_loss')
-  from filters, (values ('raise'), (null), ('fold'), ('allin')) x(a), (values (true), (false)) y(d),
-       unnest(array['ev_loss', 'ev_loss_pot', 'recent', 'oldest']) s, (values (0)) z(o)
-  where filters.i % 3 = 1 or (a is null and d);
 select pg_temp.call('analysis_leaks', quote_literal(f) || '::jsonb') from filters;
 select pg_temp.call('analysis_leak_hands', quote_literal(f) || '::jsonb, (select array_agg(k) || array[''flop|nosuch||BTN|bet|call''] from (select distinct spot_key as k from public.analysis_leak_rows where grade is not null order by 1 limit 400) z), '
                     || d || ', ' || quote_literal(s) || ', 12, ' || o, s = 'ev_loss' and o = 0)
   from filters, (values (true), (false)) y(d), unnest(array['ev_loss', 'ev_loss_pot', 'recent', 'oldest']) s, (values (0), (9)) z(o)
   where filters.i % 2 = 1 or (s = 'ev_loss' and o = 0);
-select pg_temp.call('analysis_trend', quote_literal(f) || '::jsonb, ' || quote_literal(b) || ', ' || quote_literal(g) || ', ' || gap,
-                    b = 'week' and g in ('all', 'street'))
-  from filters, unnest(array['week', 'month', 'session']) b, unnest(array['all', 'street', 'position', 'pot_type']) g,
-       (values (30), (5)) gg(gap)
-  where (gap = 30 or b = 'session') and (filters.i % 2 = 0 or g = 'all');
 select pg_temp.call('analysis_coverage', quote_literal(v)) from unnest(array['analysis/7', 'analysis/6', 'analysis/8', 'analysis/1']) v;
 select pg_temp.call('analysis_graded_facets', quote_literal(v)) from unnest(array['analysis/7', 'analysis/6', 'analysis/8']) v;
 select pg_temp.call('drill_due_by_spot', quote_literal(v) || ', null') from unnest(array['analysis/7', 'analysis/8', 'analysis/6']) v;
@@ -677,7 +666,7 @@ begin
 end;
 $$;
 
-select ok((select count(*) from calls) > 600, 'many calls to compare: ' || (select count(*) from calls));
+select ok((select count(*) from calls) > 500, 'many calls to compare: ' || (select count(*) from calls));
 select ok(pg_temp.rebuilt_same(), 'after the first writes the triggers kept exactly what a rebuild recounts');
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000c5a1');
@@ -686,11 +675,9 @@ select is((select array_agg(reader || ': ' || args order by n) from differ where
           'every reader answers as its previous body (first account, every call)');
 select ok((public.analysis_overview('{"analysisVersion":"analysis/7"}') ->> 'hands')::int > 300
           and jsonb_array_length(public.analysis_leaks('{"analysisVersion":"analysis/7"}') -> 'rows') > 30
-          and jsonb_array_length(public.analysis_node_actions('{"analysisVersion":"analysis/7"}') -> 'classes') > 10
-          and jsonb_array_length(public.analysis_trend('{"analysisVersion":"analysis/7"}', 'session', 'street', 5) -> 'rows') > 30
           and (public.analysis_coverage('analysis/7') ->> 'missing')::int > 10
           and jsonb_array_length(public.drill_due_by_spot('analysis/7', null)) > 5,
-          '... over hands, leaks, nodes, sessions, hands to analyse and drills (the comparisons compare something)');
+          '... over hands, leaks, hands to analyse and drills (the comparisons compare something)');
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000c5b1');
 select pg_temp.compare('written', 'two', true);

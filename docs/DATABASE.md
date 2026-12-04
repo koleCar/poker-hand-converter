@@ -1108,31 +1108,31 @@ sources).
 it): `analysis_coverage(version)`, `analysis_overview(filters)` (graded moves
 and hands, the Perfect…Blunder distribution overall and per street, EV loss in
 bb and in pots, mean score, hands with a Mistake or worse),
-`analysis_breakdown(filters, group)` (`street` / `position` / `pot_type` /
-`preflop_scenario` / `scenario`, whitelisted; per group the five grade counts,
-EV loss and score), `analysis_hands(filters, sort, limit, offset)` (sort
+`analysis_hands(filters, sort, limit, offset)` (sort
 whitelisted, incl. `ev_loss` and `ev_loss_pot`; each decision carries its EV
 loss) and `analysis_hand(hand_id, version)`. They share
 `analysis_scope(filters)` (filters incl. `grade` — the hand's worst grade
 exactly — and `minGrade` — at least that bad; an unknown grade is 22023),
 `analysis_version_of(filters)` and `analysis_grade_rank(grade)`, all granted
 to `authenticated` — the `20261109090000` lesson. Defence against MDF counts
-postflop decisions only.
+postflop decisions only. (The per-group breakdown `analysis_breakdown(filters,
+group)` was dropped in `20271204090000`: nothing called it.)
 
 **Reports against the reference** (A3, `20270111090000_analysis_reports.sql`;
-no table or grant change): `analysis_node_actions(filters)` counts the graded
+no table or grant change; both reports **dropped in `20271204090000`**, as
+nothing called them, and their helper kept):
+`analysis_node_actions(filters)` counted the graded
 chart decisions (`source = 'chart'`, a grade, a choice) per chart node
 (`facts.chart.set` / `facts.chart.line`) × chosen action (decisions, those
 worse than Perfect, EV lost) and per node × hand class × action, the analysed
 postflop decisions per street × role scenario × action, and the filter facets
 (rooms, stakes, first and last hand — over the version only, ignoring the other
 filters). `analysis_node_hands(filters, nodes, action, deviations, sort, limit,
-offset)` is the list behind a row: graded decisions at up to 200 `<set>:<line>`
-keys, by default only those worse than Perfect, sorted by EV loss (keys,
-actions and sorts validated, 22023 otherwise). Both are invoker over
-`analysis_scope`; their helper `analysis_chosen_action(options, chosen)` (the
-option taken as a chart action, `allin` for a stored shove) is granted to
-`authenticated` and not to `anon`. The reference frequencies themselves are
+offset)` was the list behind a row: graded decisions at up to 200
+`<set>:<line>` keys, by default only those worse than Perfect, sorted by EV
+loss. Their helper `analysis_chosen_action(options, chosen)` (the option taken
+as a chart action, `allin` for a stored shove) stays, because the leak rows'
+writers use it; it is granted to `authenticated` and not to `anon`. The reference frequencies themselves are
 chart arithmetic in the browser (`lib/analysis/reports.ts`).
 
 **Leaks and progress** (A6, `20270201090000_analysis_leaks.sql`; no table or
@@ -1142,11 +1142,10 @@ decisions, hands, those worse than Perfect, those Inaccurate or worse, EV lost
 in bb and pots, and score sums and sums of squares; plus graded hands, first
 and last date, and the facets. `analysis_leak_hands(filters, keys, deviations,
 sort, limit, offset)` is the list behind a leak (up to 500 spot keys, shape
-and sort validated, 22023 otherwise). `analysis_trend(filters, bucket, group,
-gap_minutes)` sums the same per ISO week, month or session (`bucket`
-whitelisted; sessions by the `stats_sessions` gap rule over every analysed
-hand) and per `all` / `street` / `position` / `pot_type`. All three are
-invoker over `analysis_scope` through the helper
+and sort validated, 22023 otherwise). (`analysis_trend(filters, bucket, group,
+gap_minutes)`, the same sums per ISO week, month or session, was dropped in
+`20271204090000`: nothing called it.) Both are invoker over `analysis_scope`
+through the helper
 `analysis_graded_decisions(filters)`; their helpers `analysis_best_action`
 (the highest-EV option), `analysis_spot_key` (the one key string the list and
 its hands share) and `analysis_graded_facets(version)` are granted to
@@ -2869,10 +2868,10 @@ narrow rows and sums kept by statement triggers on `hand_analysis` and
 | `analysis_leak_rows` (R5.2's) | one row per decision - **every** decision since `20270825090000`, graded or not - with its hand's day, room, stake, format, seat, pot type, street, status, source, spot key, chart set, grade, score, EV loss (and whether it was none), and for a graded preflop chart decision its node and chosen action | a date range, a room or a stake (the readers' rows path); example hands of the leak list and the chart nodes |
 | `analysis_leak_totals` | graded decisions per (owner, version, format, seat, pot type, spot key, chart set), all time, with distinct hands | `analysis_leaks`, `analysis_leak_sample`, `drill_due_by_spot`, `drill_due_by_spot_tables`, `drill_due_by_spot_pots` |
 | `analysis_leak_stake_totals` | the same per (owner, version, room, currency, big blind, spot key, chart set) - no pot type: the leak list reads the 3-bet and 4-bet+ postflop rows beside it (`20271105090000`) | `analysis_leaks` under a room or stake chip |
-| `analysis_trend_days` | graded decisions of dated hands per (owner, version, UTC day, group: all / street / position / pot type, key) with distinct hands and first / last time | `analysis_trend` week and month |
+| `analysis_trend_days` | graded decisions of dated hands per (owner, version, UTC day, group: all / street / position / pot type, key) with distinct hands and first / last time | nothing since `20271204090000` dropped `analysis_trend` (the triggers still keep it) |
 | `analysis_overview_hands`, `_decisions`, `_flags`, `_keys` | per (owner, version, format, seat, pot type): hands by status, reason, grade, flagged, approximations; decisions by street, scenario, status, reason, grade, worst flag (facing, defended, MDF, score, EV sums); flags by street, code, severity; hands with a (graded) decision per street, scenario, preflop scenario | `analysis_overview`, `analysis_breakdown`, `analysis_hands`' count |
-| `analysis_node_totals` | node decisions with a chosen action per (set, line, scenario, hand class, action); analysed postflop decisions per (street, scenario, action); all time | `analysis_node_actions` |
-| `analysis_graded_sites` | hands with a graded / graded preflop chart / node decision per (owner, version, room, stake) | `analysis_graded_facets`, the node report's facets and hand count |
+| `analysis_node_totals` | node decisions with a chosen action per (set, line, scenario, hand class, action); analysed postflop decisions per (street, scenario, action); all time | nothing since `20271204090000` dropped `analysis_node_actions` (the triggers still keep it) |
+| `analysis_graded_sites` | hands with a graded / graded preflop chart / node decision per (owner, version, room, stake) | `analysis_graded_facets`, `analysis_leaks` |
 
 R5.2's `analysis_leak_days` and `analysis_leak_day_hands` are gone: once spot
 keys are as varied as play, a day held about one sum row per decision (1.94M

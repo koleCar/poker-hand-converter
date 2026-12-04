@@ -16,7 +16,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(32);
+select plan(24);
 
 -- ------------------------------------------------------------------ setup --
 
@@ -62,13 +62,13 @@ select is(
 select ok(
   (select bool_and(not p.prosecdef) from pg_proc p
    where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('analysis_scope', 'analysis_overview', 'analysis_breakdown', 'analysis_hands', 'analysis_grade_rank')),
+     and p.proname in ('analysis_scope', 'analysis_overview', 'analysis_hands', 'analysis_grade_rank')),
   'the replaced reports and the new helper are security invoker');
 select ok(
   (select bool_and(coalesce(array_to_string(p.proconfig, ','), '') like '%search_path=""%')
    from pg_proc p
    where p.pronamespace = 'public'::regnamespace
-     and p.proname in ('analysis_scope', 'analysis_overview', 'analysis_breakdown', 'analysis_hands', 'analysis_grade_rank')),
+     and p.proname in ('analysis_scope', 'analysis_overview', 'analysis_hands', 'analysis_grade_rank')),
   '... and pin an empty search_path');
 select ok(has_function_privilege('authenticated', 'public.analysis_grade_rank(text)', 'execute'),
   'the grade helper is executable by authenticated (the invoker reports call it)');
@@ -147,37 +147,6 @@ select throws_ok($$ select public.analysis_overview('{"analysisVersion":"analysi
 select throws_ok($$ select public.analysis_hands('{"analysisVersion":"analysis/2","grade":"x; drop table hands"}') $$,
   '22023', null, '... in every report');
 
--- ------------------------------------------------------------ breakdown --
-
-select is(
-  (select r from jsonb_array_elements(public.analysis_breakdown('{"analysisVersion":"analysis/2"}', 'street') -> 'rows') r
-   where r ->> 'key' = 'preflop') - 'mdf' - 'facingBet' - 'defended' - 'flagged' - 'inaccurate' - 'analysed',
-  '{"key":"preflop","hands":3,"decisions":4,"graded":4,"gradedHands":3,
-    "grades":{"perfect":1,"good":1,"inaccurate":0,"mistake":1,"blunder":1},"evLossBb":0.610,"score":62.00}'::jsonb,
-  'breakdown by street: graded moves, the five grade counts, EV loss and mean score');
-select is(
-  (select r -> 'graded' from jsonb_array_elements(public.analysis_breakdown('{"analysisVersion":"analysis/2"}', 'street') -> 'rows') r
-   where r ->> 'key' = 'flop'),
-  '0'::jsonb, '... and a street with no graded move says 0, not a guess');
-select is(
-  (select string_agg(r ->> 'key' || ':' || (r ->> 'decisions'), ',' order by r ->> 'key')
-   from jsonb_array_elements(public.analysis_breakdown('{"analysisVersion":"analysis/2"}', 'preflop_scenario') -> 'rows') r),
-  'unopened:2,vs-3bet:1,vs-open:1', 'breakdown by preflop scenario counts preflop decisions only');
-select is(
-  (select r -> 'grades' from jsonb_array_elements(public.analysis_breakdown('{"analysisVersion":"analysis/2"}', 'preflop_scenario') -> 'rows') r
-   where r ->> 'key' = 'unopened'),
-  '{"perfect":1,"good":0,"inaccurate":0,"mistake":0,"blunder":1}'::jsonb, '... with its grades');
-select is(
-  (select string_agg(r ->> 'key' || ':' || (r ->> 'evLossBb'), ',' order by r ->> 'key')
-   from jsonb_array_elements(public.analysis_breakdown('{"analysisVersion":"analysis/2"}', 'position') -> 'rows') r),
-  'BB:0.400,BTN:0.000,UTG:0.210', 'breakdown by position sums EV loss per seat');
-select is(
-  (select string_agg(r ->> 'key' || ':' || (r ->> 'graded'), ',' order by r ->> 'key')
-   from jsonb_array_elements(public.analysis_breakdown('{"analysisVersion":"analysis/2"}', 'pot_type') -> 'rows') r),
-  '3bet:2,single-raised:2', 'breakdown by pot type counts graded moves');
-select throws_ok($$ select public.analysis_breakdown('{}', 'grade') $$, '22023', null,
-  'the breakdown dimension is still whitelisted');
-
 -- ---------------------------------------------------------------- list --
 
 select is((select array_agg(r ->> 'handId') from jsonb_array_elements(public.analysis_hands('{"analysisVersion":"analysis/2"}', 'ev_loss') -> 'rows') r),
@@ -198,11 +167,9 @@ select throws_ok($$ select public.analysis_hands('{}', 'ev_loss_pot; drop table 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000a2bb1');
 select is((public.analysis_overview('{"analysisVersion":"analysis/2"}') ->> 'graded')::int, 0,
   'B sees none of A''s graded moves');
-select is(jsonb_array_length(public.analysis_breakdown('{"analysisVersion":"analysis/2"}', 'preflop_scenario') -> 'rows'), 0,
-  '... in any breakdown');
 
 select pg_temp.act_as_anon();
-select throws_ok($$ select public.analysis_breakdown('{}', 'preflop_scenario') $$, '42501', null,
+select throws_ok($$ select public.analysis_hands('{}', 'ev_loss') $$, '42501', null,
   'anon reads nothing');
 
 select * from finish();
