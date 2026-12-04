@@ -1,12 +1,13 @@
 -- pgTAP: the leak finder's top three (R5.2) -- `20270728090000_leak_summaries.sql`;
 -- since `20270825090000_analysis_screen_summaries.sql` the leak rows hold
--- every decision and the sums are all-time totals and trend days (that
--- migration's own checks: `analysis_screen_summaries`).
+-- every decision and the sums are all-time totals (that migration's own
+-- checks: `analysis_screen_summaries`; its trend days left with
+-- 20271204100000).
 --
 -- The leak sums are kept by triggers on `decision_analysis` and read by
 -- `analysis_top_leaks` and `analysis_leak_examples`. What has to hold:
 --
---   * security: three tables with RLS (select-own), no client write grant;
+--   * security: two tables with RLS (select-own), no client write grant;
 --     the trigger functions, the rebuild and the spot helpers are definer or
 --     internal and executable by no client role; the readers are invoker with
 --     an empty search_path, executable by `authenticated`, not by `anon`;
@@ -126,25 +127,25 @@ insert into public.hands (id, owner_id, hand_key, phf, standard_text, site, hero
 -- ---------------------------------------------------------- security --
 
 select ok(
-  (select bool_and(c.relrowsecurity) and count(*) = 3 from pg_class c
+  (select bool_and(c.relrowsecurity) and count(*) = 2 from pg_class c
    where c.relnamespace = 'public'::regnamespace
-     and c.relname in ('analysis_leak_rows', 'analysis_leak_totals', 'analysis_trend_days')),
-  'the leak tables (rows, totals, trend days) exist with row level security');
+     and c.relname in ('analysis_leak_rows', 'analysis_leak_totals')),
+  'the leak tables (rows, totals) exist with row level security');
 select is(
   (select count(*)::int from information_schema.role_table_grants
-   where table_schema = 'public' and table_name in ('analysis_leak_rows', 'analysis_leak_totals', 'analysis_trend_days')
+   where table_schema = 'public' and table_name in ('analysis_leak_rows', 'analysis_leak_totals')
      and grantee in ('anon', 'authenticated') and privilege_type <> 'SELECT'),
   0, 'no client write grant on them');
 select is(
   (select count(*)::int from information_schema.role_table_grants
-   where table_schema = 'public' and table_name in ('analysis_leak_rows', 'analysis_leak_totals', 'analysis_trend_days')
+   where table_schema = 'public' and table_name in ('analysis_leak_rows', 'analysis_leak_totals')
      and grantee = 'anon'),
   0, '... and nothing at all for anon');
 select is(
   (select count(*)::int from pg_policies
-   where schemaname = 'public' and tablename in ('analysis_leak_rows', 'analysis_leak_totals', 'analysis_trend_days')
+   where schemaname = 'public' and tablename in ('analysis_leak_rows', 'analysis_leak_totals')
      and cmd = 'SELECT' and qual like '%auth.uid()%'),
-  3, 'each is readable by its owner only');
+  2, 'each is readable by its owner only');
 select ok(
   (select bool_and(p.prosecdef) and count(*) = 3 from pg_proc p
    where p.pronamespace = 'public'::regnamespace
@@ -357,8 +358,7 @@ select pg_temp.act_as('00000000-0000-0000-0000-0000000b52a1');
 select is((public.prune_hand_analysis('analysis/3') ->> 'deleted')::int, 1, 'A prunes the other version');
 reset role;
 select is((select count(*)::int from public.analysis_leak_rows where analysis_version = 'analysis/2')
-        + (select count(*)::int from public.analysis_leak_totals where analysis_version = 'analysis/2')
-        + (select count(*)::int from public.analysis_trend_days where analysis_version = 'analysis/2'),
+        + (select count(*)::int from public.analysis_leak_totals where analysis_version = 'analysis/2'),
   0, '... and its leak rows and sums go with it');
 
 -- A hand deleted: its decisions cascade away after it, the leak rows still know their day.
@@ -374,20 +374,16 @@ select is((public.analysis_top_leaks('{"analysisVersion":"analysis/3"}', 'all') 
 -- The rebuild recounts the same.
 reset role;
 create temp table before_days as select * from public.analysis_leak_totals;
-create temp table before_hands as select * from public.analysis_trend_days;
 select public.analysis_leak_summaries_rebuild('00000000-0000-0000-0000-0000000b52a1');
 select ok(
   not exists (select * from before_days except select * from public.analysis_leak_totals)
-  and not exists (select * from public.analysis_leak_totals except select * from before_days)
-  and not exists (select * from before_hands except select * from public.analysis_trend_days)
-  and not exists (select * from public.analysis_trend_days except select * from before_hands),
+  and not exists (select * from public.analysis_leak_totals except select * from before_days),
   'the rebuild recounts exactly what the triggers kept');
 
 -- An account deleted takes its sums with it.
 delete from auth.users where id = '00000000-0000-0000-0000-0000000b52b1';
 select is((select count(*)::int from public.analysis_leak_rows where owner_id = '00000000-0000-0000-0000-0000000b52b1')
-        + (select count(*)::int from public.analysis_leak_totals where owner_id = '00000000-0000-0000-0000-0000000b52b1')
-        + (select count(*)::int from public.analysis_trend_days where owner_id = '00000000-0000-0000-0000-0000000b52b1'),
+        + (select count(*)::int from public.analysis_leak_totals where owner_id = '00000000-0000-0000-0000-0000000b52b1'),
   0, 'a deleted account leaves no leak rows or sums');
 
 select * from finish();

@@ -1993,13 +1993,11 @@ account), `retain` (kept, for the reason given).
 | `public.analysis_leak_stake_totals` | owner_id | derived | cascade | Summary of decision_analysis. |
 | `public.analysis_leak_totals` | owner_id | derived | cascade | Summary of decision_analysis. |
 | `public.analysis_month_hands` | owner_id | derived | cascade | Summary of hand_analysis. |
-| `public.analysis_node_totals` | owner_id | derived | cascade | Summary of decision_analysis. |
 | `public.analysis_overview_decisions` | owner_id | derived | cascade | Summary of decision_analysis. |
 | `public.analysis_overview_flags` | owner_id | derived | cascade | Summary of decision_analysis. |
 | `public.analysis_overview_hands` | owner_id | derived | cascade | Summary of hand_analysis. |
 | `public.analysis_overview_keys` | owner_id | derived | cascade | Summary of decision_analysis. |
 | `public.analysis_shares` | owner_id | `analysis_shares.ndjson` | cascade | Which hands' analyses the account shared. |
-| `public.analysis_trend_days` | owner_id | derived | cascade | Summary of decision_analysis. |
 | `public.billing_events` | owner_id | internal | anonymise | Stripe webhook events handled for the account (event id, type, time, outcome; no payload, no amount) - the idempotency log. owner_id is set null when the profile is deleted; rows are pruned after 90 days. |
 | `public.billing_consents` | owner_id | `billing/consents.ndjson` | anonymise | Consents given at checkout: the terms, and the request that Pro start at once with the acknowledgement about the right of withdrawal - wording and terms versions and hashes, language, period, time, the Stripe Checkout Session. No IP address. On deletion the row stays without the account (owner_id set null): it proves the request, tied to the Stripe records kept as tax records. |
 | `public.board_moderators` | user_id, granted_by | `profile.json` | cascade | Boards the account moderates. granted_by is set null on others' rows. |
@@ -2868,10 +2866,13 @@ narrow rows and sums kept by statement triggers on `hand_analysis` and
 | `analysis_leak_rows` (R5.2's) | one row per decision - **every** decision since `20270825090000`, graded or not - with its hand's day, room, stake, format, seat, pot type, street, status, source, spot key, chart set, grade, score, EV loss (and whether it was none), and for a graded preflop chart decision its node and chosen action | a date range, a room or a stake (the readers' rows path); example hands of the leak list and the chart nodes |
 | `analysis_leak_totals` | graded decisions per (owner, version, format, seat, pot type, spot key, chart set), all time, with distinct hands | `analysis_leaks`, `analysis_leak_sample`, `drill_due_by_spot`, `drill_due_by_spot_tables`, `drill_due_by_spot_pots` |
 | `analysis_leak_stake_totals` | the same per (owner, version, room, currency, big blind, spot key, chart set) - no pot type: the leak list reads the 3-bet and 4-bet+ postflop rows beside it (`20271105090000`) | `analysis_leaks` under a room or stake chip |
-| `analysis_trend_days` | graded decisions of dated hands per (owner, version, UTC day, group: all / street / position / pot type, key) with distinct hands and first / last time | nothing since `20271204090000` dropped `analysis_trend` (the triggers still keep it) |
 | `analysis_overview_hands`, `_decisions`, `_flags`, `_keys` | per (owner, version, format, seat, pot type): hands by status, reason, grade, flagged, approximations; decisions by street, scenario, status, reason, grade, worst flag (facing, defended, MDF, score, EV sums); flags by street, code, severity; hands with a (graded) decision per street, scenario, preflop scenario | `analysis_overview`, `analysis_breakdown`, `analysis_hands`' count |
-| `analysis_node_totals` | node decisions with a chosen action per (set, line, scenario, hand class, action); analysed postflop decisions per (street, scenario, action); all time | nothing since `20271204090000` dropped `analysis_node_actions` (the triggers still keep it) |
 | `analysis_graded_sites` | hands with a graded / graded preflop chart / node decision per (owner, version, room, stake) | `analysis_graded_facets`, `analysis_leaks` |
+
+`analysis_trend_days` (per day and group, for `analysis_trend`) and
+`analysis_node_totals` (per node, hand class and action, for
+`analysis_node_actions`) were dropped in `20271204100000`, after their
+readers (`20271204090000`).
 
 R5.2's `analysis_leak_days` and `analysis_leak_day_hands` are gone: once spot
 keys are as varied as play, a day held about one sum row per decision (1.94M

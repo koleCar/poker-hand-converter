@@ -215,14 +215,12 @@ analyze public.hand_analysis;
 analyze public.decision_analysis;
 analyze public.analysis_leak_rows;
 analyze public.analysis_leak_totals;
-analyze public.analysis_trend_days;
 analyze public.analysis_hand_rows;
 analyze public.analysis_month_hands;
 analyze public.analysis_overview_hands;
 analyze public.analysis_overview_decisions;
 analyze public.analysis_overview_flags;
 analyze public.analysis_overview_keys;
-analyze public.analysis_node_totals;
 analyze public.analysis_graded_sites;
 analyze public.drill_items;
 analyze public.trainer_results;
@@ -330,9 +328,9 @@ insert into owner_tables values
   ('decision_analysis'), ('analysis_leak_rows'), ('drill_items'), ('trainer_results'), ('study_plans'),
   ('study_tasks'), ('notifications'), ('saved_posts'), ('thread_subscriptions'),
   -- 20270825090000's summaries (R5.2's daily sums replaced)
-  ('analysis_leak_totals'), ('analysis_leak_stake_totals'), ('analysis_trend_days'), ('analysis_hand_rows'), ('analysis_month_hands'),
+  ('analysis_leak_totals'), ('analysis_leak_stake_totals'), ('analysis_hand_rows'), ('analysis_month_hands'),
   ('analysis_overview_hands'), ('analysis_overview_decisions'), ('analysis_overview_flags'),
-  ('analysis_overview_keys'), ('analysis_node_totals'), ('analysis_graded_sites');
+  ('analysis_overview_keys'), ('analysis_graded_sites');
 grant select on owner_tables to authenticated;
 
 create function pg_temp.tuples_read() returns bigint language sql as $$

@@ -19,9 +19,9 @@
 --   * a deleted account leaves nothing.
 --
 -- (20271204090000 dropped `analysis_breakdown`, `analysis_node_actions`,
--- `analysis_node_hands` and `analysis_trend` with their scans; their sums,
--- `analysis_node_totals` and `analysis_trend_days`, are still kept and still
--- held to a rebuild here.)
+-- `analysis_node_hands` and `analysis_trend` with their scans, and
+-- 20271204100000 the sums only they read, `analysis_node_totals` and
+-- `analysis_trend_days`.)
 
 begin;
 
@@ -60,13 +60,13 @@ $$;
 create temp table summary_tables (t text primary key);
 insert into summary_tables values
   ('analysis_hand_rows'), ('analysis_month_hands'), ('analysis_leak_rows'), ('analysis_leak_totals'),
-  ('analysis_leak_stake_totals'), ('analysis_trend_days'), ('analysis_overview_hands'), ('analysis_overview_decisions'),
-  ('analysis_overview_flags'), ('analysis_overview_keys'), ('analysis_node_totals'), ('analysis_graded_sites');
+  ('analysis_leak_stake_totals'), ('analysis_overview_hands'), ('analysis_overview_decisions'),
+  ('analysis_overview_flags'), ('analysis_overview_keys'), ('analysis_graded_sites');
 
 select is(
   (select count(*)::int from pg_class c join summary_tables s on s.t = c.relname
    where c.relnamespace = 'public'::regnamespace and c.relrowsecurity),
-  12, 'the twelve summary tables exist with row level security');
+  10, 'the ten summary tables exist with row level security');
 select is(
   (select count(*)::int from information_schema.role_table_grants g join summary_tables s on s.t = g.table_name
    where g.table_schema = 'public' and g.grantee in ('anon', 'authenticated')
@@ -75,7 +75,7 @@ select is(
 select is(
   (select count(*)::int from pg_policies p join summary_tables s on s.t = p.tablename
    where p.schemaname = 'public' and p.cmd = 'SELECT' and p.qual like '%auth.uid()%'),
-  12, 'each is readable by its owner only');
+  10, 'each is readable by its owner only');
 select ok(
   (select bool_and(p.prosecdef) and count(*) = 5 from pg_proc p
    where p.pronamespace = 'public'::regnamespace
@@ -744,12 +744,10 @@ select is(
      union all select count(*) from public.analysis_leak_rows where owner_id = '00000000-0000-0000-0000-00000000c5b1'
      union all select count(*) from public.analysis_leak_totals where owner_id = '00000000-0000-0000-0000-00000000c5b1'
      union all select count(*) from public.analysis_leak_stake_totals where owner_id = '00000000-0000-0000-0000-00000000c5b1'
-     union all select count(*) from public.analysis_trend_days where owner_id = '00000000-0000-0000-0000-00000000c5b1'
      union all select count(*) from public.analysis_overview_hands where owner_id = '00000000-0000-0000-0000-00000000c5b1'
      union all select count(*) from public.analysis_overview_decisions where owner_id = '00000000-0000-0000-0000-00000000c5b1'
      union all select count(*) from public.analysis_overview_flags where owner_id = '00000000-0000-0000-0000-00000000c5b1'
      union all select count(*) from public.analysis_overview_keys where owner_id = '00000000-0000-0000-0000-00000000c5b1'
-     union all select count(*) from public.analysis_node_totals where owner_id = '00000000-0000-0000-0000-00000000c5b1'
      union all select count(*) from public.analysis_graded_sites where owner_id = '00000000-0000-0000-0000-00000000c5b1') x),
   0, 'a deleted account leaves no summary row');
 select ok(pg_temp.rebuilt_same(), '... and the other account''s sums still equal a rebuild');

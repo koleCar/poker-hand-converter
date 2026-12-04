@@ -622,48 +622,6 @@ export type Database = {
         }
         Relationships: []
       }
-      analysis_node_totals: {
-        Row: {
-          action: string
-          analysis_version: string
-          decisions: number
-          deviations: number
-          ev_loss_bb: number
-          hand_class: string | null
-          line: string
-          node_set: string | null
-          owner_id: string
-          scenario: string | null
-          street: string
-        }
-        Insert: {
-          action: string
-          analysis_version: string
-          decisions: number
-          deviations: number
-          ev_loss_bb: number
-          hand_class?: string | null
-          line: string
-          node_set?: string | null
-          owner_id: string
-          scenario?: string | null
-          street: string
-        }
-        Update: {
-          action?: string
-          analysis_version?: string
-          decisions?: number
-          deviations?: number
-          ev_loss_bb?: number
-          hand_class?: string | null
-          line?: string
-          node_set?: string | null
-          owner_id?: string
-          scenario?: string | null
-          street?: string
-        }
-        Relationships: []
-      }
       analysis_overview_decisions: {
         Row: {
           analysis_version: string
@@ -884,66 +842,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      analysis_trend_days: {
-        Row: {
-          analysis_version: string
-          day: string
-          decisions: number
-          ev_loss_bb: number
-          ev_loss_pot: number
-          first_at: string
-          g_blunder: number
-          g_mistake: number
-          grp: string
-          hands: number
-          key: string
-          last_at: string
-          mistakes: number
-          non_perfect: number
-          owner_id: string
-          score_sq: number
-          score_sum: number
-        }
-        Insert: {
-          analysis_version: string
-          day: string
-          decisions: number
-          ev_loss_bb: number
-          ev_loss_pot: number
-          first_at: string
-          g_blunder: number
-          g_mistake: number
-          grp: string
-          hands: number
-          key: string
-          last_at: string
-          mistakes: number
-          non_perfect: number
-          owner_id: string
-          score_sq: number
-          score_sum: number
-        }
-        Update: {
-          analysis_version?: string
-          day?: string
-          decisions?: number
-          ev_loss_bb?: number
-          ev_loss_pot?: number
-          first_at?: string
-          g_blunder?: number
-          g_mistake?: number
-          grp?: string
-          hands?: number
-          key?: string
-          last_at?: string
-          mistakes?: number
-          non_perfect?: number
-          owner_id?: string
-          score_sq?: number
-          score_sum?: number
-        }
-        Relationships: []
       }
       billing_consents: {
         Row: {
@@ -5644,16 +5542,6 @@ export type Database = {
       analysis_top_leaks: {
         Args: { p_filters?: Json; p_period?: string }
         Returns: Json
-      }
-      analysis_trend_matches: {
-        Args: {
-          p_grp: string
-          p_key: string
-          p_position: string
-          p_pot: string
-          p_street: string
-        }
-        Returns: boolean
       }
       analysis_trimmed_phf: { Args: { p_phf: Json }; Returns: Json }
       analysis_version_of: { Args: { p_filters: Json }; Returns: string }
