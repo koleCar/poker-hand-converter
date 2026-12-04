@@ -77,8 +77,6 @@ export const playersUiHr: typeof playersUiEn = {
     kindHint: "Brojevi tog igrača u cash igrama ili na turnirima, nikad zajedno; dok ovdje ne odabereš, vrijedi odabir s popisa.",
     stats: "Statistika igrača",
     sample: (count) => `Kroz ${rukuAcc(count)} tog igrača, s tobom ili bez tebe.`,
-    statsNote:
-      "Ovo su igračevi brojevi iz svake njegove ruke koju je Rail vidio. All-in EV računa se samo za tvoje ruke i ovdje nije prikazan. Vrijednost blijedi dok joj je uzorak malen; zadrži pokazivač na njoj za uzorak i 95 % interval.",
     breakdown: "Raščlamba",
     tabs: {
       position: "Pozicija",

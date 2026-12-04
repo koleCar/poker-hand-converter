@@ -13,8 +13,8 @@
    primitive (`--n-800`) or a raw hex anywhere in `src/` (the token layer is
    the package's).
 
-   Inter is bundled (`fonts.css`, R2.7a): the web's files and faces, first,
-   as the web loads them before its other sheets.
+   Inter is bundled (`@rail/ui/styles/fonts.css`, R2.7a): the web's faces,
+   first, as the web loads them before its other sheets.
 
    After the tokens, the shared replayer's global sheets in the web's order
    (`web/src/styles/app.css`): cards, the replayer, then the controls
@@ -27,7 +27,7 @@
    R2.7b), with the web's rules (`web/src/styles/app.css`); the graph
    imports its own sheet. */
 
-@import "./fonts.css";
+@import "@rail/ui/styles/fonts.css";
 @import "@rail/ui/tokens/primitives.css";
 @import "@rail/ui/tokens/semantic.css";
 @import "@rail/ui/tokens/theme-light.css";

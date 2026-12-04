@@ -1,14 +1,21 @@
-/* Inter, bundled, plus the two metric-matched fallbacks: the web's
- * `web/src/styles/fonts.css` from its first @font-face on (`Inter`
- * unquoted, as the app's stylelint wants: the same family), so
- * text measures the same in the app as on the web (the replayer sizes its
- * type off the felt and drops seats and chrome by what fits, R2.7a).
+/* Inter, self-hosted, plus the two metric-matched fallbacks: one sheet for
+ * the web and the desktop app, so text measures the same in both (the
+ * replayer sizes its type off the felt and drops seats and chrome by what
+ * fits, R2.7a). Each loads it first, before its other sheets: the web's root
+ * layout (`web/src/app/layout.tsx`, where it was once the inline <style> of
+ * `index.html`) and the app's `src/index.css`.
  *
- * The files are the web's (`web/public/fonts/`), copied to `public/fonts/`
- * with the font's licence (`OFL.txt`, SIL Open Font License 1.1, which allows
- * bundling it with software as long as the licence travels with it). Vite
- * copies `public/` into the build as it is, so `/fonts/...` resolves in the
- * webview as it does on the web. The latin cut is preloaded (`index.html`).
+ * `/fonts/...` is each host's own `public/fonts/` (the app's is a copy of the
+ * web's, with the font's licence, `OFL.txt`, SIL Open Font License 1.1).
+ * The files are versioned in the filename because `public/` is copied
+ * verbatim and cannot be content-hashed. Only the latin cut is preloaded
+ * (the web's `app/layout.tsx`, the app's `index.html`); latin-ext is a
+ * separate face behind a unicode-range, fetched only by a page that shows
+ * such a name ("Niš").
+ *
+ * Not Google Fonts: browsers partition the HTTP cache by top-level site, so a
+ * font CDN saves nothing, adds two handshakes before the first glyph and hands
+ * the visitor's IP to Google (LG München I 3 O 17493/20).
  */
 
 /* Inter 4.1 variable, subset to latin / latin-ext, wght axis clamped to

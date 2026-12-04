@@ -13,7 +13,6 @@ export interface FeedFilters {
   kind: FeedKind | null;
   unanswered: boolean;
 }
-export type CommentSort = "best" | "new" | "top";
 
 export interface BoardRef {
   slug: string;

@@ -496,11 +496,6 @@ export function cardFromRow(row: Record<string, unknown>): Card | null {
   };
 }
 
-/** A quiz answer as a grade for the schedule: a trainer spot keeps the analysis' grade; a sum or a sort is right or wrong. */
-export function quizGrade(correct: boolean): Grade {
-  return correct ? "perfect" : "mistake";
-}
-
 /** A card kept in the browser, after a review. */
 export function reviewLocalCard(card: Card, grade: Grade, now: Date): Card {
   return {

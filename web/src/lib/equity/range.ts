@@ -26,7 +26,7 @@
  */
 
 import { RANKS } from "../cards";
-import { DEFAULT_SEED, EquityInputError, mulberry32 } from "./enumerate";
+import { choose, DEFAULT_SEED, EquityInputError, mulberry32 } from "./enumerate";
 import { cardIndex, evaluateMasks, STANDARD } from "./evaluator";
 
 /** Two card indices (`rank * 4 + suit`) and a relative weight in (0, 1]. */
@@ -357,15 +357,8 @@ export function rangeShare(range: ClassWeights): number {
 
 /* ---------------------------------------------------------------- equity - */
 
-function choose(n: number, k: number): number {
-  let out = 1;
-  for (let i = 0; i < k; i += 1) {
-    out = (out * (n - i)) / (i + 1);
-  }
-  return Math.round(out);
-}
-
-function card(code: string, seen: Set<number>): number {
+/** A card code's index, refused when it is not a card or was already seen (and then marked seen). Also `multiway.ts`'s. */
+export function card(code: string, seen: Set<number>): number {
   const index = cardIndex(code);
   if (index < 0) {
     throw new EquityInputError(`not a card: ${code}`);
@@ -503,8 +496,8 @@ function isComboList(range: RangeEquityRequest["range"]): range is readonly Weig
   return Array.isArray(range);
 }
 
-/** First index whose cumulative weight exceeds `target`. */
-function pickWeighted(cumulative: Float64Array, target: number): number {
+/** First index whose cumulative weight exceeds `target`. Also `multiway.ts`'s. */
+export function pickWeighted(cumulative: Float64Array, target: number): number {
   let lo = 0;
   let hi = cumulative.length - 1;
   while (lo < hi) {
@@ -515,8 +508,8 @@ function pickWeighted(cumulative: Float64Array, target: number): number {
   return lo;
 }
 
-/** Every way to deal `missing` cards from `stub` onto the board's masks. */
-function walkRunouts(
+/** Every way to deal `missing` cards from `stub` onto the board's masks. Also `multiway.ts`'s. */
+export function walkRunouts(
   stub: number[],
   missing: number,
   boardMasks: number[],

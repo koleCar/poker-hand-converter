@@ -128,22 +128,6 @@ export const getServerUser = cache(async (): Promise<User | null> => {
 });
 
 /**
- * The same, but from a Route Handler / Server Action, where the client is
- * writable and a refresh triggered by this call can actually be persisted.
- */
-export async function requireServerUser(): Promise<User> {
-  const client = await getWritableServerSupabase();
-  if (!client) {
-    throw new Error("Accounts need a database, and this deployment has none configured.");
-  }
-  const { data, error } = await client.auth.getUser();
-  if (error || !data.user) {
-    throw new Error("Sign in to do that.");
-  }
-  return data.user;
-}
-
-/**
  * Supabase as **nobody**, on the server — no cookies, no session.
  *
  * For reads whose answer must be the same for every visitor: the forum feed, a

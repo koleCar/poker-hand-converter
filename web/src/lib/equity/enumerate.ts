@@ -126,7 +126,8 @@ export function tableFor(game: EquityGame, shortDeckRule?: ShortDeckRule): Ranki
   return game === "shortdeck" ? shortDeckTable(shortDeckRule) : STANDARD;
 }
 
-function choose(n: number, k: number): number {
+/** n choose k, rounded; 0 outside 0 ≤ k ≤ n. */
+export function choose(n: number, k: number): number {
   if (k < 0 || k > n) {
     return 0;
   }

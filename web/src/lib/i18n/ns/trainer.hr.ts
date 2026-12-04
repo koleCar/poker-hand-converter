@@ -76,7 +76,6 @@ export const trainerHr = {
   },
 
   settings: "Postavke",
-  settingsTitle: "Postavke trenera",
   close: "Zatvori",
   reset: "Vrati zadano",
   sections: { spot: "Spot", play: "Trening", show: "Prikaz" },
@@ -120,7 +119,6 @@ export const trainerHr = {
   rangeLoading: "Čitam range…",
   rangeNone: "Za ovaj spot nema rangea.",
   rangeCombos: (combos: number, share: number) => `${num(Math.round(combos))} kombinacija · ${pct(share)} svih ruku`,
-  rangeAll: "Cijeli range",
   rangeShow: "Prikaži ruke koje",
   tabs: {
     label: "Više o ovom spotu",
@@ -128,7 +126,6 @@ export const trainerHr = {
     strategy: "Strategija",
     facts: "Tvoja ruka",
     why: "Zašto",
-    afterAnswer: "Nakon odgovora",
   },
   timebankLabel: "Vrijeme za odgovor",
   timebanks: { "0": "Bez sata", "7": "7 s", "15": "15 s", "25": "25 s" } as Record<string, string>,
@@ -143,8 +140,6 @@ export const trainerHr = {
   mixSubmit: "Odgovori",
   mixHint: "Podijeli 100 % na akcije: koliko često bi igrao svaku.",
   mixAccuracy: (share: number) => `Točnost ${pct(share)}`,
-  mixYours: "Ti",
-  mixRef: "Solver",
   tablesLabel: "Stolovi",
   tablesNote: "Svaki svoj spot; tipke idu prvom stolu koji čeka odgovor.",
   drills: {
@@ -285,10 +280,6 @@ export const trainerHr = {
   best: (label: string) => `Najbolje: ${label}`,
   evLost: (value: number) => `−${num(value, 2)} bb`,
   noLoss: "Bez gubitka EV-a",
-  inStrategy: (share: number) => `igra se ${pct(share)} puta`,
-  notInStrategy: "ovdje se nikad ne igra",
-  strategyHeading: "Što solver radi s ovom rukom",
-  evHeading: "EV",
   whyHeading: "Zašto",
   ruleOfThumb: "Pravilo",
   details: {
@@ -373,7 +364,6 @@ export const trainerHr = {
     "river-vs-raise": "Raise na riveru je u praksi rijetko blef, a u teoriji je jako polariziran: nastavi s rukama pri vrhu svog rangea, ostalo foldaj.",
   } as Record<string, string>,
   notGraded: (reason: string) => `Ovaj odgovor nije bilo moguće ocijeniti: ${reason}.`,
-  learnMore: "Pročitaj više",
 
   play: {
     label: "Koliko ruke",
@@ -399,7 +389,6 @@ export const trainerHr = {
   focus: {
     working: "Radiš na",
     costs: (per100: number) => `košta te ${num(per100, 2)} bb/100`,
-    yourMistake: (taken: string, best: string) => `ti ${taken} gdje je ${best} ispravno`,
     nextArea: "Sljedeći leak",
     none: "U tvojim analiziranim rukama još nema leakova koje trener može podijeliti. Vježbaš spotove koje većina igrača griješi.",
     signIn: "Prijavi se i analiziraj ruke: trener tada dijeli spotove u kojima najviše gubiš.",

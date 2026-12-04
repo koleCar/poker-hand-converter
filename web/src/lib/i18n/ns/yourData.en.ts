@@ -51,7 +51,6 @@ export const yourDataEn = {
       "The desktop app keeps its own copy of your hands on your computer. Deleting the account does not reach it: remove it there (the app's Settings → Account says how).",
     exportFirst: "Download your data first",
     confirmLabel: (username: string) => `Type your username, ${username}, to confirm`,
-    passwordLabel: "Your password",
     passwordHint: "We ask for it again so nobody else can delete your account from a browser you left signed in.",
     submit: "Delete my account permanently",
     metaTitle: "Delete account | Rail",

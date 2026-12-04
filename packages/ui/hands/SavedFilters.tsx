@@ -89,84 +89,6 @@ function current(list: SavedFilter[], filter: FilterState): SavedFilter | null {
   );
 }
 
-export function BookmarkIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M6 3h12v18l-6-4-6 4z" />
-    </svg>
-  );
-}
-
-/** The list: the first button of the row. */
-export function SavedMenu({
-  state,
-  filter,
-  onApply,
-}: {
-  state: SavedFiltersState;
-  filter: FilterState;
-  onApply: (filter: FilterState) => void;
-}) {
-  const t = useUiStrings().hands.saved;
-  const anchor = useRef<HTMLSpanElement>(null);
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const inForce = current(state.list, filter);
-
-  return (
-    <span ref={anchor} className={styles.anchor}>
-      <button
-        type="button"
-        className={styles.tool}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        onClick={() => setOpen((was) => !was)}
-      >
-        <BookmarkIcon />
-        <span className={styles.toolText}>{inForce ? inForce.name : t.button}</span>
-        <span className={styles.caret} aria-hidden="true">
-          ▾
-        </span>
-      </button>
-      {open ? (
-        <Popover anchor={anchor} label={t.title} onClose={close}>
-          {state.list.length === 0 ? <p className={styles.hint}>{t.none}</p> : null}
-          <ul className={styles.savedList}>
-            {state.list.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className={styles.savedApply}
-                  aria-current={inForce?.id === item.id ? "true" : undefined}
-                  aria-label={t.apply(item.name)}
-                  onClick={() => {
-                    const value = fromSaved(item.filter);
-                    if (value) {
-                      onApply(value);
-                      close();
-                    }
-                  }}
-                >
-                  {item.name}
-                </button>
-                <button
-                  type="button"
-                  className={styles.savedDelete}
-                  aria-label={t.remove(item.name)}
-                  title={t.remove(item.name)}
-                  onClick={() => state.remove(item.id)}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Popover>
-      ) : null}
-    </span>
-  );
-}
-
 /** The form that names and saves the filter in force. */
 export function SaveForm({
   state,
@@ -203,32 +125,6 @@ export function SaveForm({
         </Dismissible>
       ) : null}
     </form>
-  );
-}
-
-/** "Save as…" in the row. */
-export function SaveAs({ state, filter }: { state: SavedFiltersState; filter: FilterState }) {
-  const t = useUiStrings().hands.saved;
-  const anchor = useRef<HTMLSpanElement>(null);
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  return (
-    <span ref={anchor} className={styles.anchor}>
-      <button
-        type="button"
-        className={styles.textButton}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        onClick={() => setOpen((was) => !was)}
-      >
-        {t.saveAs}
-      </button>
-      {open ? (
-        <Popover anchor={anchor} label={t.saveTitle} onClose={close} align="end">
-          <SaveForm state={state} filter={filter} onDone={close} />
-        </Popover>
-      ) : null}
-    </span>
   );
 }
 

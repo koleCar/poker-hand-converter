@@ -16,7 +16,7 @@ import {
   type PhfHand,
   type Variant,
 } from "./types";
-import { validateHand, type ValidationReport } from "./validate";
+import { validateHand } from "./validate";
 
 /** Options threaded from the caller down to the individual site parsers. */
 export interface ConvertOptions {
@@ -317,12 +317,6 @@ export interface ConversionResult {
   hands: PhfHand[];
   failures: ConversionFailure[];
   stats: { total: number; converted: number; failed: number; bySite: Record<string, number> };
-}
-
-/** A hand that converted, paired with whatever the validator had to say. */
-export interface ConvertedHand {
-  hand: PhfHand;
-  report: ValidationReport;
 }
 
 /**

@@ -1,8 +1,7 @@
 /**
- * The statistics words both surfaces show, English: the statistic tile's
- * (`StatTileStrings`), the statistics table's (`StatTableStrings`) and the
- * win-rate graph's (`WinrateGraphStrings`, with the two `stats.common`
- * words it reads). Data, like `replayer.en.ts`: the web's
+ * The statistics words both surfaces show, English: the statistics table's
+ * (`StatTableStrings`) and the win-rate graph's (`WinrateGraphStrings`, with
+ * the two `stats.common` words it reads). Data, like `replayer.en.ts`: the web's
  * `lib/i18n/ns/stats.en.ts` takes these blocks from here (R2.7b moved them;
  * the text is unchanged) and the desktop app hands them to
  * `UiStringsProvider`. `stats.hr.ts` is the same shape.
@@ -21,20 +20,6 @@ export const statsUiEn = {
   /** A figure without an interval: its sample, already formatted (the web's `stats.hud.sample`). */
   sampleOnly: (n: string) => `n = ${n}`,
 
-  tile: {
-    /** By the shared reliability level (`lib/stats/reliability.ts`): the sample against the statistic's minimum. */
-    reliability: {
-      ok: "Enough sample — this number is stable.",
-      low: "Moderate sample — the shape is real, the decimal is not.",
-      insufficient: "Small sample — read this as a hint, not a measurement.",
-    },
-    noOpportunities: "no opportunities",
-    /** Bounds already formatted, without the percent sign. */
-    interval: (low: string, high: string) => `95% confidence interval ${low}% to ${high}%`,
-    /** A value's tooltip: the sample and the interval, all already formatted. */
-    sample: (n: string, low: string, high: string) => `n = ${n}, 95% CI ${low}–${high}%`,
-    noSample: "no sample",
-  },
 
   /** A statistic's hover box (`StatTip`). */
   tip: {

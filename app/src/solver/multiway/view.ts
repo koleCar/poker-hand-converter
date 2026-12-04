@@ -327,7 +327,3 @@ export function strategyModel(layer: Layer, node: number, board: readonly string
   };
 }
 
-/** Each action's share of the actor's range at a node (the strip's options). */
-export function actionShares(chunk: MultiwayChunk, node: number): number[] {
-  return chunk.frequency(node);
-}

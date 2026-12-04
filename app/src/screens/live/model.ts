@@ -57,9 +57,6 @@ export function pageForRow(first: number, size: PageSize): number {
   return size === null ? 1 : Math.floor(Math.max(0, first) / size) + 1;
 }
 
-/** Below this the session is too short for a rate per hour. */
-export const MIN_MINUTES_FOR_RATE = 10;
-
 /** Whole minutes from one ISO instant to another, never negative. */
 export function minutesBetween(from: string, to: string): number {
   return Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 60_000));

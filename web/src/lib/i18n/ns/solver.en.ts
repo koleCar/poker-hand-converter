@@ -39,8 +39,6 @@ export const solverEn = {
   loadingLibrary: "Loading the solver library…",
   /** The loader while a flop's (or a turn's) solve downloads. */
   loadingSolve: "Loading the solve…",
-  solvingTurn: (iteration: number, exploitability: number | null) =>
-    exploitability === null ? `Solving the turn… ${num(iteration)} iterations` : `Solving the turn… ${num(exploitability, 2)}% of the pot`,
   loadError: "This solve could not be loaded. Try again in a moment.",
   retry: "Try again",
 
@@ -158,7 +156,6 @@ export const solverEn = {
   notOffered: (label: string) => `Not offered in this lock; ${label} plays it`,
   share: (share: number, combos: number) => `${pct1(share)} · ${num(Math.round(combos))} combos`,
   shareOnly: pct1,
-  combosCount: (combos: number) => `${num(Math.round(combos))} combos`,
   gridLabel: (position: string) => `${position}: the strategy for all 169 hands`,
   cellLabel: (hand: string, parts: string[], absent: boolean) =>
     `${hand}: ${absent ? "not in the range" : parts.join(", ")}`,
@@ -178,7 +175,6 @@ export const solverEn = {
   signedBb,
   /** An EV without the unit, signed: "+1.25", "−0.40". */
   signed: (value: number) => signedBb(value).replace(/ bb$/, ""),
-  evShort: (value: number) => num(Math.round(value * 100) / 100 || 0, 2),
 
   tabs: { label: "View", strategy: "Strategy + EV", ranges: "Ranges" },
 
@@ -208,7 +204,6 @@ export const solverEn = {
       (equity === null ? "" : ` · equity ${pct1(equity)}`) +
       (ev === null ? "" : ` · EV ${num(ev, 2)} bb`),
     otherNote: (position: string) => `${position} does not act here: each combo's weight in the range, equity and EV (bb).`,
-    hoverEmpty: "Hover a hand to see its combos, equity and EV.",
     scale: {
       ev: (pot: number) => ["0", `${num(pot, 1)} bb`] as const,
       equity: () => [pct(0), pct(1)] as const,
@@ -226,7 +221,6 @@ export const solverEn = {
     share: pct1,
     /** EQR goes past 100%: not a share, so not capped. */
     eqrValue: (value: number) => pct(value),
-    ofFiltered: (share: number) => `${pct1(share)} of the range`,
     note: "EV is what the hand takes back out of the pot (the two add up to the pot, less rake); EQR is EV over equity times the pot.",
   },
 

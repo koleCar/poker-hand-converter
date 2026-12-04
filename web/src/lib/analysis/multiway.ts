@@ -85,7 +85,7 @@ import {
   type NarrowStreet,
   type StreetStrength,
 } from "./narrowing";
-import { flopSeats, preflopRangeOf, type PlayerRanges, type PreflopRangeOptions, type RangeApprox, type RangeWalk, type WalkFailure } from "./rangeWalk";
+import { boardOf, flopSeats, preflopRangeOf, type PlayerRanges, type PreflopRangeOptions, type RangeApprox, type RangeWalk, type WalkFailure } from "./rangeWalk";
 import { FLOP_PROFILE, flopBucket } from "./flopLibrary";
 import { rakeOf } from "./river";
 import { toIndices } from "./texture";
@@ -143,21 +143,6 @@ export interface MultiWalk {
   /** Live players' ranges as each street's first card came, the board removed. */
   starts: { turn: SeatRanges | null; river: SeatRanges | null };
   preflop: SeatRanges;
-}
-
-function boardOf(hand: PhfHand, street: NarrowStreet): number[] {
-  const runout = hand.board.runouts[0];
-  if (!runout?.flop || runout.flop.length !== 3) return [];
-  const codes = [...runout.flop];
-  if (street !== "flop") {
-    if (!runout.turn) return [];
-    codes.push(runout.turn);
-  }
-  if (street === "river") {
-    if (!runout.river) return [];
-    codes.push(runout.river);
-  }
-  return toIndices(codes);
 }
 
 /**

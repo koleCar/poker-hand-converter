@@ -4,7 +4,7 @@ import type { Dict } from "../types";
 
 /**
  * Strings for the stats components, Croatian. Same shape as `stats.en.ts`;
- * the tile's, the table's and the graph's words are the shared package's
+ * the table's and the graph's words are the shared package's
  * (`packages/ui/strings/stats.hr.ts`, R2.7b).
  */
 
@@ -13,8 +13,6 @@ const num = (value: number) => value.toLocaleString("hr-HR");
 const { hands } = statsUiHr;
 /** Genitiv, iza "od" / "kroz": od 1 ruke, od 2 ruke, od 5 ruku. */
 const handsGen = (count: number) => `${num(count)} ${plural(count, "ruke", "ruke", "ruku")}`;
-/** Akuzativ, iza "kroz": kroz 1 ruku, kroz 2 ruke, kroz 5 ruku. */
-const handsAcc = (count: number) => `${num(count)} ${plural(count, "ruku", "ruke", "ruku")}`;
 
 export const statsHr: Dict["stats"] = {
   common: {
@@ -47,8 +45,6 @@ export const statsHr: Dict["stats"] = {
     emptyLink: "Učitaj hand history →",
     emptyBody:
       "Statistika se računa iz ruku u tvojoj biblioteci, na serveru, čim se spreme. Učitaj hand history i ovaj ekran će se popuniti.",
-    winRateNote:
-      "Kumulativni big blindovi, grupirani po broju ruku, a ne po datumu — pauza između sesija ne zaslužuje ni djelić x-osi.",
   },
 
   coverage: {
@@ -65,18 +61,14 @@ export const statsHr: Dict["stats"] = {
       spin: "Spinovi",
     },
     stakes: "Limit",
-    allStakes: "Svi limiti",
-    stakeOption: (stake: string, count: number) => `${stake} · ${hands(count)}`,
   },
 
-  tile: statsUiHr.tile,
 
   table: statsUiHr.table,
 
   hud: {
     mixedUnitKind:
       "Ovaj uzorak miješa turnirske čipove i cash. Čipovi nisu novac — vrijede onoliko koliko kaže struktura isplata — pa nema zbroja koji bi se mogao prikazati. Filtriraj na jedan format igre.",
-    noMoney: "Za ovaj uzorak nema iznosa u novcu.",
     sample: statsUiHr.sampleOnly,
     provisional: (count: number, floor: number) =>
       `${hands(count)}. Winrate se ne smiri prije otprilike ${handsGen(floor)}, pa ovo čitaj kao smjer, a ne kao broj.`,
@@ -90,7 +82,6 @@ export const statsHr: Dict["stats"] = {
     showdown: "Showdown",
     postflopNote: {
       before: "Lanac continuation betova prati PokerTrackerovo pravilo: cbet na turnu računa se samo ako je cbet na flopu bio ",
-      emphasis: "callan",
       after: ", jer ta definicija odgovara na pitanje „barrelam li”.",
     },
     aggressionFactor: "Faktor agresije",
@@ -139,11 +130,9 @@ export const statsHr: Dict["stats"] = {
       walk: "Walk",
       bomb: "Bomb pot",
     },
-    bb100Title: "Big blindovi dobiveni na 100 ruku",
     unknown: "Nepoznato",
     headsUp: "Heads-up",
     handed: (players: string) => `${players} za stolom`,
-    moneyTitle: (net: string, count: number) => `${net} bb kroz ${handsAcc(count)}`,
     opportunities: (count: number) => `${num(count)} ${plural(count, "prilika", "prilike", "prilika")}`,
     note: (thin: number) =>
       `Sivi brojevi počivaju na manje od ${thin} prilika, a točkasti winrate na manje od 100 ruku — to je smjer, a ne očitanje.`,
@@ -159,11 +148,9 @@ export const statsHr: Dict["stats"] = {
       hands: "Podijeljeno",
     },
     position: "Pozicija",
-    everySeat: "Sve pozicije",
     gridLabel: "Početne ruke, trinaest puta trinaest",
     cellLabel: (handClass: string, count: number | null) =>
       `${handClass}: ${count === null ? "nikad podijeljena" : hands(count)}`,
-    detailMoney: (net: string, bb100: string) => `${net} bb (${bb100} bb/100)`,
     neverDealt: "nikad podijeljena u ovom uzorku",
     hint: {
       bb100: "Winrate po ruci, u bb po odigranoj ruci. Blijede ćelije su mali uzorci, a ne mali rezultati.",

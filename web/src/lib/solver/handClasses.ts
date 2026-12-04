@@ -209,19 +209,6 @@ export function independentMass(x: ArrayLike<number>, out: Float64Array): void {
   out.fill(total / NUM_COMBOS);
 }
 
-/** A 169-weight vector from range text-like `{ AA: 1, AKs: 0.5 }`. */
-export function classVector(weights: Readonly<Record<string, number>>): Float64Array {
-  const out = new Float64Array(NUM_CLASSES);
-  for (const [name, w] of Object.entries(weights)) {
-    const k = classByName(name);
-    if (k < 0) {
-      throw new Error(`not a hand class: ${name}`);
-    }
-    out[k] = w;
-  }
-  return out;
-}
-
 /** Share of all 1326 combos in a per-class weight vector (0..1). */
 export function comboShare(x: ArrayLike<number>): number {
   let sum = 0;

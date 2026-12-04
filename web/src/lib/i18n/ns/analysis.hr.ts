@@ -42,10 +42,6 @@ const bb = (value: number) => {
 };
 
 const streets = { preflop: "Preflop", flop: "Flop", turn: "Turn", river: "River" } as Record<string, string>;
-const streetsLower = { preflop: "preflop", flop: "na flopu", turn: "na turnu", river: "na riveru" } as Record<
-  string,
-  string
->;
 
 /** Akuzativ, iza "imaš": imaš set, imaš top par. */
 const made = {
@@ -889,11 +885,6 @@ export const analysisHr: Dict["analysis"] = {
     emptyHeading: "Još ništa nije analizirano",
     emptyBody:
       "Analiza prolazi kroz svaku odluku u tvojim spremljenim rukama: board, tvoju ruku, cijenu i provjere koje vrijede bez obzira na strategiju. Radi u ovoj kartici preglednika.",
-    updatedHeading: "Analiza ima novu verziju",
-    updatedBody:
-      "Tvoje ruke analizirala je starija verzija. Ova pokriva i multiway potove: činjenice i bilješke protiv raspona svakog protivnika, približnu ocjenu za call ili fold na riveru, i solver za turn ili river koji je postao heads-up. Ažuriraj svoje ruke da ih vidiš; radi u ovoj kartici, a rješavanje turna traje sekundu ili dvije po ruci, pa velika biblioteka potraje. Možeš početi s najnovijim rukama.",
-    noHandsHeading: "U tvojoj biblioteci još nema ruku",
-    noHandsBody: "Prvo učitaj hand history; analiza čita ruke koje si spremio/la.",
   },
 
   reference: {
@@ -1131,7 +1122,6 @@ export const analysisHr: Dict["analysis"] = {
     blockersValue: (facts: SpotFacts) => list(facts.blockers.map((b) => blockers[b] ?? b)),
     textureValue: (facts: SpotFacts) => textureLabel(facts) ?? "",
     spotValue: (facts: SpotFacts) => scenarioLabel(facts),
-    streetLower: (street: string) => streetsLower[street] ?? street,
   },
 
   hand: {

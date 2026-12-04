@@ -56,21 +56,16 @@ export const trainHr = {
     side: "Tvoja pozicija",
     sides: { any: "Svejedno", ip: "U poziciji", oop: "Bez pozicije" } as Record<string, string>,
     vs: "Protiv raisea s",
-    anyRaiser: "Bilo koje pozicije",
     role: "Tvoja uloga preflop",
     roles: { any: "Svejedno", pfr: "Raiseao si zadnji", caller: "Callao si" } as Record<string, string>,
     facing: "Pred tobom je",
     facings: { any: "Bilo što", check: "Check", bet: "Bet", raise: "Raise" } as Record<string, string>,
-    flopSeat: "Tvoje mjesto za stolom",
     line: "Preflop linija",
-    anyLine: "Bilo koja linija",
   },
 
   dealing: "Dijelim…",
   solving: "Rješavam river…",
   loadingFlop: "Učitavam flop…",
-  noFlopSpot:
-    "Nijedan flop ne odgovara ovim postavkama. Probaj drugo mjesto, liniju, pot, poziciju ili ono što je pred tobom — ili drugi stol.",
   grading: "Ocjenjujem…",
   failed: (message: string) => `Trener nije uspio podijeliti situaciju: ${message}`,
   noSpot: "Nijedna situacija ne odgovara ovim postavkama. Probaj drugu poziciju ili situaciju.",
@@ -93,7 +88,6 @@ export const trainHr = {
   placeholderNote: "Jedan od preflop rangeova je označeni zamjenski range: charti nemaju čvor za tu liniju.",
 
   answersLabel: "Tvoje opcije",
-  keyHint: (key: string) => `tipka ${key}`,
 
   result: {
     heading: "Kako je prošlo",

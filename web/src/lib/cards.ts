@@ -53,13 +53,6 @@ export const SUIT_PATH: Record<Suit, string> = {
     "c-.8 0-1.1-1-.5-1.5 2.6-2.2 3.8-6.3 3.4-13.7z",
 };
 
-export const SUIT_NAME: Record<Suit, string> = {
-  s: "spades",
-  h: "hearts",
-  d: "diamonds",
-  c: "clubs",
-};
-
 /** Parses "Ah", "ah", "AH" into a canonical card. Returns null for junk. */
 export function parseCard(raw: string): Card | null {
   const trimmed = raw.trim();

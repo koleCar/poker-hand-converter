@@ -49,8 +49,7 @@
   text-align: end;
 }
 
-/* The sample count, toned by the reliability level - the rule the tiles'
-   band follows (stat-tile.css). */
+/* The sample count, toned by the reliability level. */
 .table .low {
   color: var(--warning-fg);
 }

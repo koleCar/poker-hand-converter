@@ -41,7 +41,6 @@ export const converterHr: Dict["converter"] = {
 
   batch: {
     unknownFormat: "Format koji još ne poznajemo",
-    readFailed: "Te datoteke nije moguće pročitati.",
     pastedText: "Zalijepljeni tekst",
     pastedTextNumbered: (index: number) => `Zalijepljeni tekst ${index}`,
     autoSave: "Spremi u moju biblioteku",
@@ -59,8 +58,6 @@ export const converterHr: Dict["converter"] = {
     convertingFile: (name: string) => `Pretvaram ${name}`,
     converting: "Pretvaram…",
     stop: "Zaustavi",
-    progressDetail: (handsDone: number, files: number, fileIndex: number, percent: number) =>
-      `${converted(handsDone)}${files > 1 ? ` · datoteka ${num(fileIndex)} od ${num(files)}` : ` · ${percent} %`}`,
     noWorker:
       "Ovaj preglednik nije htio pokrenuti pozadinski worker, pa je pretvaranje radilo na samoj stranici. Velike datoteke zato su se mogle činiti sporima.",
     workerStopped: "Pretvaranje se neočekivano zaustavilo.",

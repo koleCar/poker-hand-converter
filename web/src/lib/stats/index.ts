@@ -48,7 +48,7 @@ export {
   type MoneyKey,
 } from "./types";
 
-export { handFacts, handFactsAll, potTypeOf } from "./derive";
+export { handFacts, potTypeOf } from "./derive";
 
 export {
   buildContext,
@@ -84,8 +84,6 @@ export {
 
 export {
   aggregate,
-  addCounters,
-  addMoney,
   pct,
   rates,
   type AggregateOptions,
@@ -132,7 +130,6 @@ export {
 export { STANDARD_STATS, localized } from "./definitions";
 
 export {
-  CONFIDENCE_PERCENT,
   MAX_SAMPLE_MIN,
   OPACITY_FLOOR,
   WILSON_Z,

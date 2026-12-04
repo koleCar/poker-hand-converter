@@ -47,7 +47,6 @@ export const handsUiEn = {
   rowLabel: (date: string, room: string, stakes: string, result: string) => `${date}, ${room}, ${stakes}, ${result}`,
   allIn: "All in",
   allInEv: (ev: string) => `All in · EV ${ev} bb`,
-  evShort: (ev: string) => `EV ${ev}`,
   allInPending: "All in · EV being computed",
   showdown: "Showdown",
   hasNote: "Has a note",
@@ -218,7 +217,6 @@ export const handsUiEn = {
     },
     search: {
       heroCards: "Hero's cards",
-      heroCardsHint: "Cards (AhKh) or a hand class (AKs, TT, AK).",
       board: "Board",
       boardHint: "Cards that are all on the board (Kd 7c), or ranks alone whatever the suits (K75).",
       player: "Player at the table",

@@ -230,22 +230,6 @@ export interface ReplayerStrings {
 
 }
 
-/** A statistic's tile (`StatTile`): the web's `stats.tile`. */
-export interface StatTileStrings {
-  /** By the reliability level (R2.5): the sample against the statistic's `sample.min`. */
-  reliability: {
-    ok: string;
-    low: string;
-    insufficient: string;
-  };
-  noOpportunities: string;
-  /** Bounds already formatted, without the percent sign. */
-  interval: (low: string, high: string) => string;
-  /** A value's tooltip: the sample and the interval, all already formatted. */
-  sample: (n: string, low: string, high: string) => string;
-  noSample: string;
-}
-
 /** A statistic's hover box (`StatTip`): the headings of its lines and their words. */
 export interface StatTipStrings {
   sample: string;
@@ -262,7 +246,7 @@ export interface StatTipStrings {
   short: { low: string; insufficient: string };
 }
 
-/** A table of statistics (`StatTable`); its tooltips reuse `StatTileStrings`. */
+/** A table of statistics (`StatTable`). */
 export interface StatTableStrings {
   /** Column headings. */
   statistic: string;
@@ -380,7 +364,6 @@ export interface UiStrings {
   /** The accessible name of a notice's × (`notice/Dismissible.tsx`): "Close this message". */
   dismissNotice: string;
   replayer: ReplayerStrings;
-  statTile: StatTileStrings;
   statTable: StatTableStrings;
   statTip: StatTipStrings;
   winrateGraph: WinrateGraphStrings;

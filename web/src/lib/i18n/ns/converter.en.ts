@@ -47,7 +47,6 @@ export const converterEn = {
   /** `ConverterTab`: the batch controls, the progress card and its notices. */
   batch: {
     unknownFormat: "Format we do not know yet",
-    readFailed: "Those files could not be read.",
     pastedText: "Pasted text",
     pastedTextNumbered: (index: number) => `Pasted text ${index}`,
     autoSave: "Save to my library",
@@ -66,11 +65,6 @@ export const converterEn = {
     convertingFile: (name: string) => `Converting ${name}`,
     converting: "Converting…",
     stop: "Stop",
-    /** `files` is the number of runnable files; `fileIndex` is 1-based. */
-    progressDetail: (handsDone: number, files: number, fileIndex: number, percent: number) =>
-      `${num(handsDone)} ${hands(handsDone)} converted${
-        files > 1 ? ` · file ${num(fileIndex)} of ${num(files)}` : ` · ${percent}%`
-      }`,
     noWorker:
       "This browser would not start a background worker, so conversion ran on the page itself. Large files may have felt slow.",
     workerStopped: "The conversion worker stopped unexpectedly.",

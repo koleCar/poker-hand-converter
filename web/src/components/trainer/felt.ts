@@ -106,15 +106,6 @@ export function feltOf(hand: PhfHand, dealt: readonly string[] = []): Felt {
   };
 }
 
-/**
- * Where seat `k` of `n` sits around an oval, the hero at the bottom centre:
- * percentages of the felt's box, clockwise from the hero.
- */
-export function seatSpot(k: number, n: number): { left: number; top: number } {
-  const angle = Math.PI / 2 + (2 * Math.PI * k) / n;
-  return { left: 50 + 43 * Math.cos(angle), top: 50 + 37 * Math.sin(angle) };
-}
-
 /** The seats in drawing order: the hero first, then clockwise (the order of play after the hero). */
 export function aroundHero(seats: readonly FeltSeat[]): FeltSeat[] {
   const sorted = [...seats].sort((a, b) => a.seatNo - b.seatNo);

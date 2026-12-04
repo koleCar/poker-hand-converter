@@ -348,52 +348,6 @@ export function isZip(file: { name: string; type?: string }): boolean {
   return /\.zip$/i.test(file.name) || file.type === "application/zip" || file.type === "application/x-zip-compressed";
 }
 
-/** Reads one picked or dropped file into one or more sources. */
-export async function loadFile(file: File): Promise<LoadedSource[]> {
-  if (isZip(file)) {
-    return readZip(file);
-  }
-  if (file.size > MAX_SOURCE_BYTES) {
-    return [{
-      id: nextId(),
-      name: file.name,
-      bytes: file.size,
-      text: "",
-      encoding: "-",
-      problem: { kind: "too-large", bytes: file.size },
-    }];
-  }
-  try {
-    const decoded = decodeSource(await file.arrayBuffer());
-    return [{ id: nextId(), name: file.name, bytes: file.size, ...decoded }];
-  } catch (error) {
-    return [{
-      id: nextId(),
-      name: file.name,
-      bytes: file.size,
-      text: "",
-      encoding: "-",
-      problem: { kind: "unreadable-file", detail: error instanceof Error ? error.message : undefined },
-    }];
-  }
-}
-
-/**
- * Wraps pasted text as a source so it flows through the same pipeline. `name`
- * is a display name in the reader's language ("Pasted text").
- */
-export function sourceFromText(text: string, name: string): LoadedSource {
-  const normalized = text.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
-  return {
-    id: nextId(),
-    name,
-    bytes: new Blob([normalized]).size,
-    text: normalized,
-    encoding: "UTF-8",
-    problem: normalized.trim() ? undefined : { kind: "nothing-pasted" },
-  };
-}
-
 /* ------------------------------------------------------------ drag & drop - */
 
 /**

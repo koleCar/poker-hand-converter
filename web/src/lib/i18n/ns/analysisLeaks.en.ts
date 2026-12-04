@@ -40,7 +40,6 @@ const signed = (value: number, digits = 1) => {
 };
 
 const streets = { preflop: "Preflop", flop: "Flop", turn: "Turn", river: "River" } as Record<string, string>;
-const streetsIn = { preflop: "preflop", flop: "on the flop", turn: "on the turn", river: "on the river" } as Record<string, string>;
 const actionWords = { fold: "Fold", check: "Check", call: "Call", bet: "Bet", raise: "Raise" } as Record<string, string>;
 
 const kinds: Record<LeakKind, string> = {
@@ -214,7 +213,6 @@ export const leaksEn = {
   emptyBody:
     "Leaks are built from graded decisions: preflop against our charts, the river against our solver. Run the analysis on your hands first.",
   goToAnalysis: "Go to your analysis",
-  noneInScope: "No graded decision matches these filters.",
   noLeaks: "No spot in this sample cost more than a rounding error. Widen the filters, or play more hands.",
   sample: (graded: number, handCount: number) => `${moves(graded)} in ${hands(handCount)}`,
   total: (ev: number, per100: number, count: number) =>
@@ -236,7 +234,6 @@ export const leaksEn = {
 
   controls: {
     street: "Street",
-    anyStreet: "Every street",
     sort: "Rank by",
     sorts: {
       ev: "Total EV lost",
@@ -246,7 +243,6 @@ export const leaksEn = {
   },
 
   streets,
-  streetsIn,
   actions: actionWords,
   kinds,
   title,
@@ -275,34 +271,23 @@ export const leaksEn = {
   rank: (index: number) => `${num(index)}.`,
   evLost: (ev: number) => `${bb(ev)} lost`,
   per100: (value: number) => `${bb(value)} / 100 hands`,
-  spotTimes: (mistakeCount: number, spotCount: number) => `${mistakes(mistakeCount)} in ${decisions(spotCount)}`,
   perMistake: (value: number) => `${bb(value)} per mistake`,
   confidence,
-  confidenceHint: (spotCount: number, mistakeCount: number) =>
-    `${decisions(spotCount)} in this spot, ${mistakes(mistakeCount)}`,
-  showAll: (count: number) => `Show all ${num(count)} leaks`,
-  showFewer: "Show fewer",
   expand: (name: string) => `Show details: ${name}`,
 
   detail: {
     /** The plain-language sentence a leak opens with. */
     describe: (contextText: string, streetIn: string, mistakeCount: number, spotCount: number, ev: number) =>
       `${contextText}, ${streetIn}: you left the reference's best move in ${num(mistakeCount)} of your ${decisions(spotCount)} here, losing ${bb(ev)}.`,
-    youDid: "What you did here",
-    referenceDoes: "What the reference does with your hands",
-    mixNote:
-      "Over every decision you made in this spot: your actions, and the reference's best move for the hand you held each time — the fair comparison, since your hands are not dealt from its range.",
     mix,
     best: (action: string) => `The reference's best move in this leak: ${actionWords[action] ?? action}.`,
     merged: (count: number) =>
       `Merged from ${num(count)} smaller ${count === 1 ? "spot" : "spots"}, each under 10 decisions on its own.`,
     partial: "Spots with enough hands of their own have their own row; this one gathers the rest.",
     numbers: "Numbers",
-    seriousNote: (count: number) => `${num(count)} of them Inaccurate or worse.`,
     per100: (value: number) => `${bb(value)} per 100 hands`,
     perSpot: (value: number) => `${bb(value)} per time in the spot`,
     perMistake: (value: number) => `${bb(value)} per mistake`,
-    lowNote: "Low confidence: a few hands, maybe one. Open them before changing anything.",
     drill: "Drill this",
   },
 
@@ -340,17 +325,12 @@ export const summaryEn = {
       : `${name}: ${now !== null ? score(now) : "—"} against ${before !== null ? score(before) : "—"}`,
   trends,
   trendNotes,
-  improvedHeading: "What improved",
-  improvedNone: "Nothing improved clearly enough to call it. That is normal over a short stretch.",
-  workHeading: "What to work on",
-  workNone: "No leak cost anything worth naming in this period.",
   /** "Mistakes in 2% of spots (1 of 47), down from 7% (3 of 42)." */
   rate: (nowMade: number, nowN: number, beforeMade: number, beforeN: number) =>
     `Mistakes in ${nowN > 0 ? pct(nowMade / nowN) : "—"} of your decisions here (${num(nowMade)} of ${num(nowN)}), against ${
       beforeN > 0 ? pct(beforeMade / beforeN) : "—"
     } (${num(beforeMade)} of ${num(beforeN)}) before.`,
   cost: (ev: number, made: number, spot: number) => `${bb(ev)} lost, ${mistakes(made)} in ${decisions(spot)}.`,
-  openLeak: (name: string) => `Open the leak: ${name}`,
   allLeaks: "All leaks",
   progress: "Progress over time",
 };

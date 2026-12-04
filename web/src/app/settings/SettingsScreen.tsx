@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "@rail/ui/icon/Icon";
 import { RailLoader } from "@rail/ui/loader/RailLoader";
 import { Turnstile } from "../../components/auth/Turnstile";
@@ -13,7 +13,7 @@ import { PlanPanel } from "../../components/plan/PlanPanel";
 import { YourDataPanel } from "../../components/account/YourDataPanel";
 import { DeleteAllHands } from "../../components/account/DeleteAllHands";
 import { ThemeSwitch } from "../../components/account/ThemeSwitch";
-import { ACCOUNT_DELETED_FLAG, AccountDeletedNotice } from "../../components/account/DeleteAccountPanel";
+import { ACCOUNT_DELETED_FLAG, AccountDeletedNotice, useAccountDeleted } from "../../components/account/DeleteAccountPanel";
 import rows from "../../components/account/rows.module.css";
 import { useAuth } from "../../lib/auth";
 import { setUsername, usernameErrorMessage, type MyProfile } from "../../lib/db/profiles";
@@ -126,22 +126,11 @@ function SettingsBody() {
   );
 }
 
-const noSubscription = () => () => undefined;
-
-function readDeletedFlag(): boolean {
-  try {
-    return window.sessionStorage.getItem(ACCOUNT_DELETED_FLAG) === "1";
-  } catch {
-    return false; // Storage off: the plain signed-out page.
-  }
-}
-
 /** Signed out: the state and one action - or, right after a deletion, that it is done. */
 function SignedOut() {
   const en = useDict();
   const auth = useAuth();
-  // The tab's own storage: false on the server render, the flag after hydration.
-  const deleted = useSyncExternalStore(noSubscription, readDeletedFlag, () => false);
+  const deleted = useAccountDeleted();
   if (deleted) {
     return (
       <div className={rows.page}>

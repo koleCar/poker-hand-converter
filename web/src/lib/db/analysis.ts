@@ -286,7 +286,6 @@ const MAX_PRUNE_CALLS = 10;
 
 let jobSequence = 0;
 
-
 /** Thrown out of a page when the run is stopped mid-page: the worker is gone. */
 class Stopped extends Error {}
 
@@ -743,20 +742,6 @@ export interface AnalysisOverview {
   approximations: Array<{ approximation: string; hands: number }>;
 }
 
-/** Per grade, a count. */
-export type GradeCounts = Record<"perfect" | "good" | "inaccurate" | "mistake" | "blunder", number>;
-
-function gradeCounts(value: unknown): GradeCounts {
-  const row = (value ?? {}) as Row;
-  return {
-    perfect: num(row.perfect),
-    good: num(row.good),
-    inaccurate: num(row.inaccurate),
-    mistake: num(row.mistake),
-    blunder: num(row.blunder),
-  };
-}
-
 function streetSummary(row: Row): StreetSummary {
   return {
     street: str(row.street) ?? "",
@@ -825,41 +810,6 @@ export async function fetchAnalysisOverview(filters: AnalysisFilters = {}): Prom
       hands: num(row.hands),
     })),
   };
-}
-
-export type AnalysisBreakdownGroup = "street" | "position" | "pot_type" | "scenario" | "preflop_scenario";
-
-export interface AnalysisBreakdownRow extends StreetSummary {
-  key: string | null;
-  hands: number;
-  inaccurate: number;
-  /** Graded decisions in the group, and the hands they are in. */
-  graded: number;
-  gradedHands: number;
-  grades: GradeCounts;
-  evLossBb: number | null;
-  score: number | null;
-}
-
-export async function fetchAnalysisBreakdown(
-  filters: AnalysisFilters,
-  group: AnalysisBreakdownGroup,
-): Promise<AnalysisBreakdownRow[]> {
-  if (!(await currentUserId())) {
-    return [];
-  }
-  const payload = await rpc<Row | null>("analysis_breakdown", { p_filters: withVersion(filters), p_group: group });
-  return rows(payload?.rows).map((row) => ({
-    ...streetSummary(row),
-    key: str(row.key),
-    hands: num(row.hands),
-    inaccurate: num(row.inaccurate),
-    graded: num(row.graded),
-    gradedHands: num(row.gradedHands),
-    grades: gradeCounts(row.grades),
-    evLossBb: maybeNum(row.evLossBb),
-    score: maybeNum(row.score),
-  }));
 }
 
 /** Sort keys `analysis_hands` accepts. */

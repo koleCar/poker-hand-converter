@@ -158,9 +158,3 @@ export function recommend(
   return [...out.values()];
 }
 
-/** The lessons a flag points to, in course order. */
-export function lessonsForFlag(code: FlagCode): LessonId[] {
-  return courseOrder()
-    .filter((meta) => meta.match.flags.includes(code))
-    .map((meta) => meta.id);
-}

@@ -72,7 +72,8 @@ const DECISIONS = new Set(["fold", "check", "call", "bet", "raise"]);
 const NOT_MONEY = new Set(["collect", "cashout-pay", "cashout-choose", "show", "muck"]);
 const POSTFLOP: readonly NarrowStreet[] = ["flop", "turn", "river"];
 
-function boardOf(hand: PhfHand, street: NarrowStreet): number[] {
+/** The board's card indices up to `street` (first runout); empty when that street was not dealt. Also `multiway.ts`'s. */
+export function boardOf(hand: PhfHand, street: NarrowStreet): number[] {
   const runout = hand.board.runouts[0];
   if (!runout?.flop || runout.flop.length !== 3) return [];
   const codes = [...runout.flop];

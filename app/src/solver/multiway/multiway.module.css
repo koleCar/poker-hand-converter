@@ -411,15 +411,6 @@ button.seat:hover {
   font-size: var(--font-size-2xs);
 }
 
-.statWide {
-  grid-column: 1 / -1;
-}
-
-.statWide dd {
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;

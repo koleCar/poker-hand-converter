@@ -33,12 +33,6 @@ export type SiteAnonymization = "none" | "positional" | "opaque-id";
 export type PositionLabel =
   | "BTN" | "SB" | "BB" | "UTG" | "UTG+1" | "UTG+2" | "MP" | "LJ" | "HJ" | "CO";
 
-/** Mirrors `ConversionFailure["stage"]` and `public.conversion_stage`. */
-export type ConversionStage = "split" | "detect" | "parse" | "validate" | "serialize";
-
-/** Triage lane of a row in the failure corpus. */
-export type UnparsedStatus = "new" | "triaged" | "parser-written" | "wontfix";
-
 /** Sort keys the `search_hands` RPC accepts. Anything else falls back to `played_desc`. */
 export type HandSortKey =
   | "played_desc"
@@ -242,29 +236,7 @@ export interface HandFilterForm {
   sort: HandSortKey;
 }
 
-export const EMPTY_HAND_FILTER_FORM: HandFilterForm = {
-  board: "",
-  heroCards: "",
-  player: "",
-  tableName: "",
-  site: "",
-  showdownOnly: false,
-  heroWonOnly: false,
-  minPot: "",
-  fromDate: "",
-  toDate: "",
-  sort: "played_desc",
-};
-
 /* ------------------------------------------------------------- results - */
-
-export interface HandSearchResult {
-  rows: HandSummary[];
-  /** Total matching rows, ignoring the page window. */
-  total: number;
-  limit: number;
-  offset: number;
-}
 
 export interface SaveHandsResult {
   /** Hands handed to `saveHands()` after in-memory dedupe. */
@@ -327,56 +299,6 @@ export interface HandFacets {
   playedAtRange: { min: string | null; max: string | null };
   /** Rows in the failure corpus, so the UI can badge the "unsupported" tab. */
   unparsedTotal: number;
-}
-
-/* ------------------------------------------------- unparsed / failures - */
-
-/** A row of the failure corpus. */
-export interface UnparsedHand {
-  id: string;
-  /** sha-256 hex of the whitespace-normalized raw text. */
-  fingerprint: string;
-  rawText: string;
-  detectedSite: string | null;
-  detectionConfidence: number | null;
-  stage: ConversionStage;
-  /** Machine code, e.g. "unknown-site". */
-  reason: string;
-  /** Human readable. */
-  message: string;
-  parserVersion: string;
-  sourceFilename: string | null;
-  status: UnparsedStatus;
-  notes: string | null;
-  /** How many times this exact text has been submitted. */
-  occurrences: number;
-  firstSeenAt: string;
-  lastSeenAt: string;
-}
-
-/** One `(site, stage, reason, status)` bucket of the failure corpus. */
-export interface UnparsedGap {
-  detectedSite: string;
-  stage: ConversionStage;
-  reason: string;
-  status: UnparsedStatus;
-  /** Distinct fingerprints in this bucket. */
-  distinctHands: number;
-  /** Sum of occurrence counters; the "how much does this hurt" number. */
-  totalOccurrences: number;
-  firstSeenAt: string;
-  lastSeenAt: string;
-}
-
-/** Answers "which converter do we build next". */
-export interface UnparsedSummary {
-  /** Distinct unconvertible hands. */
-  total: number;
-  /** Sum of all occurrence counters. */
-  occurrences: number;
-  byStatus: Partial<Record<UnparsedStatus, number>>;
-  /** Ordered by `totalOccurrences`, descending. */
-  gaps: UnparsedGap[];
 }
 
 /* -------------------------------------------------------------- shares - */

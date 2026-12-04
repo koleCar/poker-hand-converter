@@ -235,7 +235,7 @@ export interface RoomChoice {
   name: string;
 }
 
-/** `folder_settings::RefusedHand`: one refused hand of a folder. */
+/** `folder_settings::RefusedHand`: one refused hand (`quarantine.rs`). */
 export interface RefusedHand {
   id: number;
   file: string;
@@ -282,16 +282,6 @@ export interface QuarantineList {
   truncated: boolean;
   /** How many match the filter, on every page. */
   total: number;
-}
-
-/** `folder_settings::FolderQuarantine`. */
-export interface FolderQuarantine {
-  reasons: { reason: string; count: number }[];
-  entries: RefusedHand[];
-  /** More entries exist than are listed. */
-  truncated: boolean;
-  /** Refused by an older parser version: "Try again after an update" (R1.6). */
-  retryable: Retryable;
 }
 
 /** `dev::ConvertSummary`; debug builds only. */
@@ -1875,7 +1865,6 @@ export const ipc = {
   setFolderPollOnly: (id: number, pollOnly: boolean) => invoke<null>("set_folder_poll_only", { id, pollOnly }),
   removeFolder: (id: number) => invoke<null>("remove_folder", { id }),
   folderRooms: () => invoke<RoomChoice[]>("folder_rooms"),
-  folderQuarantine: (id: number) => invoke<FolderQuarantine>("folder_quarantine", { id }),
   /** Refused hands per reason, app-wide (`sourceId: null`) or of one folder (R1.6). */
   quarantineSummary: (sourceId: number | null) => invoke<QuarantineSummary>("quarantine_summary", { sourceId }),
   quarantineEntries: (sourceId: number | null, reason: string | null, page?: { offset: number; limit: number }) =>
@@ -2104,11 +2093,9 @@ export const ipc = {
   handAnalysis: (handKey: string) => invoke<Record<string, unknown> | null>("hand_analysis", { handKey }),
   analysisVillains: (players: { site: string; player: string }[], minHands: number) =>
     invoke<VillainRowDto[]>("analysis_villains", { players, minHands }),
-  analysisClear: () => invoke<number>("analysis_clear"),
   /** One flop library file's bytes; rejects with `absent`, `transient:<status>` or `offline`. */
   flopLibraryFile: (path: string) => invoke<ArrayBuffer>("flop_library_file", { path }),
   flopLibraryReachable: () => invoke<boolean>("flop_library_reachable"),
-  flopLibraryUsage: () => invoke<{ bytes: number; files: number }>("flop_library_usage"),
   /** The user's own preflop charts (R5.3), kept in the store only. */
   chartSetsList: () => invoke<ChartSetSummaryDto[]>("chart_sets_list"),
   chartSetLoad: (id: string) => invoke<StoredChartSetDto | null>("chart_set_load", { id }),

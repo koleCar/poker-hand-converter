@@ -33,17 +33,6 @@
   border-color: var(--accent-border);
 }
 
-/* The library's live region around the button: out of the card's flow
-   (no empty grid row) while empty, still in the accessibility tree. */
-.freshSlot {
-  justify-self: start;
-  align-self: flex-start;
-}
-
-.freshSlot:empty {
-  position: absolute;
-}
-
 .strip {
   display: flex;
   flex-direction: column;

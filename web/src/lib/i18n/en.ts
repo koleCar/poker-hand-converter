@@ -427,7 +427,6 @@ export const en = {
     downvote: "Downvote",
     anchorAfter: (where: string, what: string) => `${where}, after ${what}`,
     handBadge: "Hand",
-    postDate: (date: string) => date,
 
     nav: {
       label: "Forum",
@@ -549,7 +548,6 @@ export const en = {
       heading: "Search",
       results: (count: number, query: string) => `${count} ${count === 1 ? "result" : "results"} for “${query}”`,
       none: (query: string) => `Nothing matches “${query}”.`,
-      inPost: "in",
       commentOn: "Comment on",
       button: "Search",
     },
@@ -581,7 +579,6 @@ export const en = {
     signIn: "Sign in to see your notifications.",
     newComments: (count: number) => `${count} new ${count === 1 ? "comment" : "comments"} — show`,
     menuSaved: "Saved posts",
-    menuNotifications: "Notifications",
   },
 
   moderation: {
@@ -664,12 +661,9 @@ export const en = {
 
   publish: {
     button: "Publish hand",
-    publishedButton: "Published — view",
     heading: "Publish this hand",
     lead: "You are publishing a hand you played. Opponent names are replaced by default.",
-    titleLabel: "Title (optional)",
     titlePlaceholder: "What is the question?",
-    modeLabel: "Names",
     modes: {
       pseudonyms: {
         label: "Villain1, Villain2… (recommended)",

@@ -26,15 +26,7 @@ import {
   COUNTER_KEYS,
   type SeatCounters,
 } from "../stats";
-import type { PhfHand } from "../phf/types";
-import { currentUserId, requireUserId, rpc } from "./client";
-import {
-  handDerivation,
-  type DeriveOptions,
-  type HandFactsInsert,
-  type HandStatsInsert,
-} from "./statsRows";
-
+import { currentUserId, rpc } from "./client";
 export {
   handDerivation,
   handStatsRows,
@@ -43,95 +35,6 @@ export {
   type DeriveOptions,
   type HandStatsInsert,
 } from "./statsRows";
-
-export interface SaveHandStatsResult {
-  received: number;
-  inserted: number;
-  duplicates: number;
-  /** Rows whose hand is not in the caller's library. Not an error — see below. */
-  skipped: number;
-  errors: string[];
-}
-
-/** The RPC's own ceiling is 1000 rows; batch a little under it. */
-const MAX_ROWS_PER_REQUEST = 500;
-
-/**
- * Derives and stores statistics for hands that are already in the library.
- *
- * Deliberately **not** part of `saveHands()`. The hands are the irreplaceable
- * thing a user uploaded; statistics are a pure function of a `phf` document
- * that is now sitting in the database, so they can be re-derived at any time.
- * Chaining them would mean a statistics failure could surface as "your upload
- * failed", which is both untrue and the most expensive lie this app could tell.
- * So this runs after the save, reports its own outcome, and a caller is free to
- * ignore it.
- *
- * `skipped` counts rows naming a hand the caller does not own — which is what a
- * statistics row for a hand whose insert was itself rejected looks like. It is
- * a number to report, never an error to throw: the hands are safe either way.
- */
-export async function saveHandStats(
-  hands: PhfHand[],
-  options: DeriveOptions = {},
-): Promise<SaveHandStatsResult> {
-  const result: SaveHandStatsResult = {
-    received: 0,
-    inserted: 0,
-    duplicates: 0,
-    skipped: 0,
-    errors: [],
-  };
-  if (hands.length === 0) {
-    return result;
-  }
-  await requireUserId();
-
-  // Dedupe inside the batch first, on the same key the table is keyed by. A
-  // file containing the same hand twice should not spend a round trip finding
-  // that out, and `save_hand_stats` would only drop the second copy anyway.
-  const seen = new Set<string>();
-  const rows: HandStatsInsert[] = [];
-  // The filter builder's facts (20271116130000), one row a hand, beside its statistics.
-  const facts = new Map<string, HandFactsInsert>();
-  for (const hand of hands) {
-    const derivation = handDerivation(hand, options);
-    if (derivation.facts) facts.set(derivation.facts.hand_key, derivation.facts);
-    for (const row of derivation.stats) {
-      const key = `${row.hand_key}|${row.stats_version}|${row.seat}`;
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      rows.push(row);
-    }
-  }
-  result.received = rows.length;
-
-  for (let i = 0; i < rows.length; i += MAX_ROWS_PER_REQUEST) {
-    const batch = rows.slice(i, i + MAX_ROWS_PER_REQUEST);
-    try {
-      const payload = await rpc<{
-        inserted?: number;
-        duplicates?: number;
-        skipped?: number;
-      }>("save_hand_stats", { p_rows: batch });
-      result.inserted += payload.inserted ?? 0;
-      result.duplicates += payload.duplicates ?? 0;
-      result.skipped += payload.skipped ?? 0;
-    } catch (error) {
-      result.errors.push(error instanceof Error ? error.message : String(error));
-    }
-  }
-  // A failed facts write costs nothing but the builder's facts of those
-  // hands, which the next rebuild derives again (`hands_needing_stats`).
-  const factRows = [...facts.values()];
-  for (let i = 0; i < factRows.length; i += MAX_ROWS_PER_REQUEST) {
-    await rpc("save_hand_facts", { p_rows: factRows.slice(i, i + MAX_ROWS_PER_REQUEST) }).catch(() => undefined);
-  }
-
-  return result;
-}
 
 /* --------------------------------------------------------------- reading - */
 
@@ -180,32 +83,6 @@ export interface StatsFilters {
   includeStraddled?: boolean;
   /** EV-cashout hands are out of the **money** series by default. */
   includeCashouts?: boolean;
-}
-
-/**
- * Why a money figure is missing, when it is.
- *
- * Both are refusals rather than failures. The server will not add dollars to
- * euros and will not add tournament chips to cash, because both sums render
- * perfectly and mean nothing — and a number that looks right and is not is
- * worse than a blank.
- */
-export interface MoneyUnitState {
-  /**
-   * The sample spans more than one currency. Big blinds survive (a big blind is
-   * a unit of the game, not of a currency, which is the whole reason
-   * `net_bb_milli` exists); the currency figures do not.
-   */
-  mixedCurrency: boolean;
-  /**
-   * The sample mixes tournament chips with cash. Nothing denominated survives,
-   * big blinds included: a tournament big blind is a fraction of a shrinking
-   * stack and a cash big blind is a fixed price.
-   */
-  mixedUnitKind: boolean;
-  moneyAvailable: boolean;
-  currency: string | null;
-  currencyMinorUnits: number | null;
 }
 
 type Row = Record<string, unknown>;

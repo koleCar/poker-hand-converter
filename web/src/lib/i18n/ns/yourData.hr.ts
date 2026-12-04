@@ -49,7 +49,6 @@ export const yourDataHr: Dict["yourData"] = {
       "Desktop aplikacija čuva vlastitu kopiju tvojih ruku na tvom računalu. Brisanje računa do nje ne dopire: ukloni je ondje (u aplikaciji, Postavke → Račun objašnjava kako).",
     exportFirst: "Najprije preuzmi svoje podatke",
     confirmLabel: (username: string) => `Upiši svoje korisničko ime, ${username}, za potvrdu`,
-    passwordLabel: "Tvoja lozinka",
     passwordHint: "Tražimo je ponovno da nitko drugi ne može obrisati tvoj račun iz preglednika u kojem si ostao prijavljen.",
     submit: "Trajno obriši moj račun",
     metaTitle: "Brisanje računa | Rail",

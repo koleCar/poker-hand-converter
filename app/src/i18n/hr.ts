@@ -430,12 +430,8 @@ export const hr: Dict = {
       dataDir: "Lokalni podaci",
       settingsFile: "Datoteka postavki",
       logs: "Datoteke zapisnika",
-      removeLocal:
-        "Da ih ukloniš s ovog računala: zatvori Rail (i iz trake sustava), deinstaliraj ga, pa obriši gornje mape. Odjava ih zadržava, a uklanja sesiju koju je Rail čuvao u sistemskom privjesku ključeva.",
       export: "Preuzmi podatke svog računa",
       delete: "Obriši moj račun…",
-      deleteHint:
-        "Oboje otvara postavke računa na webu, gdje se prijaviš i potvrdiš. Brisanje računa ne dira podatke na ovom računalu.",
       privacy: "Pravila privatnosti",
       openFailed: (reason: string) => `Preglednik se nije otvorio: ${reason}`,
     },
@@ -456,20 +452,15 @@ export const hr: Dict = {
         : `Sinkronizacija je pauzirana. Slanje ${plural(waiting, "čeka", "čekaju", "čeka")} ${ruku(waiting)}.`,
     mismatch: (owner, email, count) =>
       `${cap(ruku(count))} s ovog računala ${plural(count, "sinkronizirana je", "sinkronizirane su", "sinkronizirano je")} na ${owner}. Sada je prijavljen račun ${email}.`,
-    mismatchQuestion: (email) => `Prenijeti ih i na ${email}?`,
-    mismatchHint:
-      "Prijenos ih kopira u knjižnicu ovog računa; ništa se nigdje ne briše. Dok ne odabereš, ništa se ne šalje ni ne preuzima.",
     upload: (email) => `Prenesi na ${email}`,
     keepApart: "Drži ih odvojeno",
     declined: (email) =>
       `Bez sinkronizacije: ruke s ovog računala ostaju odvojene od ${email}. Prijavi se drugim računom za nastavak.`,
-    uploadInstead: (email) => `Ipak ih prenesi na ${email}`,
     anotherAccount: "drugi račun",
     syncing: (sent, total) => `Sinkronizacija: ${n(sent)} od ${odRuku(total)}.`,
     speed: (perSecond, kb) => `Oko ${ruku(perSecond)} u sekundi (${n(kb)} KB/s).`,
     capped: (limit) => `Slanje je ograničeno na ${limit} dok se sinkronizira velik zaostatak.`,
     upToDate: "Sve je sinkronizirano.",
-    lastSync: (time) => `Zadnja sinkronizacija: ${time}.`,
     offline: (waiting) =>
       waiting === 0
         ? "Izvan mreže. Rail sam nastavlja kad se veza vrati."
@@ -481,8 +472,6 @@ export const hr: Dict = {
       `S weba i s tvojih drugih računala ${plural(count, "dodana je", "dodane su", "dodano je")} ${ruku(count)}.`,
     pullSkipped: (count) =>
       `${cap(ruku(count))} s weba ${plural(count, "treba", "trebaju", "treba")} noviju verziju Raila.`,
-    rejectedHeading: (count) => `Poslužitelj je odbio ${rukuAcc(count)}`,
-    rejectedHint: "Ponovno slanje ne pomaže. Nakon nadogradnje Raila pokušaj ponovno.",
     reasons: {
       shape: "Nedostaju dijelovi ruke",
       schema: "Nepoznata verzija formata",
@@ -492,7 +481,6 @@ export const hr: Dict = {
       invalid: "Vrijednost koju poslužitelj ne prihvaća",
       unreadable: "Ovdje se ne može pročitati",
     },
-    otherReason: (code) => `Ostalo (${code})`,
     tryAgain: "Pokušaj ponovno",
     syncNow: "Sinkroniziraj sada",
     pause: "Pauziraj sinkronizaciju",
@@ -655,39 +643,22 @@ export const hr: Dict = {
       },
 
       room: "Soba",
-      roomFound: (name) => `${name} (pronašao Rail)`,
-      roomChosen: (name) => `${name} (tvoj odabir)`,
-      roomDetected: "Prepoznaje se po datoteci",
       roomAuto: "Prepoznaj po datoteci",
-      roomHint:
-        "Sobu odaberi samo ako Rail ne prepoznaje ruke iz ove mape: tada se svaka datoteka u njoj čita kao ruke te sobe.",
-      lastImport: "Zadnji uvoz",
       never: "Nikad",
       handsToday: "Ruke danas",
       hands: "Ruke",
       files: "Datoteke",
       problems: "Problemi",
-      noProblems: "Nema",
       fileErrors: (count) =>
         `${n(count)} ${plural(count, "datoteka se ne može čitati", "datoteke se ne mogu čitati", "datoteka se ne može čitati")}`,
       pending: (count) =>
         `${n(count)} ${plural(count, "datoteka čeka", "datoteke čekaju", "datoteka čeka")} kraj svoje ruke`,
       quarantined: (count) => `${n(count)} ${plural(count, "odbijena ruka", "odbijene ruke", "odbijenih ruku")}`,
 
-      showRefused: (count) => (count === 1 ? "Prikaži odbijenu ruku" : `Prikaži odbijene ruke (${n(count)})`),
-      hideRefused: "Sakrij odbijene ruke",
       refusedHeading: (path) => `Odbijene ruke u ${path}`,
-      refusedLoading: "Učitavanje odbijenih ruku…",
-      refusedFailed: (reason) => `Odbijene ruke se nisu učitale: ${reason}`,
-      refusedEmpty: "Nema odbijenih ruku.",
-      refusedLead:
-        "Rail nije mogao pročitati ove ruke. Čuvaju se, kako bi ih kasnija verzija mogla pročitati; razlog kaže zašto.",
-      byReason: "Po razlogu",
-      refusedMore: (shown, total) => `Prikazano je najnovijih ${n(shown)} od ${n(total)}.`,
 
       settingsOf: (path) => `Postavke za ${path}`,
       enabled: "Prati ovu mapu",
-      enabledHint: "Isključena mapa se ne čita. Njezine ruke ostaju u Railu.",
       recursive: "Uključi podmape",
       pollOnly: "Provjeravaj promjene periodično",
       pollOnlyHint: "Za mrežne mape, čije obavijesti o promjenama možda ne stižu: Rail gleda svakih nekoliko sekundi.",
@@ -852,11 +823,9 @@ export const hr: Dict = {
       dark: "Tamna",
       light: "Svijetla",
       density: "Gustoća",
-      densityHint: "Koliko su gusto složeni popisi i tablice: visina retka, razmaci i veličina slova.",
       comfortable: "Prozračno",
       compact: "Zbijeno",
       language: "Jezik",
-      languageHint: "Prozor i izbornik u traci sustava. Brojevi i datumi ga prate.",
       languages: {
         en: "English",
         hr: "Hrvatski",
@@ -889,7 +858,6 @@ export const hr: Dict = {
     startup: {
       heading: "Pokretanje",
       startAtLogin: "Pokreni Rail pri prijavi u sustav",
-      startAtLoginHint: "Rail se pokreće u traci sustava, spreman za uvoz, bez otvaranja ovog prozora.",
     },
 
     about: {
@@ -899,7 +867,6 @@ export const hr: Dict = {
       handFormat: "Format ruku",
       parsers: (count) => `${n(count)} ${plural(count, "parser", "parsera", "parsera")}`,
       sites: "Sobe u sites.json",
-      sitesCount: (count, version) => `${n(count)} (verzija formata ${version})`,
       configError: (reason) => `sites.json se nije učitao: ${reason}`,
       logs: "Zapisi (logovi)",
       settingsFile: "Datoteka postavki",
@@ -990,9 +957,6 @@ export const hr: Dict = {
     loadFailed: (reason) => `Odbijene ruke nisu učitane: ${reason}`,
     none: "Nema odbijenih ruku.",
     total: (count) => `${plural(count, "Odbijena je", "Odbijene su", "Odbijeno je")} ${ruku(count)}.`,
-    byReason: "Po razlogu",
-    pickReason: "Odaberi razlog da vidiš njegove ruke.",
-    ofReason: (reason) => `Ruke odbijene kao ${reason}`,
     more: (shown, total) => `Prikazano je ${n(shown)} najnovijih od ${n(total)}.`,
     reason: "Razlog",
     file: "Datoteka",
@@ -1016,8 +980,6 @@ export const hr: Dict = {
     close: "Zatvori",
     retry: "Pokušaj ponovno nakon nadogradnje",
     retrying: "Ponovno čitanje…",
-    retryHint: (hands, files) =>
-      `Starija verzija parsera odbila je ${rukuAcc(hands)} (${datoteka(files)}). Ova ${plural(hands, "je", "ih", "ih")} verzija možda može pročitati.`,
     upToDate: "Ove su ruke odbili parseri ove verzije.",
     retried: (files) =>
       files === 0
@@ -1392,7 +1354,6 @@ export const hr: Dict = {
 
   hudStatus: {
     heading: "HUD",
-    tablesHeading: "Za stolovima",
     preferredSeat: "Moj klijent me uvijek posjeda dolje",
     preferredSeatAuto: "Kako kažu postavke sobe",
     preferredSeatYes: "Da, okreće stol",
@@ -1483,7 +1444,6 @@ export const hr: Dict = {
     explain4:
       "Statistika, izvještaji i tvoje ruke rade u svakoj sobi. Ako pravila neke sobe kažu drukčije nego Rail, javi nam s poveznicom na njih.",
     roomsHeading: "Gdje se HUD smije koristiti",
-    allowedLead: "Dopušteno, unutar pravila svake sobe:",
     notAllowedLead: (count) =>
       `Sobe u kojima nije dopušteno: ${n(count)} (zabranjeno ili pravila nisu utvrđena)`,
     noneAllowed: "Nijedna soba: popis ne dopušta nijednu.",
@@ -1549,14 +1509,12 @@ export const hr: Dict = {
       errors: { tooSmall: "Upiši veličinu veću od 0.", there: "Ta veličina već postoji.", noBet: "Ovdje nema više čipova za bet." },
     },
     classesHint: "Odaberi klasu pa postavi koliko često igra svaku akciju.",
-    classesNone: "Nijedna ruka ove klase ne dolazi do odluke.",
     made: "Gotove ruke",
     draws: "Drawovi",
     frequency: (action: string) => `${action}, % rangea`,
     current: "Trenutna strategija",
     locked: (locked: number, reaching: number) => `${n(locked)} od ${n(reaching)} kombinacija zaključano`,
     cellLabel: (hand: string, mix: string, locked: boolean) => `${hand}: ${mix}${locked ? ", zaključano" : ""}`,
-    lockBadge: "Zaključano",
     toggleLock: (hand: string) => `Zaključaj ili otključaj ${hand}`,
     pickCell: "Odaberi ruku u mreži da vidiš njezine kombinacije.",
     suggestions: "Prijedlozi",
@@ -1583,7 +1541,6 @@ export const hr: Dict = {
     cancelAll: "Prekini sve",
     starting: "Pokrećem solve…",
     cancel: "Prekini",
-    solvingHere: "Solva se na ovom računalu. Nastavi učiti; Rail javi kad bude gotovo.",
     editLock: "Uredi lock",
     compare: "Usporedi s GTO-om",
     removeLock: "Ukloni ovaj lock",
@@ -1708,8 +1665,6 @@ export const hr: Dict = {
       raiseCapTitle: "Koliko raiseova je dopušteno nakon prvog beta na streetu",
       addSize: (kind: string) => `Dodaj ${kind.toLowerCase()} sizing`,
       removeSize: (size: string) => `Makni ${size}`,
-      sameForBoth: "Isto kao izvan pozicije",
-      copyFlop: "Kopiraj flop sizingse na turn i river",
       librarySizes: "Library sizingsi",
       problems: {
         board: "Odaberi tri karte za flop",
@@ -2075,13 +2030,7 @@ export const hr: Dict = {
     roomRefused: (room: string) => `${room}: ne smije se koristiti -`,
     roomNotes: (room: string) => `${room}: smije se koristiti; tamo -`,
 
-    assignmentsHint:
-      "Svaki stol dobiva izgled svoje igre, pa ništa ne treba postavljati. Ovdje odaberi drugi izgled za igru ili dodaj pravilo za jednu sobu ili veličinu stola: najodređenije pravilo pobjeđuje.",
     gameRows: { cash: "Cash stolovi", mtt: "Turniri i sit-and-go", spin: "Spinovi" },
-    byDefault: "Railov zadani",
-    yourChoice: "Tvoj izbor",
-    rulesHeading: "Pravila",
-    noRules: "Nema pravila: svaki stol slijedi svoju igru.",
     addRule: "Dodaj pravilo",
     removeRule: (where: string) => `Ukloni pravilo za ${where}`,
     allRooms: "Sve sobe",
