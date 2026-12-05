@@ -19,7 +19,9 @@
  * (14 at 4-max, 6 at 3-max: the contract's ids, each with its actor), all
  * 169 hand classes in every node (a probability `freq`, finite `ev.J` and
  * `ev.F`, an optional finite `bonus.J`), its fixed fees and its summary; a
- * rewards document for its per-hand items and its horizons.
+ * rewards document for its per-hand items, its horizons and, where it has
+ * them, GG's Ocean Rewards tiers (`perHand.byTier` and every horizon's
+ * `tiers`, with the same tier ids).
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -75,6 +77,11 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 const isText = (value) => typeof value === "string" && value.trim().length > 0;
 const isProbability = (value) => isNumber(value) && value >= -EPS && value <= 1 + EPS;
+/** A low and a high estimate: `[low, high]`, low not above high. */
+const isRange = (value) => Array.isArray(value) && value.length === 2 && isNumber(value[0]) && isNumber(value[1]) && value[0] <= value[1] + EPS;
+/** A total over many hands: its mean and percentiles. */
+const STATS = ["mean", "p10", "p50", "p90"];
+const isStats = (value) => isObject(value) && STATS.every((key) => isNumber(value[key]));
 
 /** What every document has: its format, a kebab-case id and a label. */
 function checkHead(doc, format, problems) {
@@ -215,6 +222,10 @@ export function checkRewards(doc) {
   if (doc.table !== null && !isText(doc.table)) problems.push("table is not a table set's id (or null)");
   const items = doc.perHand?.items;
   const ids = new Set();
+  // Optional: GG's Ocean Rewards tiers, Fish to Shark (rakeback depends on the tier).
+  const byTier = isObject(doc.perHand) ? doc.perHand.byTier : undefined;
+  const tiered = byTier !== undefined && byTier !== null;
+  const tierIds = new Set();
   if (!isObject(doc.perHand) || !Array.isArray(items)) {
     problems.push("perHand.items is not a list");
   } else {
@@ -234,6 +245,22 @@ export function checkRewards(doc) {
       }
     }
     if (!isNumber(doc.perHand.totalBb)) problems.push("perHand.totalBb is not a number");
+    if (tiered && (!Array.isArray(byTier) || byTier.length === 0)) problems.push("perHand.byTier is not a list of tiers");
+    for (const [i, tier] of (tiered && Array.isArray(byTier) ? byTier : []).entries()) {
+      if (!isObject(tier) || !isText(tier.id)) {
+        problems.push(`perHand.byTier[${i}] has no id`);
+        continue;
+      }
+      if (tierIds.has(tier.id)) problems.push(`perHand.byTier: ${tier.id} appears twice`);
+      tierIds.add(tier.id);
+      if (!isText(tier.label)) problems.push(`perHand.byTier ${tier.id}: label is missing`);
+      if (!isNumber(tier.handsToReach) || tier.handsToReach < 0) {
+        problems.push(`perHand.byTier ${tier.id}: handsToReach is not a number of hands`);
+      }
+      for (const key of ["rakebackBb", "netBb"]) {
+        if (!isRange(tier[key])) problems.push(`perHand.byTier ${tier.id}: ${key} is not [low, high]`);
+      }
+    }
   }
   // Optional (tests/scripts/aof/rewards.mjs): the poker result per hand, after rake, without rewards.
   if (doc.game !== undefined && doc.game !== null) {
@@ -245,7 +272,10 @@ export function checkRewards(doc) {
     problems.push("horizons is not a list");
     return problems;
   }
-  const stats = ["mean", "p10", "p50", "p90"];
+  // A broken byTier is reported once above; the horizons' tiers are checked against a good one.
+  const checkTiers = tiered && Array.isArray(byTier) && byTier.length > 0;
+  const strayTiers = new Set();
+  let tiersWithout = 0;
   for (const [i, horizon] of doc.horizons.entries()) {
     const where = `horizons[${i}]`;
     if (!isObject(horizon) || !Number.isInteger(horizon.hands) || horizon.hands <= 0) {
@@ -255,7 +285,7 @@ export function checkRewards(doc) {
     for (const key of ["game", "net"]) {
       const value = horizon[key];
       if (value === undefined || value === null) continue;
-      if (!isObject(value) || stats.some((stat) => !isNumber(value[stat]))) {
+      if (!isStats(value)) {
         problems.push(`${where}: ${key} needs mean, p10, p50 and p90`);
       } else if (key === "net" && value.pPositive !== undefined && value.pPositive !== null && !isProbability(value.pPositive)) {
         problems.push(`${where}: net.pPositive is not a probability`);
@@ -266,17 +296,43 @@ export function checkRewards(doc) {
     } else {
       for (const [id, item] of Object.entries(horizon.items)) {
         if (ids.size > 0 && !ids.has(id)) problems.push(`${where}: item ${id} is not in perHand.items`);
-        if (!isObject(item) || stats.some((key) => !isNumber(item[key]))) {
+        if (!isStats(item)) {
           problems.push(`${where}: item ${id} needs mean, p10, p50 and p90`);
         } else if (item.pAny !== null && item.pAny !== undefined && !isProbability(item.pAny)) {
           problems.push(`${where}: item ${id}: pAny is not a probability`);
         }
       }
     }
-    if (!isObject(horizon.total) || stats.some((key) => !isNumber(horizon.total[key]))) {
+    if (!isStats(horizon.total)) {
       problems.push(`${where}: total needs mean, p10, p50 and p90`);
     }
+    // Every tier of perHand.byTier, and no other: its rakeback over these hands, and total and net with it.
+    const tiers = horizon.tiers;
+    if (!tiered) {
+      if (tiers !== undefined && tiers !== null) tiersWithout += 1;
+    } else if (!checkTiers) {
+      // perHand.byTier itself is broken (reported).
+    } else if (!isObject(tiers)) {
+      problems.push(`${where}: tiers is missing (perHand.byTier has them)`);
+    } else {
+      const missing = [...tierIds].filter((id) => !Object.hasOwn(tiers, id));
+      if (missing.length > 0) problems.push(`${where}: tiers lacks ${missing.join(", ")}`);
+      for (const [id, entry] of Object.entries(tiers)) {
+        if (!tierIds.has(id)) {
+          strayTiers.add(id);
+          continue;
+        }
+        for (const key of ["rakeback", "total", "net"]) {
+          if (!isStats(entry?.[key])) problems.push(`${where}: tier ${id}: ${key} needs mean, p10, p50 and p90`);
+        }
+        if (isObject(entry?.net) && !isProbability(entry.net.pPositive)) {
+          problems.push(`${where}: tier ${id}: net.pPositive is not a probability`);
+        }
+      }
+    }
   }
+  if (tiersWithout > 0) problems.push(`horizons: ${tiersWithout} have tiers, but perHand.byTier is missing`);
+  if (strayTiers.size > 0) problems.push(`horizons: tier ${[...strayTiers].join(", ")} not in perHand.byTier`);
   return problems;
 }
 
@@ -361,7 +417,7 @@ function main(argv) {
     const what =
       doc.format === TABLE_FORMAT
         ? `table set, ${doc.game.players}-max, ${doc.nodes.length} nodes${doc.game.fees ? ", fixed fees" : ""}`
-        : `rewards, ${doc.horizons.length} horizons`;
+        : `rewards, ${doc.horizons.length} horizons${Array.isArray(doc.perHand.byTier) ? `, ${doc.perHand.byTier.length} tiers` : ""}`;
     console.error(`${doc.id}: ${what} (${doc.label.trim()})`);
   }
   return 0;

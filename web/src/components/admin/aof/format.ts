@@ -22,7 +22,7 @@ export function toneOf(value: number, digits: number): Tone {
 /**
  * The page's numbers in the reader's language: amounts in bb and rates in
  * bb/100 (signed, two decimals), totals over many hands (one decimal), shares
- * as percents.
+ * as percents, counts of hands.
  */
 export function useAofFormat() {
   const locale = INTL_LOCALE[useLocale()];
@@ -41,7 +41,13 @@ export function useAofFormat() {
       maximumFractionDigits: 1,
       signDisplay: "exceptZero",
     });
+    const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
+    const count = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
     return {
+      /** A count of hands, short: "16.7K", "1.3M". */
+      compact: (value: number) => compact.format(value),
+      /** A count of hands in full: "16,667". */
+      count: (value: number) => count.format(value),
       /** bb, signed, two decimals: "+1.23", "-0.50", "0.00". */
       bb: (value: number) => signed2.format(rounded(value, 2)),
       /** A small part of an EV (a bonus), signed, three decimals: "+0.003". */

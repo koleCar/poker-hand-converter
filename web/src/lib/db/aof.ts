@@ -107,15 +107,51 @@ export interface AofStats {
   p90: number;
 }
 
+/** A total over many hands with the chance it is ahead. */
+export type AofNetStats = AofStats & { pPositive: number | null };
+
+/** One Ocean Rewards tier over a horizon: its rakeback, and the totals with it. */
+export interface AofTierHorizon {
+  rakeback: AofStats | null;
+  total: AofStats | null;
+  net: AofNetStats | null;
+}
+
 export interface AofHorizon {
   hands: number;
   /** Per item id: its total over that many hands (bb) and the chance of at least one hit (null: paid every hand). */
   items: ReadonlyMap<string, AofStats & { pAny: number | null }>;
+  /** The rewards (fees included), without rakeback where the document has tiers. */
   total: AofStats | null;
   /** The poker result after rake, without rewards. */
   game: AofStats | null;
   /** Game plus rewards, and the chance it is ahead. */
-  net: (AofStats & { pPositive: number | null }) | null;
+  net: AofNetStats | null;
+  /** Per tier id, with the tier's rakeback (the middle of its range). */
+  tiers: ReadonlyMap<string, AofTierHorizon>;
+}
+
+/** GG's Ocean Rewards tier (Fish to Shark): rakeback is the only part that depends on it. */
+export interface AofTier {
+  id: string;
+  label: string;
+  /** Hands a year at this stake that reach the tier (0 for the first). */
+  handsToReach: number | null;
+  /** Per hand (bb), low and high: the rakeback, and the game plus rewards plus rakeback. */
+  rakebackBb: readonly [number, number] | null;
+  netBb: readonly [number, number] | null;
+}
+
+export interface AofRewardItem {
+  id: string;
+  label: string;
+  evBb: number;
+  /** Low and high, where the estimate is a range. */
+  evRangeBb: readonly [number, number] | null;
+  /** False where the document does not know the item's value yet. */
+  known: boolean;
+  hitProb: number | null;
+  avgPayoutBb: number | null;
 }
 
 export interface AofRewards {
@@ -123,10 +159,14 @@ export interface AofRewards {
   label: string;
   /** The table set whose strategy was played. */
   table: string | null;
+  /** The stake's big blind (in its currency), to order the documents by. */
+  stakeBb: number | null;
   /** Per hand: the poker result after rake, without rewards. */
   game: { evBb: number; sdBb: number | null } | null;
-  items: ReadonlyArray<{ id: string; label: string; evBb: number; hitProb: number | null; avgPayoutBb: number | null }>;
+  items: readonly AofRewardItem[];
   totalBb: number | null;
+  /** Empty when the document has no tiers. */
+  tiers: readonly AofTier[];
   horizons: readonly AofHorizon[];
 }
 
@@ -185,6 +225,19 @@ function perSeat(value: unknown, positions: readonly string[]): PerSeat | null {
     out[position] = n;
   }
   return out;
+}
+
+/** Two numbers, low then high. */
+function pair(value: unknown): readonly [number, number] | null {
+  if (!Array.isArray(value) || value.length !== 2) return null;
+  const low = num(value[0]);
+  const high = num(value[1]);
+  return low === null || high === null ? null : [low, high];
+}
+
+function netStats(value: unknown): AofNetStats | null {
+  const s = stats(value);
+  return s && isObj(value) ? { ...s, pPositive: num(value.pPositive) } : null;
 }
 
 function stats(value: unknown): AofStats | null {
@@ -276,12 +329,35 @@ export function readRewards(json: unknown): AofRewards | null {
   const id = text(json.id);
   if (!id) return null;
   const perHand = isObj(json.perHand) ? json.perHand : {};
-  const items = (Array.isArray(perHand.items) ? perHand.items : []).flatMap((item) => {
+  const items = (Array.isArray(perHand.items) ? perHand.items : []).flatMap((item): AofRewardItem[] => {
     if (!isObj(item)) return [];
     const itemId = text(item.id);
     const evBb = num(item.evBb);
     if (!itemId || evBb === null) return [];
-    return [{ id: itemId, label: text(item.label) ?? itemId, evBb, hitProb: num(item.hitProb), avgPayoutBb: num(item.avgPayoutBb) }];
+    return [
+      {
+        id: itemId,
+        label: text(item.label) ?? itemId,
+        evBb,
+        evRangeBb: pair(item.evRangeBb),
+        known: item.known !== false,
+        hitProb: num(item.hitProb),
+        avgPayoutBb: num(item.avgPayoutBb),
+      },
+    ];
+  });
+  const tiers = (Array.isArray(perHand.byTier) ? perHand.byTier : []).flatMap((tier): AofTier[] => {
+    const tierId = isObj(tier) ? text(tier.id) : null;
+    if (!isObj(tier) || !tierId) return [];
+    return [
+      {
+        id: tierId,
+        label: text(tier.label) ?? tierId,
+        handsToReach: num(tier.handsToReach),
+        rakebackBb: pair(tier.rakebackBb),
+        netBb: pair(tier.netBb),
+      },
+    ];
   });
   const game = isObj(json.game) ? json.game : null;
   const gameEv = game ? num(game.evBb) : null;
@@ -296,14 +372,21 @@ export function readRewards(json: unknown): AofRewards | null {
         if (s && isObj(entry)) byItem.set(itemId, { ...s, pAny: num(entry.pAny) });
       }
     }
-    const net = stats(value.net);
+    const byTier = new Map<string, AofTierHorizon>();
+    if (isObj(value.tiers)) {
+      for (const [tierId, entry] of Object.entries(value.tiers)) {
+        if (!isObj(entry)) continue;
+        byTier.set(tierId, { rakeback: stats(entry.rakeback), total: stats(entry.total), net: netStats(entry.net) });
+      }
+    }
     return [
       {
         hands,
         items: byItem,
         total: stats(value.total),
         game: stats(value.game),
-        net: net && isObj(value.net) ? { ...net, pPositive: num(value.net.pPositive) } : null,
+        net: netStats(value.net),
+        tiers: byTier,
       },
     ];
   });
@@ -311,9 +394,11 @@ export function readRewards(json: unknown): AofRewards | null {
     id,
     label: text(json.label) ?? id,
     table: text(json.table),
+    stakeBb: isObj(json.stake) ? num(json.stake.bb) : null,
     game: game && gameEv !== null ? { evBb: gameEv, sdBb: num(game.sdBb) } : null,
     items,
     totalBb: num(perHand.totalBb),
+    tiers,
     horizons: [...horizons].sort((a, b) => a.hands - b.hands),
   };
 }

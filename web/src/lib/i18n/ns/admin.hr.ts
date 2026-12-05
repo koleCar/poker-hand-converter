@@ -214,6 +214,13 @@ export const adminHr: Dict["admin"] = {
       ahead: "U plusu",
       aheadTitle: "Šansa da je neto rezultat (igra plus nagrade) u plusu nakon ovih ruku",
       totalsTitle: "Zbroj kroz ove ruke, u bb",
+      tiers: "Ocean Rewards razina",
+      tierHands: (count) => `${count} ruku/god.`,
+      tierHandsTitle: (tier, count) => `Ruku godišnje na ovom ulogu do razine ${tier}: ${count}`,
+      rakeback: "Rakeback",
+      rakebackTitle: "Rakeback razine: sredina njezina raspona",
+      range: (low, high) => `${low} do ${high}`,
+      unknown: "Još nije poznato",
     },
   },
 };

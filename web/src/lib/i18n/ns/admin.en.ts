@@ -214,6 +214,15 @@ export const adminEn = {
       ahead: "Ahead",
       aheadTitle: "Chance the net result (game plus rewards) is ahead after these hands",
       totalsTitle: "Totals over these hands, in bb",
+      tiers: "Ocean Rewards tier",
+      /** Under a tier's name: the hands a year that reach it, compact ("16.7K"). */
+      tierHands: (count: string) => `${count} hands/yr`,
+      tierHandsTitle: (tier: string, count: string) => `Hands a year at this stake to reach ${tier}: ${count}`,
+      rakeback: "Rakeback",
+      rakebackTitle: "The tier's rakeback: the middle of its range",
+      /** A low and a high estimate, already formatted. */
+      range: (low: string, high: string) => `${low} to ${high}`,
+      unknown: "Not known yet",
     },
   },
 };

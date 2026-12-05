@@ -2,8 +2,10 @@
    charts' style (packages/ui/charts/Charts.module.css), all-in in the charts'
    `--chart-allin`; signed results in `--profit-fg` / `--loss-fg`. */
 
+/* One column no wider than the page: wide tables scroll inside their own box. */
 .screen {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   min-inline-size: 0;
 }
@@ -346,6 +348,7 @@
 
 .rewards {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-inline-size: 0;
 }
@@ -369,14 +372,20 @@
 
 .horizon {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   min-inline-size: 0;
   max-inline-size: 100%;
   padding: var(--space-3) var(--space-4);
-  overflow-x: auto;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-3);
   background: var(--surface-raised);
+}
+
+/* On a narrow screen the table scrolls sideways in its card; the hands and
+   the chance of being ahead stay in view. */
+.horizonScroll {
+  overflow-x: auto;
 }
 
 .horizonHead {
@@ -482,6 +491,12 @@ tr:not(.itemRow) + .itemRow > * {
   .spot,
   .select {
     min-block-size: 44px;
+  }
+
+  /* A long reward name takes two lines rather than widening its card. */
+  .horizonTable th[scope="row"] {
+    min-inline-size: 7em;
+    white-space: normal;
   }
 
   .select {
