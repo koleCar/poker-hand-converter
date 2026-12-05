@@ -27,10 +27,14 @@
 // flush with both hole cards, the leaderboard per all-in showdown where its
 // value is known, minus the fixed fees, plus the tier's rakeback on the rake
 // fee (summary.evBb of docs/AOF-DATA.md).
+//
+// `weaken` and `compose` are exported (matrix.mjs builds its weak fields
+// with them); importing this file runs nothing.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const COMBOS = (name) => (name.length === 2 ? 6 : name.endsWith("s") ? 4 : 12);
 
@@ -91,7 +95,7 @@ function ggGame(cfg, stakeId, tierId, players) {
 // ---- weak players --------------------------------------------------------------
 
 /** The equilibrium made `fJam` times as loose at spots nobody jammed yet and `fCall` times when facing a jam. */
-function weaken(table, fJam, fCall) {
+export function weaken(table, fJam, fCall) {
   const out = structuredClone(table);
   for (const node of out.nodes) {
     const f = node.id.includes("J") ? fCall : fJam;
@@ -109,7 +113,7 @@ function weaken(table, fJam, fCall) {
 }
 
 /** Each node from `weak` where its actor is one of `weakSeats`, else from `good`. */
-function compose(good, weak, weakSeats) {
+export function compose(good, weak, weakSeats) {
   const out = structuredClone(good);
   const byId = new Map(weak.nodes.map((n) => [n.id, n]));
   out.nodes = good.nodes.map((n) => (weakSeats.includes(n.actor) ? byId.get(n.id) : n));
@@ -256,4 +260,4 @@ function main() {
   console.log(md);
 }
 
-main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();
