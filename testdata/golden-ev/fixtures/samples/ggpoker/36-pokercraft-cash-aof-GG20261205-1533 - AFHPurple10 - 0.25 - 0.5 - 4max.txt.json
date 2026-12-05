@@ -1,0 +1,44 @@
+{
+  "evVersion": "ev/1",
+  "format": "rail-ev-golden/1",
+  "hands": [
+    {
+      "analysis": "22302cb0ed36b33da225187952dc031145e1ab8c6ada1d2d29a00d0e1d566539",
+      "handId": "AF1398813201",
+      "index": 0,
+      "phf": "ccf6e0d275852b6a41c81f47594c3da509c1291a999ca7dbc46af5c7eebd9001",
+      "reason": null,
+      "row": "5d82869b4eaa02e8bdad1e852933332643ead78a8eaf90742438c8cb82a707d8"
+    },
+    {
+      "analysis": "dd654322b74201a17812aeccabf4abf00c2c14970c13b0cb0a234bb739d6c39c",
+      "handId": "AF1398813044",
+      "index": 1,
+      "phf": "c181cb51dbb597c45830fc43f03b08cf721ff30d3c05ee952dd8bc5db6372e7c",
+      "reason": "no-all-in",
+      "row": "735e454cd071bceefd293a54311bf238db0995a7aaa6fd2d219c0ce6d283437a"
+    },
+    {
+      "analysis": "d55a92db4139ba09deb1ede866a452645a21cd39987e74f97d47db6af1f03127",
+      "handId": "AF1398812758",
+      "index": 2,
+      "phf": "2a07389630fe674d35878d07696b67aefa421e4b988ee61f51dbfaba5c015ff5",
+      "reason": null,
+      "row": "1411245eab40dfccf7cd31b08486e25672b3742e14e35164589b9f1887953157"
+    }
+  ],
+  "input": {
+    "bytes": 2726,
+    "path": "fixtures/samples/ggpoker/36-pokercraft-cash-aof-GG20261205-1533 - AFHPurple10 - 0.25 - 0.5 - 4max.txt",
+    "sha256": "64ae7fb01b482606ee8f20d70ffabf1aa401eb6b394b3f91b76f7cef7e84ec47"
+  },
+  "outcomes": {
+    "applicable/exhaustive": 2,
+    "no-all-in": 1
+  },
+  "rows": 3,
+  "totals": {
+    "ev_net": -113,
+    "ev_net_bb_milli": -2260
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "command": "solve",
+  "deals": 2000683008,
+  "dealsPerSecond": 23402324.0,
+  "evalSeconds": 199.3,
+  "final": {
+    "allInPct": {
+      "BB": 0.349,
+      "BTN": 0.3938,
+      "SB": 0.5212
+    },
+    "allInShowdownPct": {
+      "BB": 0.349,
+      "BTN": 0.2316,
+      "SB": 0.3313
+    },
+    "bonuses": [
+      {
+        "id": "fortune",
+        "seats": {
+          "BB": {
+            "evBb": 0.052347,
+            "prob": 0.3489778
+          },
+          "BTN": {
+            "evBb": 0.059071,
+            "prob": 0.3938046
+          },
+          "SB": {
+            "evBb": 0.078186,
+            "prob": 0.5212383
+          }
+        }
+      },
+      {
+        "id": "aof-jackpot",
+        "seats": {
+          "BB": {
+            "evBb": 0.075787,
+            "prob": 0.000103
+          },
+          "BTN": {
+            "evBb": 0.059173,
+            "prob": 0.0000804
+          },
+          "SB": {
+            "evBb": 0.068556,
+            "prob": 0.0000931
+          }
+        }
+      }
+    ],
+    "chipEvBb": {
+      "BB": -0.22128,
+      "BTN": 0.27795,
+      "SB": -0.05667
+    },
+    "deals": 4000000000,
+    "evBb": {
+      "BB": -0.24315,
+      "BTN": 0.2462,
+      "SB": -0.05993
+    },
+    "gains": {
+      "crossFit": {
+        "BB": 0.000097,
+        "BTN": 0.000027,
+        "SB": 0.000065
+      },
+      "plugIn": {
+        "BB": 0.000097,
+        "BTN": 0.000032,
+        "SB": 0.000065
+      },
+      "totalCrossFit": 0.000189,
+      "totalPlugIn": 0.000194
+    },
+    "jamPct": {
+      "(first in)": 39.38,
+      "F": 64.78,
+      "FJ": 52.03,
+      "J": 32.72,
+      "JF": 40.05,
+      "JJ": 30.72
+    },
+    "rakeBb": 0.0,
+    "trembled": false
+  },
+  "history": [
+    {
+      "crossFit": 0.000246,
+      "deals": 2000683008,
+      "iteration": 954,
+      "plugIn": 0.000258,
+      "seats": {
+        "BB": 0.000132,
+        "BTN": 0.000057,
+        "SB": 0.000069
+      },
+      "seconds": 85.5
+    }
+  ],
+  "iterations": 954,
+  "out": "out/aof-3max-8bb-gg-high.json",
+  "seconds": 85.5,
+  "stoppedBy": "target",
+  "threads": 8
+}

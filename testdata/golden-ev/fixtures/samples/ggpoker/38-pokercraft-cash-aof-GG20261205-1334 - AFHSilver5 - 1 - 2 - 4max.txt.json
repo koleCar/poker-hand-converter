@@ -1,0 +1,51 @@
+{
+  "evVersion": "ev/1",
+  "format": "rail-ev-golden/1",
+  "hands": [
+    {
+      "analysis": "bb65056f855c748dc70f57f879ab68f64dfdc7c6299b89117058c4625ba11950",
+      "handId": "AF1398688203",
+      "index": 0,
+      "phf": "9381e0867fb606ed0691eb3e096b01009e63f8c1814a1096cd560bb3abd4b4c3",
+      "reason": null,
+      "row": "a8fd266f90ec5a4abc74a907060e5c2a69ff14aa1caf93408c485515f720cf23"
+    },
+    {
+      "analysis": "ace31842d50ac31588e531a44f4f818dba03ce1f85dcdcbce641efe01822b94b",
+      "handId": "AF1398688174",
+      "index": 1,
+      "phf": "4cd87cfbb04e4f963e74c2bf0fd1052f51ecac660151e0e491b4ca7da449be3b",
+      "reason": null,
+      "row": "5d39a87707946c0894fbfc6efa66e58970d693ed463195b8b17d08740f90b560"
+    },
+    {
+      "analysis": "a89441358de2f7f527cf413b6e2ea5004a70b3408c6c760c041ce87818e9354d",
+      "handId": "AF1398688164",
+      "index": 2,
+      "phf": "0a2e8ee0e1f05fffd47f8086a10258ce33f161649f742bd52d65c2c549eefbf4",
+      "reason": null,
+      "row": "e51bdc9587b8ed1280bd31c537131e37be9034ac0568ed46e0163a90f722340b"
+    },
+    {
+      "analysis": "2d40e462cc98cd085ae9b9aec3a0af4859424208806d44ab09fe8cab0d9fe8e1",
+      "handId": "AF1398688155",
+      "index": 3,
+      "phf": "e8cf185969e55893117fda3b052ad34b236fb8878bf5d6fea55fa4ddef61ec77",
+      "reason": null,
+      "row": "5d5572889ef6f11def43fdbe4e8dd427479febf26424a6ac88d8dae51b299eb8"
+    }
+  ],
+  "input": {
+    "bytes": 3941,
+    "path": "fixtures/samples/ggpoker/38-pokercraft-cash-aof-GG20261205-1334 - AFHSilver5 - 1 - 2 - 4max.txt",
+    "sha256": "e3c61991c0cb2779acfe2aa4f19f42f5837b9f97e8fef06f7ee602ac2aba1414"
+  },
+  "outcomes": {
+    "applicable/exhaustive": 4
+  },
+  "rows": 4,
+  "totals": {
+    "ev_net": 445,
+    "ev_net_bb_milli": 2225
+  }
+}

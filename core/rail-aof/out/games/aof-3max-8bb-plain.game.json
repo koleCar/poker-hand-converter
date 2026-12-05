@@ -1,0 +1,18 @@
+{
+  "players": 3,
+  "positions": [
+    "BTN",
+    "SB",
+    "BB"
+  ],
+  "stackBb": 8,
+  "sbBb": 0.5,
+  "bbBb": 1,
+  "anteBb": 0,
+  "stake": null,
+  "rake": null,
+  "jackpotFee": null,
+  "fees": null,
+  "rakebackPct": null,
+  "bonuses": []
+}

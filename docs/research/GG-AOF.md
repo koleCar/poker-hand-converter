@@ -280,12 +280,15 @@ These are flagged here only; this task does not edit other files.
 | Bingo → Fortune date | January 2023 (H2 snippet) | Fortune announced 2024-01-10 (P12). The Feb 2023 Ontario article lists only rake and jackpot, about 0.1 bb (P1). The help article id dates to 2024-06-04. | Early 2024 is more likely. Low confidence. Does not affect today's model. |
 | Jackpot share of fees | 50% (G1, G2, G6) | 44% (older third-party) | A is current. |
 | AoF leaderboard size | $12K daily (Natural8 menu) | $20,000 daily (Natural8 link, P7); $25K daily (G4) | Varies by skin and over time. For the rewards agent. |
-| HH prefix | `#AF…` with `*** PREFLOP ***` (repo fixture R2) | No real GG AoF hand history found anywhere (R1) | Unconfirmed; see §4. |
+| HH prefix | `#AF…` with `*** PREFLOP ***` (repo fixture R2) | No real GG AoF hand history found anywhere (R1) | Settled 2026-12-05 by the owner's exports: `#AF…` ids on `AFH…` tables, in the ordinary `*** HOLE CARDS ***` layout; see §4. |
 
 ## 4. Hand histories
 
-- **Rail today.** Rail's GG parser refuses AoF hands, and there are no AoF hand histories on
-  this machine ([AOF-PLAN.md](../AOF-PLAN.md)).
+- **Rail today (2026-12-05).** Real AoF Hold'em hands (the owner's PokerCraft exports) use
+  GG's ordinary cash layout with `#AF…` ids and a bare `Total pot`; Rail's GG parser files
+  them under GGPoker (fixtures 36–38). Before that the generic reader read them correctly but
+  filed them under Rail standard. The hand history never prints the fixed fee. The
+  `*** PREFLOP ***` layout below is only in fixture 33, which stays refused.
 - **Evidence for the `Poker Hand #AF…` prefix and the `*** PREFLOP ***` marker** (R1, R2, R3):
   - Only one file has them: fpdb-3's `tests/fixtures/hands/ggpoker/aof_omaha.txt`, copied
     here as fixture 33. Its header is

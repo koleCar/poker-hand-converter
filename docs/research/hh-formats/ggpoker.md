@@ -321,7 +321,8 @@ Every observed shape, tagged with its evidence source:
 | Tournament | `TM` | `Poker Hand #TM<id>: Tournament #<tid>, <name> <Game> - Level<N>(<sb>/<bb>) - YYYY/MM/DD HH:MM:SS` — always paired with `Tournament #<tid>,`, no exceptions in 31 trustworthy files | REAL secondary (files 27, 29, 30, 32) |
 | Omaha (PL or NL) cash, incl. PLO-5 | `OM` | `Poker Hand #OM<id>: Omaha Pot Limit ($sb/$bb) - ...` **or the bare abbreviation** `PLO ($sb/$bb) - ...` / `PLO-5 ($sb/$bb) - ...` with no "Omaha ... Limit" wording at all | REAL secondary (files 14/35, 19-26) |
 | Short Deck No Limit | `SD` | `Poker Hand #SD<id>: ShortDeck No Limit ($stake) - ...` — **single stake number, not an sb/bb pair** | REAL secondary (files 11-12) |
-| "All-in or Fold Omaha" (unverified) | `AF` | `Poker Hand #AF<id>: Omaha No Limit ($sb/$bb) - ...` | **Only in a flagged, likely-synthetic test fixture (file 33)** — do not trust without independent confirmation; see §1. |
+| All-in or Fold Hold'em | `AF` | `Poker Hand #AF<id>: Hold'em No Limit ($sb/$bb) - ...`, table `AFH<colour><n>` 4-max; otherwise the ordinary cash layout (`*** HOLE CARDS ***`, `*** FLOP ***`, ...) with a bare `Total pot` and no fee column | REAL, in-repo (files 36-38, anonymised excerpts of a 2026-12-05 PokerCraft export) |
+| "All-in or Fold Omaha" (unverified) | `AF` | `Poker Hand #AF<id>: Omaha No Limit ($sb/$bb) - ...` with a `*** PREFLOP ***` marker | **Only in a flagged, likely-synthetic test fixture (file 33)** — the real AoF Hold'em files do not write that marker; see §1. |
 
 Tournament name/header irregularities, all confirmed real:
 
@@ -404,6 +405,8 @@ pot — see §9).
 
 A `*** PREFLOP ***` marker was claimed in one flagged, likely-synthetic test fixture (file 33) and
 nowhere else — do not add it to a production parser's marker set without independent confirmation.
+Real All-in or Fold Hold'em exports (files 36-38) use the ordinary markers, and Rail's GG parser
+refuses the `*** PREFLOP ***` layout as `unsupported-format`.
 
 ## 8. Action verbs
 
@@ -568,10 +571,12 @@ them; there is no default folder for Rail to watch
   incremental one.** See §6.
 - **All-in Insurance and EV Cashout are two distinct, differently-worded mechanics** — do not merge
   their parsing paths on the assumption one is a rename of the other. See §3.3/§8.
-- **One claimed hand-id prefix (`AF`) and one claimed street marker (`*** PREFLOP ***`) come only
-  from a single flagged, likely-synthetic test fixture** that also misuses the otherwise-universal
-  `#TM` = tournament rule on a plain cash hand and anonymizes players with transparently sequential
-  fake ids. Do not treat either as confirmed GG grammar without independent evidence.
+- **One claimed street marker (`*** PREFLOP ***`) comes only from a single flagged,
+  likely-synthetic test fixture** that also misuses the otherwise-universal `#TM` = tournament
+  rule on a plain cash hand and anonymizes players with transparently sequential fake ids. Do not
+  treat it as confirmed GG grammar without independent evidence. The `AF` prefix it carries is
+  confirmed since 2026-12-05 by real All-in or Fold Hold'em exports (files 36-38), which use the
+  ordinary layout.
 - **A real ClubGG header, quoted by a user in a PokerTracker forum bug report** (secondary,
   transcribed via WebFetch so exact whitespace is not guaranteed — indicative, not byte-exact),
   diverges from mainline GGPoker in several ways at once:
@@ -613,6 +618,7 @@ them; there is no default folder for Rail to watch
 | `30` | REAL secondary | WSOP-branded tournament name with brackets/commas/dollar signs |
 | `31` | REAL secondary | PLO tournament |
 | `33`-`35` | **flagged, lower confidence** | Claimed `#AF` prefix and `*** PREFLOP ***` marker (33, unverified); `#TM` misused on a cash hand plus sequential fake ids (34, treated as synthetic); plain PLO cash (35) |
+| `36`-`38` | REAL, in-repo (anonymised excerpts) | `#AF` All-in or Fold Hold'em, 4-max at $0.25/$0.50 and $1/$2: walks, multiway all-ins, an over-shove's uncalled return, a chopped pot; bare `Total pot`, no fee line |
 
 See `fixtures/samples/ggpoker/SOURCES.md` for full provenance, retrieval dates, and the exact
 byte-verification method used for every file.

@@ -1,0 +1,430 @@
+{
+  "nodes": [
+    {
+      "differBy5pct": [
+        {
+          "hand": "Q8s",
+          "seed1": 0.233,
+          "seed2": 0.115
+        },
+        {
+          "hand": "87s",
+          "seed1": 0.932,
+          "seed2": 0.835
+        },
+        {
+          "hand": "A3o",
+          "seed1": 0.751,
+          "seed2": 0.808
+        }
+      ],
+      "id": "",
+      "jamPct": [
+        28.57,
+        28.56
+      ],
+      "reach": 1.0
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "K4s",
+          "seed1": 0.665,
+          "seed2": 0.426
+        },
+        {
+          "hand": "J7s",
+          "seed1": 0.894,
+          "seed2": 0.834
+        }
+      ],
+      "id": "F",
+      "jamPct": [
+        34.23,
+        34.16
+      ],
+      "reach": 0.71424
+    },
+    {
+      "differBy5pct": [],
+      "id": "J",
+      "jamPct": [
+        13.13,
+        13.13
+      ],
+      "reach": 0.28576
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "76o",
+          "seed1": 0.827,
+          "seed2": 0.724
+        }
+      ],
+      "id": "FF",
+      "jamPct": [
+        60.61,
+        60.54
+      ],
+      "reach": 0.46577
+    },
+    {
+      "differBy5pct": [],
+      "id": "FJ",
+      "jamPct": [
+        21.69,
+        21.66
+      ],
+      "reach": 0.24847
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "A3s",
+          "seed1": 0.14,
+          "seed2": 0.057
+        }
+      ],
+      "id": "JF",
+      "jamPct": [
+        17.68,
+        17.63
+      ],
+      "reach": 0.25037
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "KTs",
+          "seed1": 0.791,
+          "seed2": 0.164
+        },
+        {
+          "hand": "QTs",
+          "seed1": 0.289,
+          "seed2": 0.139
+        },
+        {
+          "hand": "JTs",
+          "seed1": 0.731,
+          "seed2": 0.659
+        }
+      ],
+      "id": "JJ",
+      "jamPct": [
+        9.76,
+        9.53
+      ],
+      "reach": 0.0354
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "J7s",
+          "seed1": 0.338,
+          "seed2": 0.245
+        }
+      ],
+      "id": "FFJ",
+      "jamPct": [
+        41.89,
+        41.82
+      ],
+      "reach": 0.28716
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "K7s",
+          "seed1": 0.929,
+          "seed2": 0.875
+        }
+      ],
+      "id": "FJF",
+      "jamPct": [
+        27.11,
+        27.07
+      ],
+      "reach": 0.19611
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "K9s",
+          "seed1": 0.383,
+          "seed2": 0.783
+        },
+        {
+          "hand": "T8s",
+          "seed1": 0.244,
+          "seed2": 0.157
+        },
+        {
+          "hand": "33",
+          "seed1": 0.648,
+          "seed2": 0.724
+        }
+      ],
+      "id": "FJJ",
+      "jamPct": [
+        17.64,
+        17.7
+      ],
+      "reach": 0.05236
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "QJo",
+          "seed1": 0.377,
+          "seed2": 0.512
+        }
+      ],
+      "id": "JFF",
+      "jamPct": [
+        23.68,
+        23.78
+      ],
+      "reach": 0.20812
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "Q9s",
+          "seed1": 0.813,
+          "seed2": 0.613
+        },
+        {
+          "hand": "J9s",
+          "seed1": 0.3,
+          "seed2": 0.577
+        }
+      ],
+      "id": "JFJ",
+      "jamPct": [
+        13.61,
+        13.62
+      ],
+      "reach": 0.04225
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "A9s",
+          "seed1": 0.252,
+          "seed2": 0.093
+        },
+        {
+          "hand": "ATo",
+          "seed1": 0.149,
+          "seed2": 0.073
+        },
+        {
+          "hand": "T9s",
+          "seed1": 0.77,
+          "seed2": 0.686
+        },
+        {
+          "hand": "44",
+          "seed1": 0.091,
+          "seed2": 0.197
+        }
+      ],
+      "id": "JJF",
+      "jamPct": [
+        11.83,
+        11.75
+      ],
+      "reach": 0.03234
+    },
+    {
+      "differBy5pct": [
+        {
+          "hand": "ATs",
+          "seed1": 0.575,
+          "seed2": 0.165
+        },
+        {
+          "hand": "KTs",
+          "seed1": 0.829,
+          "seed2": 0.916
+        },
+        {
+          "hand": "AQo",
+          "seed1": 0.922,
+          "seed2": 0.827
+        },
+        {
+          "hand": "JTs",
+          "seed1": 0.747,
+          "seed2": 0.9
+        },
+        {
+          "hand": "98s",
+          "seed1": 0.726,
+          "seed2": 0.408
+        },
+        {
+          "hand": "87s",
+          "seed1": 0.679,
+          "seed2": 0.446
+        },
+        {
+          "hand": "66",
+          "seed1": 0.752,
+          "seed2": 0.859
+        },
+        {
+          "hand": "55",
+          "seed1": 0.15,
+          "seed2": 0.236
+        }
+      ],
+      "id": "JJJ",
+      "jamPct": [
+        10.25,
+        10.07
+      ],
+      "reach": 0.00306
+    }
+  ],
+  "pass": true,
+  "quick": false,
+  "runs": [
+    {
+      "deals": 4001366016,
+      "final": {
+        "crossFit": 0.000296,
+        "deals": 1000000000,
+        "plugIn": 0.000376,
+        "seats": {
+          "BB": 0.000175,
+          "BTN": 0.000046,
+          "CO": 0.000064,
+          "SB": 0.000091
+        }
+      },
+      "history": [
+        {
+          "crossFit": 0.000668,
+          "deals": 501219328,
+          "plugIn": 0.000871,
+          "seconds": 25.0
+        },
+        {
+          "crossFit": 0.000586,
+          "deals": 1002438656,
+          "plugIn": 0.000701,
+          "seconds": 49.2
+        },
+        {
+          "crossFit": 0.000424,
+          "deals": 1503657984,
+          "plugIn": 0.000639,
+          "seconds": 74.5
+        },
+        {
+          "crossFit": 0.000362,
+          "deals": 2004877312,
+          "plugIn": 0.000514,
+          "seconds": 98.3
+        },
+        {
+          "crossFit": 0.000278,
+          "deals": 2506096640,
+          "plugIn": 0.000441,
+          "seconds": 122.8
+        },
+        {
+          "crossFit": 0.000279,
+          "deals": 3007315968,
+          "plugIn": 0.000439,
+          "seconds": 146.9
+        },
+        {
+          "crossFit": 0.000231,
+          "deals": 3508535296,
+          "plugIn": 0.0004,
+          "seconds": 172.1
+        },
+        {
+          "crossFit": 0.000229,
+          "deals": 4001366016,
+          "plugIn": 0.000421,
+          "seconds": 197.1
+        }
+      ],
+      "seconds": 197.1,
+      "seed": 1
+    },
+    {
+      "deals": 4001366016,
+      "final": {
+        "crossFit": 0.000283,
+        "deals": 1000000000,
+        "plugIn": 0.000369,
+        "seats": {
+          "BB": 0.000171,
+          "BTN": 0.000049,
+          "CO": 0.000051,
+          "SB": 0.000099
+        }
+      },
+      "history": [
+        {
+          "crossFit": 0.000688,
+          "deals": 501219328,
+          "plugIn": 0.00086,
+          "seconds": 24.7
+        },
+        {
+          "crossFit": 0.000445,
+          "deals": 1002438656,
+          "plugIn": 0.000682,
+          "seconds": 48.8
+        },
+        {
+          "crossFit": 0.000462,
+          "deals": 1503657984,
+          "plugIn": 0.000585,
+          "seconds": 73.0
+        },
+        {
+          "crossFit": 0.000304,
+          "deals": 2004877312,
+          "plugIn": 0.00049,
+          "seconds": 97.3
+        },
+        {
+          "crossFit": 0.000316,
+          "deals": 2506096640,
+          "plugIn": 0.000491,
+          "seconds": 122.1
+        },
+        {
+          "crossFit": 0.000309,
+          "deals": 3007315968,
+          "plugIn": 0.000441,
+          "seconds": 140.3
+        },
+        {
+          "crossFit": 0.000177,
+          "deals": 3508535296,
+          "plugIn": 0.000414,
+          "seconds": 159.6
+        },
+        {
+          "crossFit": 0.000213,
+          "deals": 4001366016,
+          "plugIn": 0.000398,
+          "seconds": 182.1
+        }
+      ],
+      "seconds": 182.1,
+      "seed": 2
+    }
+  ],
+  "seconds": 446.9,
+  "summary": "two seeds of 4.0e9 deals: final exploitability (plug-in) 0.000376 and 0.000369; 30 (node, class) cells differ by more than 5%"
+}

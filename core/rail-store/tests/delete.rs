@@ -19,7 +19,7 @@ use rail_store::import::{ImportOptions, path_key};
 use rail_store::{PreparedHand, Store, background, import_file};
 use rusqlite::Connection;
 
-use common::{PARSED_AT, assert_integrity, corpus_files, scratch_dir, table_rows};
+use common::{PARSED_AT, assert_integrity, corpus_file, corpus_files, scratch_dir, table_rows};
 
 const VPIP: &str = "any street = preflop and not bomb_pot and not (walk and big_blind) \
                     => action in (call, bet, raise)";
@@ -218,6 +218,65 @@ fn deleting_a_selection_keeps_every_sum_exact() {
     assert_eq!(
         count(&conn, "SELECT count(*) FROM hands"),
         before - i64::try_from(keys.len()).expect("n")
+    );
+    assert_integrity(&conn);
+    drop(writer);
+    store.close();
+}
+
+/// A name that is the hero's in one hand and an opponent's in others of
+/// the same segment (`Player2` of three PokerStars samples): when the
+/// newest of its opponent's hands goes, its row's date is the newest hand
+/// left of either kind, here the one it played as the hero.
+#[test]
+fn a_name_that_is_the_heros_too_keeps_its_hero_hands_date() {
+    let path = scratch_dir("delete-hero-name").join("rail.db");
+    let store = Store::open(&path).expect("open");
+    for file in [
+        "fixtures/samples/pokerstars/34-tour-stt-nlhe-8bet-preflop-dualtimestamp.txt",
+        "fixtures/samples/pokerstars/37-tour-stt-playmoney-nocurrency-allin-blind-finishplace.txt",
+        "fixtures/samples/pokerstars/41-tour-stt-no-bom-folds-showing-card.txt",
+    ] {
+        import_file(
+            &store,
+            &corpus_file(file),
+            &ImportOptions {
+                parsed_at: Some(PARSED_AT.to_owned()),
+                source_id: None,
+            },
+        )
+        .expect("import");
+    }
+    drain(&store);
+    let conn = Connection::open(&path).expect("open");
+    let player2 = |conn: &Connection| -> (i64, Option<String>) {
+        conn.query_row(
+            "SELECT hands, last_played_at FROM player_rollups
+             WHERE site = 'pokerstars' AND player = 'Player2' AND scope = ''",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("Player2's row")
+    };
+    // As an opponent on 2010-04-10 and 2012-02-16, as the hero on 2011-09-29.
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM hands WHERE hero_name = 'Player2'"
+        ),
+        1
+    );
+    assert_eq!(
+        player2(&conn),
+        (3, Some("2012-02-16T22:26:13.000Z".to_owned()))
+    );
+
+    let writer = store.writer().expect("writer");
+    let gone = vec!["pokerstars:PS75726253875".to_owned()];
+    assert_eq!(writer.delete_hands(gone, 1).expect("delete"), 1);
+    assert_eq!(
+        player2(&conn),
+        (2, Some("2011-09-29T12:42:47.000Z".to_owned()))
     );
     assert_integrity(&conn);
     drop(writer);

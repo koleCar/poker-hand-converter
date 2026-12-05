@@ -2,7 +2,8 @@
  * GGPoker parser, driven over the whole reference corpus.
  *
  * The ground truth is `gg-hh/` - 431 real hands from the GG client - plus
- * `fixtures/samples/ggpoker/` files 01-32, which are real and byte-verified.
+ * `fixtures/samples/ggpoker/` files 01-32, which are real and byte-verified,
+ * and 36-38, real All-in or Fold exports with the player names replaced.
  * Because GG's export is the same grammar this project's standard text was
  * modelled on, the strongest check available is *parity*: on the cash dialect
  * this parser and `parseStandardHand` must produce the same PHF for the same
@@ -13,7 +14,7 @@
  * `parsers/ggpoker.ts`.
  */
 
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   convertAny,
@@ -24,7 +25,7 @@ import {
 } from "../../web/src/lib/parsers/index.js";
 import { ParseSkip } from "../../web/src/lib/phf/detect.js";
 import { parseStandardHand, toStandardText } from "../../web/src/lib/phf/serialize.js";
-import { toDisplayNumber, type PhfHand } from "../../web/src/lib/phf/types.js";
+import { toDisplayNumber, type PhfAction, type PhfHand } from "../../web/src/lib/phf/types.js";
 import { validateHand } from "../../web/src/lib/phf/validate.js";
 import { buildReplay } from "../../web/src/lib/replay.js";
 import {
@@ -48,7 +49,9 @@ const CTX = { sourceFilename: null, options: {} };
  * corpus writes, and one carries a `*** PREFLOP ***` marker seen nowhere else.
  * Hardening a grammar against a hand-written test fixture is how a parser
  * acquires rules the real site never emits, so they are excluded from the
- * assertions and exercised only as "must not crash" input.
+ * assertions and exercised only as "must not crash" input. 36-38 are real
+ * again: All-in or Fold hands from the GG client, excerpted and anonymised but
+ * otherwise as exported.
  *
  * The numbering has a gap at 20: that fixture was empty in the fpdb-3
  * repository itself, so it was deleted rather than carried as a stub.
@@ -992,6 +995,492 @@ describe("GGPoker refusals", () => {
   it("refuses a hand with no seat block rather than inventing one", () => {
     const headerOnly = "Poker Hand #HD1: Hold'em No Limit ($0.25/$0.5) - 2026/03/01 10:00:00";
     expect(() => ggpokerParser.parseHand(headerOnly, CTX)).toThrow();
+  });
+});
+
+/**
+ * All-in or Fold, from real exports: fixtures 36-38, anonymised excerpts
+ * (`fixtures/samples/ggpoker/SOURCES.md`).
+ *
+ * GG writes AoF in its ordinary cash layout - `*** HOLE CARDS ***`, the usual
+ * street markers, a SUMMARY with a bare `Total pot` - and prints no fee
+ * column, no branding and no GG-only label. The `AF` hand-id prefix is the
+ * only thing that names GG, so until it was listed the generic reader won
+ * detection and filed these hands under Rail standard.
+ *
+ * Every number below was read off the hand history, not recorded from the
+ * parser.
+ */
+describe("GGPoker All-in or Fold", () => {
+  const AOF_FILES = sampleFiles("ggpoker").filter((file) => /^3[678]-/.test(file.name));
+
+  interface AofHand {
+    id: string;
+    table: string;
+    blinds: [number, number];
+    button: number;
+    /** `<seat> <name> <position> <starting stack>`, in seat order. */
+    seats: string[];
+    /** Every action, blinds and collects included (`aofAction`). */
+    actions: string[];
+    pot: number;
+    /** `<name> <amount>`, one per collect. */
+    winners: string[];
+    /** `<name> <net>` for every seat, folders included, in seat order. */
+    nets: string[];
+    heroNet: number;
+    showdown: string[];
+  }
+
+  /** `Player1: raise 375 to 400 all-in`; a show lists its cards. */
+  function aofAction(action: PhfAction): string {
+    const head = `${action.player}: ${action.type}`;
+    if (action.type === "show") {
+      return `${head} [${(action.cards ?? []).join(" ")}]`;
+    }
+    const to = action.type === "raise" || action.type === "call" ? ` to ${action.streetTotal}` : "";
+    return `${head} ${action.amount}${to}${action.allIn ? " all-in" : ""}`;
+  }
+
+  const AOF_HANDS: AofHand[] = [
+    {
+      // 4-handed; Hero folds; the blinds go all-in against each other.
+      id: "AF1398813201",
+      table: "AFHPurple10",
+      blinds: [25, 50],
+      button: 4,
+      seats: ["1 Player1 SB 400", "2 Player2 BB 400", "3 Hero CO 400", "4 Player3 BTN 400"],
+      actions: [
+        "Player1: small-blind 25",
+        "Player2: big-blind 50",
+        "Hero: fold 0",
+        "Player3: fold 0",
+        "Player1: raise 375 to 400 all-in",
+        "Player2: call 350 to 400 all-in",
+        "Player1: show [6d 7s]",
+        "Player2: show [Qd 9s]",
+        "Player1: collect 800",
+      ],
+      pot: 800,
+      winners: ["Player1 800"],
+      nets: ["Player1 400", "Player2 -400", "Hero 0", "Player3 0"],
+      heroNet: 0,
+      showdown: ["Player1", "Player2"],
+    },
+    {
+      // Folded round to the big blind, who gets the small blind back.
+      id: "AF1398813044",
+      table: "AFHPurple10",
+      blinds: [25, 50],
+      button: 3,
+      seats: ["1 Player1 BB 400", "2 Player2 CO 400", "3 Hero BTN 400", "4 Player3 SB 400"],
+      actions: [
+        "Player3: small-blind 25",
+        "Player1: big-blind 50",
+        "Player2: fold 0",
+        "Hero: fold 0",
+        "Player3: fold 0",
+        "Player1: uncalled -25",
+        "Player1: collect 50",
+      ],
+      pot: 50,
+      winners: ["Player1 50"],
+      nets: ["Player1 25", "Player2 0", "Hero 0", "Player3 -25"],
+      heroNet: 0,
+      showdown: [],
+    },
+    {
+      // Hero shoves the button, the small blind calls, the big blind folds.
+      id: "AF1398812758",
+      table: "AFHPurple10",
+      blinds: [25, 50],
+      button: 3,
+      seats: ["1 Player1 BB 400", "2 Player2 CO 400", "3 Hero BTN 400", "4 Player3 SB 400"],
+      actions: [
+        "Player3: small-blind 25",
+        "Player1: big-blind 50",
+        "Player2: fold 0",
+        "Hero: raise 400 to 400 all-in",
+        "Player3: call 375 to 400 all-in",
+        "Player1: fold 0",
+        "Hero: show [6s 7s]",
+        "Player3: show [6c 9c]",
+        "Hero: collect 850",
+      ],
+      pot: 850,
+      winners: ["Hero 850"],
+      nets: ["Player1 -50", "Player2 0", "Hero 450", "Player3 -400"],
+      heroNet: 450,
+      showdown: ["Hero", "Player3"],
+    },
+    {
+      // 3-handed; Hero shoves the small blind and loses to the big blind.
+      id: "AF1398802668",
+      table: "AFHPurple37",
+      blinds: [25, 50],
+      button: 2,
+      seats: ["2 Player1 BTN 400", "3 Hero SB 400", "4 Player2 BB 400"],
+      actions: [
+        "Hero: small-blind 25",
+        "Player2: big-blind 50",
+        "Player1: fold 0",
+        "Hero: raise 375 to 400 all-in",
+        "Player2: call 350 to 400 all-in",
+        "Hero: show [5c Qc]",
+        "Player2: show [6c Tc]",
+        "Player2: collect 800",
+      ],
+      pot: 800,
+      winners: ["Player2 800"],
+      nets: ["Player1 0", "Hero -400", "Player2 400"],
+      heroNet: -400,
+      showdown: ["Hero", "Player2"],
+    },
+    {
+      // 3-handed, folded round to Hero in the big blind.
+      id: "AF1398802655",
+      table: "AFHPurple37",
+      blinds: [25, 50],
+      button: 4,
+      seats: ["2 Player1 SB 400", "3 Hero BB 400", "4 Player2 BTN 400"],
+      actions: [
+        "Player1: small-blind 25",
+        "Hero: big-blind 50",
+        "Player2: fold 0",
+        "Player1: fold 0",
+        "Hero: uncalled -25",
+        "Hero: collect 50",
+      ],
+      pot: 50,
+      winners: ["Hero 50"],
+      nets: ["Player1 -25", "Hero 25", "Player2 0"],
+      heroNet: 25,
+      showdown: [],
+    },
+    {
+      // Hero folds; the button and the small blind chop the pot.
+      id: "AF1398802416",
+      table: "AFHPurple37",
+      blinds: [25, 50],
+      button: 4,
+      seats: ["1 Player3 SB 400", "2 Player1 BB 400", "3 Hero CO 400", "4 Player2 BTN 400"],
+      actions: [
+        "Player3: small-blind 25",
+        "Player1: big-blind 50",
+        "Hero: fold 0",
+        "Player2: raise 400 to 400 all-in",
+        "Player3: call 375 to 400 all-in",
+        "Player1: fold 0",
+        "Player2: show [Qs Ac]",
+        "Player3: show [Ad Qh]",
+        "Player3: collect 425",
+        "Player2: collect 425",
+      ],
+      pot: 850,
+      winners: ["Player3 425", "Player2 425"],
+      nets: ["Player3 25", "Player1 -50", "Hero 0", "Player2 25"],
+      heroNet: 0,
+      showdown: ["Player3", "Player2"],
+    },
+    {
+      // Three players all in to a showdown.
+      id: "AF1398802403",
+      table: "AFHPurple37",
+      blinds: [25, 50],
+      button: 3,
+      seats: ["1 Player3 BB 400", "2 Player1 CO 400", "3 Hero BTN 400", "4 Player2 SB 400"],
+      actions: [
+        "Player2: small-blind 25",
+        "Player3: big-blind 50",
+        "Player1: fold 0",
+        "Hero: raise 400 to 400 all-in",
+        "Player2: call 375 to 400 all-in",
+        "Player3: call 350 to 400 all-in",
+        "Hero: show [Ah As]",
+        "Player2: show [8d Td]",
+        "Player3: show [Ac Qs]",
+        "Hero: collect 1200",
+      ],
+      pot: 1200,
+      winners: ["Hero 1200"],
+      nets: ["Player3 -400", "Player1 0", "Hero 800", "Player2 -400"],
+      heroNet: 800,
+      showdown: ["Player3", "Hero", "Player2"],
+    },
+    {
+      // A stack over the buy-in re-shoves; the excess comes back uncalled
+      // and Hero's folded big blind stays in the pot.
+      id: "AF1398802372",
+      table: "AFHPurple37",
+      blinds: [25, 50],
+      button: 1,
+      seats: ["1 Player3 BTN 400", "2 Player1 SB 1193", "3 Hero BB 400", "4 Player2 CO 400"],
+      actions: [
+        "Player1: small-blind 25",
+        "Hero: big-blind 50",
+        "Player2: fold 0",
+        "Player3: raise 400 to 400 all-in",
+        "Player1: raise 1168 to 1193 all-in",
+        "Hero: fold 0",
+        "Player1: uncalled -793",
+        "Player1: show [8h Kh]",
+        "Player3: show [Qd 9d]",
+        "Player3: collect 850",
+      ],
+      pot: 850,
+      winners: ["Player3 850"],
+      nets: ["Player3 450", "Player1 -400", "Hero -50", "Player2 0"],
+      heroNet: -50,
+      showdown: ["Player3", "Player1"],
+    },
+    {
+      // $1/$2, 3-handed: all three in, Hero wins.
+      id: "AF1398688203",
+      table: "AFHSilver5",
+      blinds: [100, 200],
+      button: 1,
+      seats: ["1 Player1 BTN 1600", "2 Hero SB 1600", "4 Player2 BB 1600"],
+      actions: [
+        "Hero: small-blind 100",
+        "Player2: big-blind 200",
+        "Player1: raise 1600 to 1600 all-in",
+        "Hero: call 1500 to 1600 all-in",
+        "Player2: call 1400 to 1600 all-in",
+        "Player1: show [As 3d]",
+        "Hero: show [7s 7d]",
+        "Player2: show [Tc 8c]",
+        "Hero: collect 4800",
+      ],
+      pot: 4800,
+      winners: ["Hero 4800"],
+      nets: ["Player1 -1600", "Hero 3200", "Player2 -1600"],
+      heroNet: 3200,
+      showdown: ["Player1", "Hero", "Player2"],
+    },
+    {
+      // $1/$2: Hero folds the button; the small blind's shove covers the
+      // short stack and the difference comes back.
+      id: "AF1398688174",
+      table: "AFHSilver5",
+      blinds: [100, 200],
+      button: 2,
+      seats: ["1 Player1 CO 1528", "2 Hero BTN 1600", "3 Player3 SB 1600", "4 Player2 BB 1600"],
+      actions: [
+        "Player3: small-blind 100",
+        "Player2: big-blind 200",
+        "Player1: raise 1528 to 1528 all-in",
+        "Hero: fold 0",
+        "Player3: raise 1500 to 1600 all-in",
+        "Player2: fold 0",
+        "Player3: uncalled -72",
+        "Player3: show [Td Jh]",
+        "Player1: show [Kd 5d]",
+        "Player1: collect 3256",
+      ],
+      pot: 3256,
+      winners: ["Player1 3256"],
+      nets: ["Player1 1728", "Hero 0", "Player3 -1528", "Player2 -200"],
+      heroNet: 0,
+      showdown: ["Player1", "Player3"],
+    },
+    {
+      // $1/$2: the big blind calls a short shove without being all in.
+      id: "AF1398688164",
+      table: "AFHSilver5",
+      blinds: [100, 200],
+      button: 1,
+      seats: ["1 Player1 BTN 729", "2 Hero SB 1600", "3 Player3 BB 1600", "4 Player2 CO 1600"],
+      actions: [
+        "Hero: small-blind 100",
+        "Player3: big-blind 200",
+        "Player2: fold 0",
+        "Player1: raise 729 to 729 all-in",
+        "Hero: fold 0",
+        "Player3: call 529 to 729",
+        "Player1: show [Jc Ac]",
+        "Player3: show [6s Ks]",
+        "Player1: collect 1558",
+      ],
+      pot: 1558,
+      winners: ["Player1 1558"],
+      nets: ["Player1 829", "Hero -100", "Player3 -729", "Player2 0"],
+      heroNet: -100,
+      showdown: ["Player1", "Player3"],
+    },
+    {
+      // $1/$2: Hero calls a shove from the big blind and wins.
+      id: "AF1398688155",
+      table: "AFHSilver5",
+      blinds: [100, 200],
+      button: 4,
+      seats: ["1 Player1 SB 859", "2 Hero BB 1600", "3 Player3 CO 1600", "4 Player2 BTN 1600"],
+      actions: [
+        "Player1: small-blind 100",
+        "Hero: big-blind 200",
+        "Player3: raise 1600 to 1600 all-in",
+        "Player2: fold 0",
+        "Player1: fold 0",
+        "Hero: call 1400 to 1600 all-in",
+        "Player3: show [2s 3s]",
+        "Hero: show [Jc Qd]",
+        "Hero: collect 3300",
+      ],
+      pot: 3300,
+      winners: ["Hero 3300"],
+      nets: ["Player1 -100", "Hero 1700", "Player3 -1600", "Player2 0"],
+      heroNet: 1700,
+      showdown: ["Hero", "Player3"],
+    },
+  ];
+
+  const NO_FEES = { rake: 0, jackpot: 0, bingo: 0, fortune: 0, tax: 0, other: 0 };
+
+  /**
+   * Each file as `convertAny` delivers it, which is what the web and the app
+   * store. Positions are resolved there (`assignPositions`), not by the parser.
+   */
+  const CONVERTED: Array<Awaited<ReturnType<typeof convertAny>>> = [];
+  const STORED = new Map<string, PhfHand>();
+  beforeAll(async () => {
+    for (const file of AOF_FILES) {
+      const result = await convertAny(file.text, { sourceFilename: file.name });
+      CONVERTED.push(result);
+      for (const hand of result.hands) {
+        STORED.set(hand.meta.handId, hand);
+      }
+    }
+  });
+
+  it("claims every AoF file and files its hands under GGPoker", () => {
+    expect(AOF_FILES.map((file) => file.name.slice(0, 3))).toEqual(["36-", "37-", "38-"]);
+    for (const file of AOF_FILES) {
+      expect(ggpokerParser.detect(file.text), file.name).toBe(0.95);
+      expect(detectSite(file.text)[0]?.parser.id, file.name).toBe("ggpoker");
+    }
+    for (const result of CONVERTED) {
+      expect(result.failures).toEqual([]);
+      expect(result.stats.bySite).toEqual({ ggpoker: result.hands.length });
+      for (const hand of result.hands) {
+        expect(hand.meta.parserId).toBe("ggpoker");
+        expect(`${hand.meta.siteId}/${hand.meta.siteName}`).toBe("ggpoker/GGPoker");
+        expect(hand.meta.handKey).toBe(hand.meta.handId);
+      }
+    }
+    // Newest first, as GG writes them; every hand is in the table below.
+    expect(CONVERTED.flatMap((result) => result.hands.map((hand) => hand.meta.handId))).toEqual(
+      AOF_HANDS.map((expected) => expected.id),
+    );
+  });
+
+  it.each(AOF_HANDS.map((expected) => [expected.id, expected] as const))(
+    "reads %s: positions, actions, pot, fees, winners and every net",
+    (_id, expected) => {
+      const hand = STORED.get(expected.id)!;
+      expect(hand.game.variant).toBe("holdem");
+      expect(hand.game.label).toBe("Hold'em No Limit");
+      expect([hand.game.smallBlind, hand.game.bigBlind]).toEqual(expected.blinds);
+      expect(hand.game.ante).toBe(0);
+      expect(hand.tournament).toBeNull();
+      expect(hand.table.name).toBe(expected.table);
+      expect(hand.table.maxSeats).toBe(4);
+      expect(hand.table.buttonSeat).toBe(expected.button);
+      expect(
+        hand.players.map((player) => `${player.seat} ${player.name} ${player.position} ${player.startingStack}`),
+      ).toEqual(expected.seats);
+      expect(hand.players.filter((player) => player.isHero).map((player) => player.name)).toEqual(["Hero"]);
+      expect(hand.actions.map(aofAction)).toEqual(expected.actions);
+      expect(hand.results.totalPot).toBe(expected.pot);
+      expect(hand.results.pots).toEqual([]);
+      expect(hand.results.fees).toEqual(NO_FEES);
+      expect(hand.results.winners.map((winner) => `${winner.player} ${winner.amount}`)).toEqual(
+        expected.winners,
+      );
+      expect(hand.results.players.map((seat) => `${seat.player} ${seat.net}`)).toEqual(expected.nets);
+      expect(hand.results.heroNet).toBe(expected.heroNet);
+      expect(
+        hand.results.players.filter((seat) => seat.wentToShowdown).map((seat) => seat.player),
+      ).toEqual(expected.showdown);
+      expect(validateHand(hand).ok).toBe(true);
+      expect(allInvariants(hand)).toEqual([]);
+      expect(roundTripsThroughStandardText(hand)).toEqual([]);
+    },
+  );
+
+  it("takes no fee inside the hand: the winners collect the whole pot", () => {
+    // GG charges AoF a fixed fee per player per hand dealt, outside the pot,
+    // and the hand history never prints it: the SUMMARY is a bare `Total pot`
+    // with no `| Rake` column and there is no jackpot or Fortune line. So the
+    // fees are zero, the collects add up to the pot and the nets to nothing -
+    // the pre-fee result PokerCraft shows for these hands as well.
+    for (const expected of AOF_HANDS) {
+      const hand = STORED.get(expected.id)!;
+      expect(hand.meta.rawText).toMatch(/^Total pot \$[\d.]+$/m);
+      expect(hand.meta.rawText).not.toMatch(/Rake|Jackpot|Fortune/);
+      expect(hand.results.fees).toEqual(NO_FEES);
+      const collected = hand.results.winners.reduce((sum, winner) => sum + winner.amount, 0);
+      expect(collected).toBe(hand.results.totalPot);
+      expect(hand.results.players.reduce((sum, seat) => sum + seat.net, 0)).toBe(0);
+    }
+  });
+
+  it("leaves the fee to the stacks between hands, the only place it shows", () => {
+    // Player1 at AFHSilver5 ($1/$2, $16 buy-in) is the one stack in these
+    // files that GG neither topped up nor trimmed between hands, so the fee
+    // shows there: each next hand starts $0.30 (0.15 bb) below where the
+    // last one ended. AF1398688155, AF1398688164 and AF1398688174 are
+    // consecutive at that table.
+    const started = (id: string) =>
+      STORED.get(id)!.players.find((player) => player.name === "Player1")!.startingStack;
+    const ended = (id: string) =>
+      started(id) + STORED.get(id)!.results.players.find((seat) => seat.player === "Player1")!.net;
+    expect(ended("AF1398688155") - started("AF1398688164")).toBe(30);
+    expect(ended("AF1398688164") - started("AF1398688174")).toBe(30);
+  });
+
+  it("refuses the unverified `*** PREFLOP ***` layout, which now reaches it", () => {
+    // `33-fpdb3-cash-aof-omaha.txt` writes AoF with a `*** PREFLOP ***`
+    // marker and no flop marker, a layout no captured export has. Claiming
+    // `AF` sends it here instead of to the generic reader, which stored it
+    // with the marker as an unknown line and the board taken from the
+    // SUMMARY. Rebuilt on Hold'em, so that it is the layout being refused.
+    const preflop = [
+      "Poker Hand #AF2600000001: Hold'em No Limit ($0.25/$0.5) - 2026/03/01 10:00:00",
+      "Table 'AFHPurple1' 4-max Seat #3 is the button",
+      "Seat 1: Player1 ($4 in chips)",
+      "Seat 2: Player2 ($4 in chips)",
+      "Seat 3: Hero ($4 in chips)",
+      "Player1: posts small blind $0.25",
+      "Player2: posts big blind $0.5",
+      "*** HOLE CARDS ***",
+      "Dealt to Player1 ",
+      "Dealt to Player2 ",
+      "Dealt to Hero [Ah Ad]",
+      "*** PREFLOP ***",
+      "Hero: raises $3.5 to $4 and is all-in",
+      "Player1: folds",
+      "Player2: calls $3.5 and is all-in",
+      "Hero: shows [Ah Ad]",
+      "Player2: shows [Kc Qc]",
+      "*** TURN *** [2c 7d 9h] [Ts]",
+      "*** RIVER *** [2c 7d 9h Ts] [3s]",
+      "*** SHOWDOWN ***",
+      "Hero collected $8.25 from pot",
+      "*** SUMMARY ***",
+      "Total pot $8.25",
+      "Board [2c 7d 9h Ts 3s]",
+      "Seat 1: Player1 (small blind) folded before Flop",
+      "Seat 2: Player2 (big blind) showed [Kc Qc] and lost with King high",
+      "Seat 3: Hero (button) showed [Ah Ad] and won ($8.25) with a pair of Aces",
+    ].join("\n");
+    expect(detectSite(preflop)[0]?.parser.id).toBe("ggpoker");
+    try {
+      ggpokerParser.parseHand(preflop, CTX);
+      throw new Error("the PREFLOP layout was converted");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ParseSkip);
+      expect((error as ParseSkip).reason).toBe("unsupported-format");
+      expect((error as ParseSkip).message).toContain("*** PREFLOP ***");
+    }
   });
 });
 
