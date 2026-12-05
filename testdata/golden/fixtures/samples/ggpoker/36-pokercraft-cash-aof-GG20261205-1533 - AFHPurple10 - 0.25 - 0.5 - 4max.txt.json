@@ -1,0 +1,62 @@
+{
+  "chunks": 3,
+  "decode": {
+    "encoding": "UTF-8",
+    "problem": null
+  },
+  "detected": {
+    "candidates": [
+      {
+        "parser": "ggpoker",
+        "permille": 950
+      },
+      {
+        "parser": "standard",
+        "permille": 900
+      }
+    ],
+    "top": "ggpoker"
+  },
+  "format": "rail-golden/1",
+  "hands": [
+    {
+      "handId": "AF1398813201",
+      "index": 0,
+      "parser": "ggpoker",
+      "phf": "ccf6e0d275852b6a41c81f47594c3da509c1291a999ca7dbc46af5c7eebd9001",
+      "standardText": "8a31e1b34c88d02537d60fe80dd3f8eebbdbbac593372a1c8f2f870e29a8cb74",
+      "warnings": []
+    },
+    {
+      "handId": "AF1398813044",
+      "index": 1,
+      "parser": "ggpoker",
+      "phf": "c181cb51dbb597c45830fc43f03b08cf721ff30d3c05ee952dd8bc5db6372e7c",
+      "standardText": "1d5d890d9b6f04458acca7a8c6197a2d232673bb6ea6ecb870b1b832c5fd5c50",
+      "warnings": []
+    },
+    {
+      "handId": "AF1398812758",
+      "index": 2,
+      "parser": "ggpoker",
+      "phf": "2a07389630fe674d35878d07696b67aefa421e4b988ee61f51dbfaba5c015ff5",
+      "standardText": "640ef8f3f2c08f4582f369fd5e6ebfbed49706dc1958ff3f6e4180dcddda54aa",
+      "warnings": []
+    }
+  ],
+  "input": {
+    "bytes": 2726,
+    "path": "fixtures/samples/ggpoker/36-pokercraft-cash-aof-GG20261205-1533 - AFHPurple10 - 0.25 - 0.5 - 4max.txt",
+    "sha256": "64ae7fb01b482606ee8f20d70ffabf1aa401eb6b394b3f91b76f7cef7e84ec47"
+  },
+  "refusals": [],
+  "standardTextFile": "062404877777ca35ba4e3f0d2ed2853fb7c4b2567e976a798340424697f8d7ed",
+  "stats": {
+    "bySite": {
+      "ggpoker": 3
+    },
+    "converted": 3,
+    "failed": 0,
+    "total": 3
+  }
+}

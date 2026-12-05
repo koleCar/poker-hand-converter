@@ -1,0 +1,125 @@
+{
+  "command": "solve",
+  "deals": 2000683008,
+  "dealsPerSecond": 14774350.0,
+  "evalSeconds": 302.7,
+  "final": {
+    "allInPct": {
+      "BB": 0.3547,
+      "BTN": 0.4053,
+      "SB": 0.5223
+    },
+    "allInShowdownPct": {
+      "BB": 0.3547,
+      "BTN": 0.2427,
+      "SB": 0.3367
+    },
+    "bonuses": [
+      {
+        "id": "fortune",
+        "seats": {
+          "BB": {
+            "evBb": 0.0532,
+            "prob": 0.3546697
+          },
+          "BTN": {
+            "evBb": 0.06079,
+            "prob": 0.4052653
+          },
+          "SB": {
+            "evBb": 0.078352,
+            "prob": 0.5223456
+          }
+        }
+      },
+      {
+        "id": "aof-jackpot",
+        "seats": {
+          "BB": {
+            "evBb": 0.07698,
+            "prob": 0.0001046
+          },
+          "BTN": {
+            "evBb": 0.060345,
+            "prob": 0.000082
+          },
+          "SB": {
+            "evBb": 0.069435,
+            "prob": 0.0000943
+          }
+        }
+      },
+      {
+        "id": "leaderboard",
+        "seats": {
+          "BB": {
+            "evBb": 0.017733,
+            "prob": 0.3546697
+          },
+          "BTN": {
+            "evBb": 0.012133,
+            "prob": 0.2426586
+          },
+          "SB": {
+            "evBb": 0.016837,
+            "prob": 0.336734
+          }
+        }
+      }
+    ],
+    "chipEvBb": {
+      "BB": -0.22302,
+      "BTN": 0.27731,
+      "SB": -0.05429
+    },
+    "deals": 4000000000,
+    "evBb": {
+      "BB": -0.22511,
+      "BTN": 0.26058,
+      "SB": -0.03967
+    },
+    "gains": {
+      "crossFit": {
+        "BB": 0.000098,
+        "BTN": 0.000029,
+        "SB": 0.000064
+      },
+      "plugIn": {
+        "BB": 0.000098,
+        "BTN": 0.000029,
+        "SB": 0.000064
+      },
+      "totalCrossFit": 0.00019,
+      "totalPlugIn": 0.00019
+    },
+    "jamPct": {
+      "(first in)": 40.53,
+      "F": 65.02,
+      "FJ": 52.38,
+      "J": 33.53,
+      "JF": 40.87,
+      "JJ": 31.48
+    },
+    "rakeBb": 0.0,
+    "trembled": false
+  },
+  "history": [
+    {
+      "crossFit": 0.000206,
+      "deals": 2000683008,
+      "iteration": 954,
+      "plugIn": 0.000221,
+      "seats": {
+        "BB": 0.000099,
+        "BTN": 0.000034,
+        "SB": 0.000088
+      },
+      "seconds": 135.4
+    }
+  ],
+  "iterations": 954,
+  "out": "out/aof-3max-8bb-gg-high-lb.json",
+  "seconds": 135.4,
+  "stoppedBy": "target",
+  "threads": 8
+}

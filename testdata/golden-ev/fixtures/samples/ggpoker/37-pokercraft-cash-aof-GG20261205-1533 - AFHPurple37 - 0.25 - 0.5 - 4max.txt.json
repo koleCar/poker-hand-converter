@@ -1,0 +1,60 @@
+{
+  "evVersion": "ev/1",
+  "format": "rail-ev-golden/1",
+  "hands": [
+    {
+      "analysis": "db70b65cd4d88d96d2780fc1c3f9cbdf3c2fd482acf2dfe3b787dc64b54bcf98",
+      "handId": "AF1398802668",
+      "index": 0,
+      "phf": "4d61f2cbcd9899552078ffaf26a110c8d8b17d4c0ed1aa8a035aeee2c018fd55",
+      "reason": null,
+      "row": "739cd0f67d3223bab74608c61638ed6f55e0aa729878dface0391cc9f7ddcc51"
+    },
+    {
+      "analysis": "dd654322b74201a17812aeccabf4abf00c2c14970c13b0cb0a234bb739d6c39c",
+      "handId": "AF1398802655",
+      "index": 1,
+      "phf": "6d1a55bc87e07c23751259fa83247b63f4b7189bdf75d5779f099a8c1a0dc159",
+      "reason": "no-all-in",
+      "row": "02d7ee7d291334428041f186ac8b4d2e8a77afc4b5da6af42a39c893e1cb8fca"
+    },
+    {
+      "analysis": "6902fca0618d557f08a33e6f58c50a4195e81a0ad39c63a51c7bcf0193a47f30",
+      "handId": "AF1398802416",
+      "index": 2,
+      "phf": "3c5536ed31dd746326f7afa238781653d6b4533a7d5fa18a380e2952b114906a",
+      "reason": null,
+      "row": "f126606728121412299c19c3eaf640f9c8236167cb0372ead18228573e883944"
+    },
+    {
+      "analysis": "7a40f11561f24263692e9ce6ba0b0d8b587f927adf3b5736455f09508e91e83b",
+      "handId": "AF1398802403",
+      "index": 3,
+      "phf": "db99d5e4a3688896e0cc56a414637768a06f4bd1f7aa9cddc6346b0474e2b858",
+      "reason": null,
+      "row": "1047e5939b914fc44175ee4cd914492142f6a79e64accbbfc3df887988f00c75"
+    },
+    {
+      "analysis": "351b68e99e0cfd18a6f758064885bce4dfc0f1f01537a4684e7413900968c968",
+      "handId": "AF1398802372",
+      "index": 4,
+      "phf": "5a57513f915dc85c5e60a6c7e8019fc9f8b7013b8558707729a100469f647025",
+      "reason": null,
+      "row": "4f88ef8bcfd038142b29700345d4b8b39e27ca8ec4ea32a8a0eccaa4d6d2d435"
+    }
+  ],
+  "input": {
+    "bytes": 4661,
+    "path": "fixtures/samples/ggpoker/37-pokercraft-cash-aof-GG20261205-1533 - AFHPurple37 - 0.25 - 0.5 - 4max.txt",
+    "sha256": "680b9f747956ac5839ae810ca74221fe60a7f302de1ac748a68c7b01d02e9833"
+  },
+  "outcomes": {
+    "applicable/exhaustive": 4,
+    "no-all-in": 1
+  },
+  "rows": 5,
+  "totals": {
+    "ev_net": 504,
+    "ev_net_bb_milli": 10080
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "chunks": 5,
+  "decode": {
+    "encoding": "UTF-8",
+    "problem": null
+  },
+  "detected": {
+    "candidates": [
+      {
+        "parser": "ggpoker",
+        "permille": 950
+      },
+      {
+        "parser": "standard",
+        "permille": 900
+      }
+    ],
+    "top": "ggpoker"
+  },
+  "format": "rail-golden/1",
+  "hands": [
+    {
+      "handId": "AF1398802668",
+      "index": 0,
+      "parser": "ggpoker",
+      "phf": "4d61f2cbcd9899552078ffaf26a110c8d8b17d4c0ed1aa8a035aeee2c018fd55",
+      "standardText": "a87316e99e8af6cc87014e694c19ae9aa93ca8ab099b8198c1530ae5e9ecad02",
+      "warnings": []
+    },
+    {
+      "handId": "AF1398802655",
+      "index": 1,
+      "parser": "ggpoker",
+      "phf": "6d1a55bc87e07c23751259fa83247b63f4b7189bdf75d5779f099a8c1a0dc159",
+      "standardText": "db21ec92586089927a87b58fc9b7c18c2427ed5e9ee11f76d36a9b49c567da9f",
+      "warnings": []
+    },
+    {
+      "handId": "AF1398802416",
+      "index": 2,
+      "parser": "ggpoker",
+      "phf": "3c5536ed31dd746326f7afa238781653d6b4533a7d5fa18a380e2952b114906a",
+      "standardText": "e894e940a74cede84112acb4f78834af44c3003dc77fa573d0612bdb25c901e3",
+      "warnings": []
+    },
+    {
+      "handId": "AF1398802403",
+      "index": 3,
+      "parser": "ggpoker",
+      "phf": "db99d5e4a3688896e0cc56a414637768a06f4bd1f7aa9cddc6346b0474e2b858",
+      "standardText": "48aac6b60f32d9ff462f87ac2ddcc658a7fa533bb4f596546113763601923821",
+      "warnings": []
+    },
+    {
+      "handId": "AF1398802372",
+      "index": 4,
+      "parser": "ggpoker",
+      "phf": "5a57513f915dc85c5e60a6c7e8019fc9f8b7013b8558707729a100469f647025",
+      "standardText": "4b117de0ad5c88ca760b3a28cfd7abe71521c76e23d7acab354e7d781326897c",
+      "warnings": []
+    }
+  ],
+  "input": {
+    "bytes": 4661,
+    "path": "fixtures/samples/ggpoker/37-pokercraft-cash-aof-GG20261205-1533 - AFHPurple37 - 0.25 - 0.5 - 4max.txt",
+    "sha256": "680b9f747956ac5839ae810ca74221fe60a7f302de1ac748a68c7b01d02e9833"
+  },
+  "refusals": [],
+  "standardTextFile": "12a78a06365022291d3e41db6a695deecba8f8b12935329d4f49c663db35804e",
+  "stats": {
+    "bySite": {
+      "ggpoker": 5
+    },
+    "converted": 5,
+    "failed": 0,
+    "total": 5
+  }
+}

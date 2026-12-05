@@ -1,0 +1,76 @@
+{
+  "format": "rail-stats-golden/1",
+  "hands": [
+    {
+      "handId": "AF1398813201",
+      "index": 0,
+      "phf": "ccf6e0d275852b6a41c81f47594c3da509c1291a999ca7dbc46af5c7eebd9001",
+      "rows": "de54a900e718f838719181a2976b055b7f3fab4626ebcfbe3e4c3a46ec6b084f",
+      "seats": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "handId": "AF1398813044",
+      "index": 1,
+      "phf": "c181cb51dbb597c45830fc43f03b08cf721ff30d3c05ee952dd8bc5db6372e7c",
+      "rows": "b117dda69c5fbaeb4a485707f3ce8f4be1d6d30e8ab318fd339e2450e9499cbc",
+      "seats": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "handId": "AF1398812758",
+      "index": 2,
+      "phf": "2a07389630fe674d35878d07696b67aefa421e4b988ee61f51dbfaba5c015ff5",
+      "rows": "ec3919c763c056c315e68790c212077cb831f9ac18c548a1ba7b309623001d30",
+      "seats": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  ],
+  "input": {
+    "bytes": 2726,
+    "path": "fixtures/samples/ggpoker/36-pokercraft-cash-aof-GG20261205-1533 - AFHPurple10 - 0.25 - 0.5 - 4max.txt",
+    "sha256": "64ae7fb01b482606ee8f20d70ffabf1aa401eb6b394b3f91b76f7cef7e84ec47"
+  },
+  "rows": 12,
+  "statsVersion": "stats/2",
+  "totals": {
+    "call_steal": 2,
+    "contributed": 1700,
+    "flop_seen": 4,
+    "fold_to_steal": 1,
+    "fold_to_steal_opp": 3,
+    "hands": 12,
+    "limp_opp": 8,
+    "pfr": 2,
+    "pfr_opp": 11,
+    "rfi": 2,
+    "rfi_opp": 8,
+    "river_seen": 4,
+    "squeeze_opp": 1,
+    "steal": 2,
+    "steal_opp": 8,
+    "three_bet_opp": 3,
+    "turn_seen": 4,
+    "vpip": 4,
+    "vpip_opp": 11,
+    "won": 1700,
+    "wsd": 2,
+    "wsd_opp": 4,
+    "wtsd": 4,
+    "wtsd_opp": 4,
+    "wwsf": 2,
+    "wwsf_opp": 4
+  }
+}

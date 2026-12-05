@@ -1,0 +1,91 @@
+{
+  "format": "rail-stats-golden/1",
+  "hands": [
+    {
+      "handId": "AF1398688203",
+      "index": 0,
+      "phf": "9381e0867fb606ed0691eb3e096b01009e63f8c1814a1096cd560bb3abd4b4c3",
+      "rows": "b6ce85d523f0d6c6e0e6e7abd52d4c004a8e621a472856cc89d04b552e10ef6c",
+      "seats": [
+        1,
+        2,
+        4
+      ]
+    },
+    {
+      "handId": "AF1398688174",
+      "index": 1,
+      "phf": "4cd87cfbb04e4f963e74c2bf0fd1052f51ecac660151e0e491b4ca7da449be3b",
+      "rows": "772787e4001cd5285ac9996f9106dcb6c3af42da5713673e1fc0d622c87c435d",
+      "seats": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "handId": "AF1398688164",
+      "index": 2,
+      "phf": "0a2e8ee0e1f05fffd47f8086a10258ce33f161649f742bd52d65c2c549eefbf4",
+      "rows": "90ae7dbca23d177e8529442ccaeb62f4ca4af02c2216657774b7473b42b53ae5",
+      "seats": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "handId": "AF1398688155",
+      "index": 3,
+      "phf": "e8cf185969e55893117fda3b052ad34b236fb8878bf5d6fea55fa4ddef61ec77",
+      "rows": "4395a4953331ae94f9b94719a09075e4db5857bb010db2de1af9ca866c7e0447",
+      "seats": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  ],
+  "input": {
+    "bytes": 3941,
+    "path": "fixtures/samples/ggpoker/38-pokercraft-cash-aof-GG20261205-1334 - AFHSilver5 - 1 - 2 - 4max.txt",
+    "sha256": "e3c61991c0cb2779acfe2aa4f19f42f5837b9f97e8fef06f7ee602ac2aba1414"
+  },
+  "rows": 15,
+  "statsVersion": "stats/2",
+  "totals": {
+    "call_steal": 4,
+    "cold_call_opp": 2,
+    "contributed": 12914,
+    "flop_seen": 9,
+    "fold_to_steal": 2,
+    "fold_to_steal_opp": 7,
+    "four_bet_opp": 1,
+    "hands": 15,
+    "limp_opp": 5,
+    "pfr": 5,
+    "pfr_opp": 15,
+    "rfi": 4,
+    "rfi_opp": 5,
+    "river_seen": 9,
+    "squeeze_opp": 1,
+    "steal": 4,
+    "steal_opp": 5,
+    "three_bet": 1,
+    "three_bet_opp": 9,
+    "three_bet_vs_steal": 1,
+    "turn_seen": 9,
+    "vpip": 9,
+    "vpip_opp": 15,
+    "won": 12914,
+    "wsd": 4,
+    "wsd_opp": 9,
+    "wtsd": 9,
+    "wtsd_opp": 9,
+    "wwsf": 4,
+    "wwsf_opp": 9
+  }
+}

@@ -4,7 +4,7 @@
 //
 //   node tests/scripts/aof/rewards.mjs --stakes tests/scripts/aof/gg-stakes-2026-12-05.json \
 //     --rates table4.json[:weight],table3.json[:weight] --out-dir out/ [--md out/rewards.md] [--trials 20000] [--seed 1]
-//     [--table <table set id>]
+//     [--table <table set id>] [--rates-id ID] [--rates-label LABEL]
 //
 // --rates: where the player's per-hand rates come from. Each entry is either a
 // `rail-aof/1` table set (rates read from its `summary`, averaged over the
@@ -14,7 +14,8 @@
 // Several entries are mixed by weight (4-max and 3-max hands).
 // --table: the id of the table set whose strategy was played, written as the
 // documents' `table` (the admin page opens a table set's own rewards); by
-// default the rates' id.
+// default the rates' id. --rates-id / --rates-label name the rates (a mix's
+// id is otherwise its parts' ids joined with "+").
 //
 // Model (docs/research/GG-AOF-REWARDS.md section 8), per hand in bb of the stake:
 //   fees        −(R + J + F), every hand dealt
@@ -284,6 +285,8 @@ function main() {
   const a = parseArgs();
   const cfg = JSON.parse(readFileSync(a.stakes, "utf8"));
   const rates = loadRates(a.rates);
+  if (a["rates-id"]) rates.id = a["rates-id"];
+  if (a["rates-label"]) rates.label = a["rates-label"];
   const r = rng(a.seed);
   mkdirSync(a["out-dir"], { recursive: true });
   const docs = cfg.stakes.map((stake) => stakeDoc(cfg, stake, rates, { trials: a.trials, table: a.table }, r));

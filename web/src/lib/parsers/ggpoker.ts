@@ -13,7 +13,9 @@
  * reader gets wrong: Rush & Cash, GG's own tournament header (`Level7 (150/300)`
  * - an arabic numeral glued to the word, never a roman one, with a free-text
  * tournament name in front of it), and the non-Hold'em products, which are
- * refused rather than mangled.
+ * refused rather than mangled. It also claims All-in or Fold: the generic reader
+ * reads those hands correctly, but nothing in them names GG, so it filed them
+ * under Rail standard rather than GGPoker.
  *
  * ## Skins
  *
@@ -56,6 +58,11 @@
  * - Short deck is ante-only: every seat antes, the button alone posts a
  *   `button blind`, and the header carries one stake - `ShortDeck No Limit
  *   ($0.02)` - which is that blind.
+ * - All-in or Fold (`AF` hand ids, `AFH...` tables, 4-max) is written like any
+ *   cash hand: every preflop action is a fold, an all-in or a call, and the
+ *   SUMMARY has a bare `Total pot`. GG charges AoF a fixed fee per player per
+ *   hand outside the pot, and the hand history does not show it, so the hand's
+ *   fees are zero and the winner collects the whole pot.
  */
 
 import { extractCards } from "../cards";
@@ -132,6 +139,9 @@ const GGPOKER_VARIANTS: readonly Variant[] = ["holdem", "omaha", "omaha5", "shor
  * decides the variant - but it is the one signal that is present even on a hand
  * whose label we do not recognise, and it is what makes a Rush & Cash or
  * tournament hand identifiable before anything else has been parsed.
+ *
+ * For All-in or Fold (`AF`) it is the only signal: an AoF hand prints no fee
+ * column, no branding and no GG-only label (fixtures 36-38).
  */
 const PRODUCT_PREFIXES: Record<string, string> = {
   HD: "Hold'em cash",
@@ -142,6 +152,7 @@ const PRODUCT_PREFIXES: Record<string, string> = {
   PL: "Omaha",
   SG: "Spin & Gold",
   BR: "Battle Royale",
+  AF: "All-in or Fold",
 };
 
 /**
@@ -428,24 +439,27 @@ function parseOneHand(raw: string, ctx: SiteParserContext): PhfHand {
   if (variantRefusal) {
     throw variantRefusal;
   }
-  // All-in-or-Fold, which writes `*** PREFLOP ***` where every confirmed GG
-  // export writes `*** FLOP ***` and prints no flop marker at all, so the board
-  // can only be recovered from the SUMMARY.
+  // A `*** PREFLOP ***` marker where every confirmed GG export writes
+  // `*** HOLE CARDS ***`, and no flop marker at all, so the board can only be
+  // recovered from the SUMMARY.
   //
-  // The one file that carries it - `33-fpdb3-cash-aof-omaha.txt` - is recorded
-  // in `fixtures/samples/ggpoker/SOURCES.md` as hand-authored rather than
-  // captured, and both the marker and its `#AF` id prefix appear nowhere else
-  // in the 35-file corpus. Reading the street layout of a format from a single
-  // unverified sample is how a parser learns a grammar that does not exist, so
-  // it is refused until a real capture turns up. Until the variant lock lifted
-  // this hand was refused for being Omaha, and the refusal has to survive that.
+  // The one file that carries it - `33-fpdb3-cash-aof-omaha.txt`, an All-in or
+  // Fold Omaha hand - is recorded in `fixtures/samples/ggpoker/SOURCES.md` as
+  // hand-authored rather than captured. Real All-in or Fold Hold'em exports
+  // (files 36-38) use the ordinary layout and are read like any GG cash hand;
+  // no real AoF Omaha hand has been seen. Reading the street layout of a format
+  // from a single unverified sample is how a parser learns a grammar that does
+  // not exist, so this one is refused until a real capture turns up. Until the
+  // variant lock lifted this hand was refused for being Omaha, and the refusal
+  // has to survive that.
   if (/^\*{3}\s*PREFLOP\s*\*{3}/im.test(text)) {
     throw new ParseSkip(
       "unsupported-format",
-      "This hand uses the All-in-or-Fold street layout - a `*** PREFLOP ***` marker " +
-        "and no flop marker - which no verified GGPoker export in the corpus writes. " +
-        "The board would have to come from the SUMMARY block rather than from the " +
-        "deal, so the hand is refused rather than reconstructed.",
+      "This hand uses a `*** PREFLOP ***` street marker and no flop marker, which no " +
+        "verified GGPoker export writes (real All-in or Fold hands use the usual " +
+        "`*** HOLE CARDS ***` and `*** FLOP ***` markers). The board would have to come " +
+        "from the SUMMARY block rather than from the deal, so the hand is refused " +
+        "rather than reconstructed.",
     );
   }
   if (ctx.options.cashOnly && header.tournament) {
@@ -863,11 +877,13 @@ export const ggpokerParser: SiteParser = {
     // Why we outrank the generic reader at all, now that it parses GG's
     // tournament header correctly too: it has no *variant policy*. Every GG
     // product it would read cleanly and this parser refuses - six-card Omaha,
-    // All-in-or-Fold - would be stored as if it were supported, and a wrong
-    // hand is worse than a refused one, so GG text still has to reach the
-    // parser that says no.
+    // the unverified `*** PREFLOP ***` layout - would be stored as if it were
+    // supported, and a wrong hand is worse than a refused one, so GG text still
+    // has to reach the parser that says no. All-in or Fold (`AF`) has nothing
+    // else to go by: it prints no fee column, so without its prefix here the
+    // generic reader took it and filed it under Rail standard, not GGPoker.
     const ggTournament = /-\s*Level\s*(?:[IVXLCDM]+|\d+)\s*\(/.test(head);
-    const ggProduct = /(?:^|[\r\n])(?:GG\s*)?Poker Hand #(?:RC|TM|SD|OM|PL|SG|BR)/i.test(head);
+    const ggProduct = /(?:^|[\r\n])(?:GG\s*)?Poker Hand #(?:RC|TM|SD|OM|PL|SG|BR|AF)/i.test(head);
     if (
       GG_BRANDING.test(head) ||
       ggProduct ||

@@ -1,0 +1,165 @@
+{
+  "command": "solve",
+  "deals": 4001366016,
+  "dealsPerSecond": 11265660.0,
+  "evalSeconds": 342.0,
+  "final": {
+    "allInPct": {
+      "BB": 0.3405,
+      "BTN": 0.3309,
+      "CO": 0.3388,
+      "SB": 0.4327
+    },
+    "allInShowdownPct": {
+      "BB": 0.3405,
+      "BTN": 0.2229,
+      "CO": 0.2149,
+      "SB": 0.3087
+    },
+    "bonuses": [
+      {
+        "id": "fortune",
+        "seats": {
+          "BB": {
+            "evBb": 0.051078,
+            "prob": 0.3405185
+          },
+          "BTN": {
+            "evBb": 0.04964,
+            "prob": 0.330934
+          },
+          "CO": {
+            "evBb": 0.050817,
+            "prob": 0.3387832
+          },
+          "SB": {
+            "evBb": 0.064908,
+            "prob": 0.4327183
+          }
+        }
+      },
+      {
+        "id": "aof-jackpot",
+        "seats": {
+          "BB": {
+            "evBb": 0.081992,
+            "prob": 0.0001114
+          },
+          "BTN": {
+            "evBb": 0.062277,
+            "prob": 0.0000846
+          },
+          "CO": {
+            "evBb": 0.058104,
+            "prob": 0.0000789
+          },
+          "SB": {
+            "evBb": 0.07265,
+            "prob": 0.0000987
+          }
+        }
+      },
+      {
+        "id": "leaderboard",
+        "seats": {
+          "BB": {
+            "evBb": 0.017026,
+            "prob": 0.3405185
+          },
+          "BTN": {
+            "evBb": 0.011144,
+            "prob": 0.22289
+          },
+          "CO": {
+            "evBb": 0.010743,
+            "prob": 0.2148656
+          },
+          "SB": {
+            "evBb": 0.015437,
+            "prob": 0.3087397
+          }
+        }
+      }
+    ],
+    "chipEvBb": {
+      "BB": -0.36215,
+      "BTN": 0.26076,
+      "CO": 0.21278,
+      "SB": -0.11139
+    },
+    "deals": 4000000000,
+    "evBb": {
+      "BB": -0.36206,
+      "BTN": 0.23383,
+      "CO": 0.18244,
+      "SB": -0.10839
+    },
+    "gains": {
+      "crossFit": {
+        "BB": 0.000188,
+        "BTN": 0.000038,
+        "CO": 0.000024,
+        "SB": 0.000106
+      },
+      "plugIn": {
+        "BB": 0.000193,
+        "BTN": 0.000043,
+        "CO": 0.000024,
+        "SB": 0.00011
+      },
+      "totalCrossFit": 0.000356,
+      "totalPlugIn": 0.00037
+    },
+    "jamPct": {
+      "(first in)": 33.88,
+      "F": 38.84,
+      "FF": 64.21,
+      "FFJ": 52.04,
+      "FJ": 32.6,
+      "FJF": 38.76,
+      "FJJ": 30.75,
+      "J": 21.58,
+      "JF": 28.07,
+      "JFF": 36.64,
+      "JFJ": 29.06,
+      "JJ": 21.06,
+      "JJF": 28.39,
+      "JJJ": 24.84
+    },
+    "rakeBb": 0.0,
+    "trembled": false
+  },
+  "history": [
+    {
+      "crossFit": 0.000432,
+      "deals": 2000683008,
+      "iteration": 954,
+      "plugIn": 0.00056,
+      "seats": {
+        "BB": 0.00029,
+        "BTN": 0.000074,
+        "CO": 0.000032,
+        "SB": 0.000164
+      },
+      "seconds": 202.6
+    },
+    {
+      "crossFit": 0.000218,
+      "deals": 4001366016,
+      "iteration": 1908,
+      "plugIn": 0.000404,
+      "seats": {
+        "BB": 0.000202,
+        "BTN": 0.000051,
+        "CO": 0.00003,
+        "SB": 0.000121
+      },
+      "seconds": 355.2
+    }
+  ],
+  "iterations": 1908,
+  "out": "out/aof-4max-8bb-gg-high-lb.json",
+  "seconds": 355.2,
+  "stoppedBy": "target",
+  "threads": 8
+}

@@ -378,7 +378,7 @@ fn settle(conn: &Connection, touched: &Touched, generation: i64) -> Result<()> {
                     segment: Some(*segment),
                     observed,
                 };
-                let found = newest_left(conn, &key, gone_last, hero, generation, indexed)?;
+                let found = newest_left(conn, &key, gone_last, hero, hands, generation, indexed)?;
                 set.execute(params![site, player, scope, segment, found])?;
             }
         }
@@ -418,7 +418,7 @@ fn settle(conn: &Connection, touched: &Touched, generation: i64) -> Result<()> {
         let first_gone = gone_first.is_some() && first == *gone_first;
         let last_gone = gone_last.is_some() && last == *gone_last;
         if first_gone || last_gone {
-            let (new_first, new_last) =
+            let (new_first, new_last, _) =
                 named_bounds(conn, site, player, None, false, generation, indexed)?;
             set.execute(params![
                 site,
@@ -453,12 +453,14 @@ const NO_HERO: &str =
     "NOT EXISTS (SELECT 1 FROM seat_stats x WHERE x.hand_id = d.id AND x.is_hero = 1)";
 
 /// The newest `played_at` among the counted rows left under `key`, at or
-/// before `below` (the date that went; nothing left is newer).
+/// before `below` (the date that went; nothing left is newer). `left`: the
+/// rows the key still counts.
 fn newest_left(
     conn: &Connection,
     key: &Seat<'_>,
     below: &str,
     hero: bool,
+    left: i64,
     generation: i64,
     indexed: i64,
 ) -> Result<Option<String>> {
@@ -488,42 +490,50 @@ fn newest_left(
             )?;
         return Ok(found);
     }
-    if hero || key.player.is_empty() {
-        // The hero's name (in nearly every hand: found within a few), or a
-        // seat without a name (not in `player_hands`): the segment's list,
-        // newest first.
-        let found: Option<String> = conn
-            .prepare_cached(&format!(
-                "SELECT l.played_at FROM hand_list l
-                 JOIN hand_stats d ON d.hand_key = l.hand_key
-                 WHERE l.played_at <> '' AND l.played_at <= ?1 AND l.segment_id = ?2
-                   AND d.gen = ?3 AND d.is_bomb_pot = 0
-                   AND EXISTS (SELECT 1 FROM seat_stats s
-                               WHERE s.hand_id = d.id AND s.player = ?4 AND s.scope = '')
-                   {observed}
-                 ORDER BY l.played_at DESC LIMIT 1"
-            ))?
-            .query_row(params![below, key.segment, generation, key.player], |row| {
-                row.get(0)
-            })
-            .optional()?;
-        return Ok(found);
+    if !hero && !key.player.is_empty() {
+        // An opponent's name: its rows in the index. Unless the key counts
+        // more rows than that: the name is the hero's too in some of the
+        // hands left (two accounts at one table, a friend's hands, the
+        // anonymised samples' `Player2`), rows the index leaves out and the
+        // list below finds.
+        let (_, last, rows) = named_bounds(
+            conn,
+            key.site,
+            key.player,
+            key.segment,
+            key.observed,
+            generation,
+            indexed,
+        )?;
+        if rows >= left {
+            return Ok(last);
+        }
     }
-    Ok(named_bounds(
-        conn,
-        key.site,
-        key.player,
-        key.segment,
-        key.observed,
-        generation,
-        indexed,
-    )?
-    .1)
+    // The hero's name (in nearly every hand: found within a few), a seat
+    // without a name (not in `player_hands`), or a name that is both: the
+    // segment's list, newest first.
+    let found: Option<String> = conn
+        .prepare_cached(&format!(
+            "SELECT l.played_at FROM hand_list l
+             JOIN hand_stats d ON d.hand_key = l.hand_key
+             WHERE l.played_at <> '' AND l.played_at <= ?1 AND l.segment_id = ?2
+               AND d.gen = ?3 AND d.is_bomb_pot = 0
+               AND EXISTS (SELECT 1 FROM seat_stats s
+                           WHERE s.hand_id = d.id AND s.player = ?4 AND s.scope = '')
+               {observed}
+             ORDER BY l.played_at DESC LIMIT 1"
+        ))?
+        .query_row(params![below, key.segment, generation, key.player], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    Ok(found)
 }
 
 /// The earliest and newest `played_at` of an opponent's counted rows by
-/// name (scope `''`): from `player_hands` (the background pass's index, by
-/// name) for the hands up to its mark, and the few after it read directly.
+/// name (scope `''`), and how many there are: from `player_hands` (the
+/// background pass's index, by name) for the hands up to its mark, and the
+/// few after it read directly.
 fn named_bounds(
     conn: &Connection,
     site: &str,
@@ -532,26 +542,26 @@ fn named_bounds(
     observed: bool,
     generation: i64,
     indexed: i64,
-) -> Result<(Option<String>, Option<String>)> {
+) -> Result<(Option<String>, Option<String>, i64)> {
     let observed = if observed {
         format!("AND {NO_HERO}")
     } else {
         String::new()
     };
-    let indexed_part: (Option<String>, Option<String>) = conn
+    let indexed_part: (Option<String>, Option<String>, i64) = conn
         .prepare_cached(&format!(
-            "SELECT min(d.played_at), max(d.played_at) FROM player_hands p
+            "SELECT min(d.played_at), max(d.played_at), count(*) FROM player_hands p
              JOIN hand_stats d ON d.id = p.hand_id
              JOIN segments g ON g.id = d.segment_id
              WHERE p.player = ?1 AND g.site = ?2 AND (?3 IS NULL OR d.segment_id = ?3)
                AND d.gen = ?4 AND d.is_bomb_pot = 0 {observed}"
         ))?
         .query_row(params![player, site, segment, generation], |row| {
-            Ok((row.get(0)?, row.get(1)?))
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         })?;
-    let tail: (Option<String>, Option<String>) = conn
+    let tail: (Option<String>, Option<String>, i64) = conn
         .prepare_cached(&format!(
-            "SELECT min(d.played_at), max(d.played_at) FROM hand_stats d
+            "SELECT min(d.played_at), max(d.played_at), count(*) FROM hand_stats d
              JOIN segments g ON g.id = d.segment_id
              JOIN seat_stats s ON s.hand_id = d.id
              WHERE d.id > ?5 AND s.player = ?1 AND s.scope = '' AND s.is_hero = 0
@@ -559,13 +569,13 @@ fn named_bounds(
                AND d.gen = ?4 AND d.is_bomb_pot = 0 {observed}"
         ))?
         .query_row(params![player, site, segment, generation, indexed], |row| {
-            Ok((row.get(0)?, row.get(1)?))
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         })?;
     let mut first = indexed_part.0;
     earlier(&mut first, tail.0.as_deref());
     let mut last = indexed_part.1;
     later(&mut last, tail.1.as_deref());
-    Ok((first, last))
+    Ok((first, last, indexed_part.2 + tail.2))
 }
 
 /// Delete every hand: the derived tables emptied in bulk, every key

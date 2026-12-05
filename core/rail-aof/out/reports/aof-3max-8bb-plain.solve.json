@@ -1,0 +1,121 @@
+{
+  "command": "solve",
+  "deals": 10001317888,
+  "dealsPerSecond": 38640389.0,
+  "evalSeconds": 104.2,
+  "final": {
+    "allInPct": {
+      "BB": 0.2638,
+      "BTN": 0.3441,
+      "SB": 0.4802
+    },
+    "allInShowdownPct": {
+      "BB": 0.2638,
+      "BTN": 0.1477,
+      "SB": 0.2482
+    },
+    "bonuses": [],
+    "chipEvBb": {
+      "BB": -0.19854,
+      "BTN": 0.26252,
+      "SB": -0.06398
+    },
+    "deals": 4000000000,
+    "evBb": {
+      "BB": -0.19854,
+      "BTN": 0.26252,
+      "SB": -0.06398
+    },
+    "gains": {
+      "crossFit": {
+        "BB": 0.00003,
+        "BTN": 0.00002,
+        "SB": 0.000038
+      },
+      "plugIn": {
+        "BB": 0.000042,
+        "BTN": 0.000021,
+        "SB": 0.000038
+      },
+      "totalCrossFit": 0.000088,
+      "totalPlugIn": 0.0001
+    },
+    "jamPct": {
+      "(first in)": 34.41,
+      "F": 61.69,
+      "FJ": 43.22,
+      "J": 21.96,
+      "JF": 28.61,
+      "JJ": 18.14
+    },
+    "rakeBb": 0.0,
+    "trembled": false
+  },
+  "history": [
+    {
+      "crossFit": 0.000181,
+      "deals": 2000683008,
+      "iteration": 954,
+      "plugIn": 0.000239,
+      "seats": {
+        "BB": 0.000121,
+        "BTN": 0.000046,
+        "SB": 0.000073
+      },
+      "seconds": 24.9
+    },
+    {
+      "crossFit": 0.000111,
+      "deals": 4001366016,
+      "iteration": 1908,
+      "plugIn": 0.000193,
+      "seats": {
+        "BB": 0.000092,
+        "BTN": 0.000043,
+        "SB": 0.000058
+      },
+      "seconds": 69.5
+    },
+    {
+      "crossFit": 0.00005,
+      "deals": 6002049024,
+      "iteration": 2862,
+      "plugIn": 0.000167,
+      "seats": {
+        "BB": 0.00009,
+        "BTN": 0.000031,
+        "SB": 0.000046
+      },
+      "seconds": 131.7
+    },
+    {
+      "crossFit": -0.000014,
+      "deals": 8002732032,
+      "iteration": 3816,
+      "plugIn": 0.000129,
+      "seats": {
+        "BB": 0.00006,
+        "BTN": 0.000025,
+        "SB": 0.000044
+      },
+      "seconds": 194.8
+    },
+    {
+      "crossFit": 0.000063,
+      "deals": 10001317888,
+      "iteration": 4769,
+      "plugIn": 0.000127,
+      "seats": {
+        "BB": 0.000069,
+        "BTN": 0.000021,
+        "SB": 0.000037
+      },
+      "seconds": 258.8
+    }
+  ],
+  "iterations": 4769,
+  "out": "out/aof-3max-8bb-plain.json",
+  "seconds": 258.8,
+  "stoppedBy": "deals",
+  "threads": 8
+}

@@ -47,16 +47,17 @@ fn the_harness_reports_a_changed_field() {
 }
 
 /// `standard` (R0.6): our own text read back - the `gg-hh/` reference files,
-/// their copies under `fixtures/samples/ggpoker/`, GG's AoF Omaha sample and
-/// the stats fixtures. Detection, chunks, every hand's PHF, standard text and
-/// warnings, the per-file text, refusals and stats. Since R0.7a the ranking
-/// is compared whole: `ggpoker`'s 0.86 under `standard`'s 0.9 on all 38 of
-/// these files that carry a GG fee line.
+/// their copies under `fixtures/samples/ggpoker/` and the stats fixtures.
+/// Detection, chunks, every hand's PHF, standard text and warnings, the
+/// per-file text, refusals and stats. Since R0.7a the ranking is compared
+/// whole: `ggpoker`'s 0.86 under `standard`'s 0.9 on all 38 of these files,
+/// which all carry a GG fee line. GG's AoF Omaha sample left this set when
+/// `ggpoker` began claiming the `AF` prefix.
 #[test]
 fn standard() {
     let report = golden::check(Selection::Parsers(&["standard"]));
-    assert_eq!(report.files, 39, "the set of files `standard` wins changed");
-    assert_eq!(report.hands, 881);
+    assert_eq!(report.files, 38, "the set of files `standard` wins changed");
+    assert_eq!(report.hands, 880);
     assert_eq!(report.refusals, 0);
     assert_eq!(report.pending_text_hashes, 0);
     assert_eq!(report.unported_candidates, 0);
@@ -80,18 +81,20 @@ fn pokerstars() {
 
 /// `ggpoker` (R0.7a): the GG samples `standard` does not win - tournaments,
 /// Omaha, PLO-5, short deck, Rush & Cash, straddles, cash drops, all-in
-/// insurance, run-it-twice; two `unseated-actor` refusals.
+/// insurance, run-it-twice, All-in or Fold; two `unseated-actor` refusals and
+/// the `unsupported-format` refusal of the AoF Omaha sample's
+/// `*** PREFLOP ***` layout.
 #[test]
 fn ggpoker() {
     let report = golden::check(Selection::Parsers(&["ggpoker"]));
-    assert_eq!(report.files, 24, "the set of files `ggpoker` wins changed");
-    assert_eq!(report.hands, 215);
-    assert_eq!(report.refusals, 2);
+    assert_eq!(report.files, 28, "the set of files `ggpoker` wins changed");
+    assert_eq!(report.hands, 227);
+    assert_eq!(report.refusals, 3);
     assert_eq!(report.pending_text_hashes, 0);
     assert_eq!(report.unported_candidates, 0);
 }
 
-/// Whole-file detection over the entire corpus (559 files), restricted to the
+/// Whole-file detection over the entire corpus (562 files), restricted to the
 /// parsers ported so far: every ported parser scores every file exactly as
 /// the golden ranking says - claiming no file of a site not yet ported, and
 /// ranked in the same order. This is what kept the files of later sites from
@@ -396,9 +399,9 @@ fn unibet() {
 #[test]
 fn every_corpus_file_matches_its_golden() {
     let report = golden::check(Selection::All);
-    assert_eq!(report.files, 559, "the corpus changed");
-    assert_eq!(report.hands, 8513);
-    assert_eq!(report.refusals, 108);
+    assert_eq!(report.files, 562, "the corpus changed");
+    assert_eq!(report.hands, 8524);
+    assert_eq!(report.refusals, 109);
     assert_eq!(report.pending_text_hashes, 0);
     assert_eq!(report.unported_candidates, 0);
 }

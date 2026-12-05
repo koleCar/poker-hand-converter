@@ -21,7 +21,7 @@ const LITERALS: &[&str] = &[
     r"/\b(?:PokerStars|888poker|Pacific Poker|PartyPoker|WPT Global|iPoker)\b/i",
     r"/(?:^|[\r\n])(?:GG\s*)?Poker Hand #/",
     r"/-\s*Level\s*(?:[IVXLCDM]+|\d+)\s*\(/",
-    r"/(?:^|[\r\n])(?:GG\s*)?Poker Hand #(?:RC|TM|SD|OM|PL|SG|BR)/i",
+    r"/(?:^|[\r\n])(?:GG\s*)?Poker Hand #(?:RC|TM|SD|OM|PL|SG|BR|AF)/i",
     r"/and is all-in/",
     r"/^\s*(\S+?)\s*\/\s*(\S+)/",
     r"/(?:^|\s)((?:[$€£]\s?[\d.,]+)(?:\+[$€£]?\s?[\d.,]+)*|\d[\d.,]*(?:\+\d[\d.,]*)+|Freeroll)(?=\s|$)/i",
@@ -97,6 +97,7 @@ fn patterns_are_the_typescript_source() {
         ("PL", "Omaha"),
         ("SG", "Spin & Gold"),
         ("BR", "Battle Royale"),
+        ("AF", "All-in or Fold"),
     ] {
         assert!(
             SOURCE.contains(&format!("  {prefix}: \"{product}\",")),

@@ -1,0 +1,28 @@
+[package]
+name = "rail-aof"
+description = "All-in or Fold (4-max and 3-max push/fold) solver and evaluator: MCCFR equilibrium tables, profiles evaluated under rake, fees and promotions (docs/AOF-DATA.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+# `aof solve | eval | br | check | bench` (README.md). JSON in, JSON out.
+[[bin]]
+name = "aof"
+path = "src/main.rs"
+
+[dependencies]
+# The reference evaluator: the fast one here is built from it and tested
+# against it, and the jackpot conditions read hand categories through it.
+rail-core = { path = "../rail-core" }
+# Exact board enumeration, the yardstick for the Monte Carlo equities
+# (`aof check`).
+rail-equity = { path = "../rail-equity" }
+# Deal batches in parallel; the version the workspace already pins.
+rayon = "=1.12.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
