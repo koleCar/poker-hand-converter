@@ -3,7 +3,7 @@
 Plan, 2026-12-05. The owner's request: track the pool we play against at
 GG All-in or Fold 4-max, show what it does suboptimally and how to adjust,
 and analyse our own play. It is kept apart from the normal hand tracking.
-He chose the desktop app. The open choices are in [§9](#9-open-choices).
+He chose the desktop app. His choices are in [§9](#9-choices).
 
 Background: [AOF-PLAN.md](AOF-PLAN.md) (the study, the solver, the stake
 tables) and [AOF-DATA.md](AOF-DATA.md) (the `rail-aof/1` table format).
@@ -144,22 +144,25 @@ Per stake, 4-handed and 3-handed:
 - **No HUD.** The tracker never feeds the HUD or the RNG box, because GG
   bans third-party tools that augment the client (from 2026-12-01).
 
-## 9. Open choices
+## 9. Choices
 
-1. **Look.** Canvas page `ideas-aoftrack` ("Ideas — AoF tracker").
-2. **Players.** Pool only, with type shares but no player list
-   (recommended), or a list of opponents with their own numbers. Two
-   things argue for pool only. GG's Security & Ecology Policy §6.2–6.3
-   forbids screening for or targeting particular players. And PokerCraft
-   downloads hash opponents (`4305dec4`); whether a hash stays the same
-   across downloads is not known yet. The tracker counts ids seen on more
-   than one day, so this will show.
-3. **AoF hands already in Hands/Reports.** Move them out and delete them
-   there, web copy included (recommended), or leave them and only split new
-   imports.
-4. **Equilibrium tables.** Download the ones on `/admin/aof` (recommended:
-   the same numbers as the web, no solve on the laptop). Or solve a missing
-   stake/tier in the app with `rail_aof::solver`, which takes minutes. That
+The owner took the recommendations on 2026-12-06 ("slažem se sa
+preporukama"). Only the look is still open.
+
+1. **Look: open.** Canvas page `ideas-aoftrack` ("Ideas — AoF tracker").
+2. **Players: pool only.** The tab shows type shares and no player list.
+   Two reasons: GG's Security & Ecology Policy §6.2–6.3 forbids screening
+   for or targeting particular players, and PokerCraft downloads hash
+   opponents (`4305dec4`), so it is not known yet whether a hash stays the
+   same across downloads. Player ids are used only inside the type-mix fit.
+   The tracker counts the ids it sees on more than one day, so the second
+   question will answer itself.
+3. **AoF hands already in Hands/Reports: moved out.** The fill in AT1 moves
+   them into the AoF tables and deletes them from normal tracking, web copy
+   included.
+4. **Equilibrium tables: downloaded** from `/admin/aof`, so the app shows the
+   same numbers as the web and does no solving on the laptop. Solving a
+   missing stake or tier in the app with `rail_aof::solver` takes minutes; it
    can come later.
 
 ## 10. Steps
