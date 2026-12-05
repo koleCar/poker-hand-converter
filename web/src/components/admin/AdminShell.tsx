@@ -12,9 +12,10 @@ import styles from "./admin.module.css";
 
 /**
  * The admin pages' frame: the site's shell (wide), and the sections, Users,
- * Reports and the Pro waitlist, as a quiet segmented control. Whether the caller is an
- * admin is the database's answer (every admin function refuses anyone else);
- * the sections show "Admins only" on that refusal.
+ * Reports, the Pro waitlist and the All-in or Fold tables, as a quiet
+ * segmented control. Whether the caller is an admin is the database's answer
+ * (every admin function refuses anyone else, and `aof_tables` returns no rows
+ * to them); the sections show "Admins only" then.
  */
 export function AdminShell({ children }: { children: ReactNode }) {
   return (
@@ -38,11 +39,14 @@ function AdminBody({ children }: { children: ReactNode }) {
     ? "reports"
     : pathname.startsWith(paths.adminWaitlist())
       ? "waitlist"
-      : "users";
+      : pathname.startsWith(paths.adminAof())
+        ? "aof"
+        : "users";
   const sections = [
     { id: "users", href: paths.admin(), label: t.nav.users },
     { id: "reports", href: paths.adminReports(), label: t.nav.reports },
     { id: "waitlist", href: paths.adminWaitlist(), label: t.nav.waitlist },
+    { id: "aof", href: paths.adminAof(), label: t.nav.aof },
   ] as const;
   return (
     <div className={styles.page}>

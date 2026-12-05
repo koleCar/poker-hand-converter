@@ -35,9 +35,7 @@ import {
   spotAttrs,
   standardError,
   trendOf,
-  trendSeries,
   type SpotRow,
-  type TrendRow,
 } from "../../web/src/lib/analysis/leaks.js";
 import { CONCEPT_IDS } from "../../web/src/lib/learn/concepts.js";
 
@@ -403,43 +401,5 @@ describe("two periods", () => {
       current: { from: "2026-02-15T00:00:00.000Z", to: "2026-02-22T00:00:00.000Z" },
       prior: { from: "2026-02-08T00:00:00.000Z", to: "2026-02-15T00:00:00.000Z" },
     });
-  });
-});
-
-describe("trend series", () => {
-  const bucket = (start: string, key: string, graded: number, hands: number, bucketHands: number, ev: number, scores: number[]): TrendRow => ({
-    start,
-    end: start,
-    first: start,
-    last: start,
-    key,
-    bucketHands,
-    hands,
-    graded,
-    nonPerfect: scores.filter((score) => score < 100).length,
-    mistakes: 0,
-    evLossBb: ev,
-    evLossPot: 0,
-    scoreSum: scores.reduce((sum, score) => sum + score, 0),
-    scoreSq: scores.reduce((sum, score) => sum + score * score, 0),
-  });
-
-  it("orders buckets, means the score with a 95% margin, and divides per 100 hands by the right hands", () => {
-    const rows = [
-      bucket("2026-02-09T00:00:00Z", "preflop", 2, 2, 4, 1, [100, 80]),
-      bucket("2026-02-02T00:00:00Z", "preflop", 1, 1, 2, 0, [100]),
-      bucket("2026-02-09T00:00:00Z", "river", 2, 2, 4, 3, [50, 70]),
-    ];
-    const [pre, river] = trendSeries(rows, "street");
-    expect(pre.key).toBe("preflop");
-    expect(pre.points.map((point) => point.start)).toEqual(["2026-02-02T00:00:00Z", "2026-02-09T00:00:00Z"]);
-    // By street, a hand plays several streets: per 100 hands divides by the bucket's hands.
-    expect(pre.points[1]).toMatchObject({ score: 90, hands: 4, evPer100: 25, offRate: 0.5 });
-    expect(pre.points[1].scoreMargin).toBeCloseTo(Z_CLEAR * Math.sqrt(200 / 2), 2);
-    expect(pre.points[0].scoreMargin).toBeNull();
-    expect(river.points[0].evPer100).toBe(75);
-    // Any other group partitions hands: its own hands.
-    const [seat] = trendSeries([bucket("2026-02-09T00:00:00Z", "BB", 2, 2, 4, 1, [100, 80])], "position");
-    expect(seat.points[0].evPer100).toBe(50);
   });
 });

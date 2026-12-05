@@ -1,0 +1,505 @@
+/* The All-in or Fold tables (/admin/aof). Tokens only; the grid in the
+   charts' style (packages/ui/charts/Charts.module.css), all-in in the charts'
+   `--chart-allin`; signed results in `--profit-fg` / `--loss-fg`. */
+
+/* One column no wider than the page: wide tables scroll inside their own box. */
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.select {
+  max-inline-size: 320px;
+  cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease-standard);
+}
+
+.select:hover {
+  border-color: var(--border-strong);
+}
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* ------------------------------------------------------------ signed */
+
+.pos {
+  color: var(--profit-fg);
+}
+
+.neg {
+  color: var(--loss-fg);
+}
+
+.zero {
+  color: var(--text-secondary);
+}
+
+.none {
+  color: var(--text-tertiary);
+}
+
+.strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ------------------------------------------------------------ figures
+   The summary rows (a table set's win rates, the rewards per 100 hands):
+   one slim strip, label over value, numbers right-aligned. */
+
+.figuresWrap {
+  justify-self: start;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+
+.figures {
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.figures th,
+.figures td {
+  padding: var(--space-1) var(--space-3);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.figures thead th {
+  padding-block-start: var(--space-2);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.figures tbody tr:last-child > * {
+  padding-block-end: var(--space-2);
+}
+
+.figures th[title],
+.figures td[title] {
+  cursor: help;
+}
+
+.figureUnit,
+.figures .figureUnit {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-align: start;
+}
+
+.figures .figureSet {
+  overflow: hidden;
+  max-inline-size: 220px;
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-medium);
+  text-align: start;
+  text-overflow: ellipsis;
+}
+
+.deltaRow > * {
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+/* ------------------------------------------------------------ spots */
+
+.spots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.spotGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.spot {
+  display: grid;
+  gap: 1px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-2) var(--ease-standard),
+    background var(--dur-2) var(--ease-standard);
+}
+
+.spot:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--surface-hover);
+}
+
+.spot:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.spot:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.spotOn,
+.spotOn:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--surface-selected);
+  color: var(--text-on-selected);
+}
+
+.spotName {
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.spotShare {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* On the selected spot's fill, the share and its difference take its ink. */
+.spotOn .spotShare,
+.spotOn .spotShare span {
+  color: inherit;
+}
+
+/* ------------------------------------------------------------ grid + panel */
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 620px) minmax(240px, 360px);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+/* A comparison's panel has three columns of figures. */
+.mainCompare {
+  grid-template-columns: minmax(0, 620px) minmax(240px, 440px);
+}
+
+.grid {
+  display: grid;
+  grid-template-rows: repeat(13, auto);
+  gap: 2px;
+  inline-size: 100%;
+  user-select: none;
+}
+
+.gridRow {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  aspect-ratio: 1;
+  min-inline-size: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: clamp(8px, 0.85vw, 11px);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+  cursor: pointer;
+  transition: box-shadow var(--dur-2) var(--ease-standard);
+}
+
+.pair {
+  border-color: var(--border-strong);
+}
+
+.cell:hover {
+  box-shadow: inset 0 0 0 2px var(--border-focus);
+}
+
+.cell:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.cellOn,
+.cellOn:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.cellName,
+.cellValue {
+  pointer-events: none;
+}
+
+.cellValue {
+  font-size: 0.85em;
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The strategy's all-in colour is dark: its words sit on a light chip. */
+.chips .cellName,
+.chips .cellValue {
+  padding: 1px 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+
+/* Sticky under the site's bar, as the forum's side columns. */
+.cellPanel {
+  position: sticky;
+  inset-block-start: 72px;
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-4);
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+
+.cellTitle {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.facts th,
+.facts td {
+  padding: 3px 0 3px var(--space-3);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.facts th[scope="row"] {
+  padding-inline-start: 0;
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-regular);
+  text-align: start;
+}
+
+.facts th[scope="row"][title] {
+  cursor: help;
+}
+
+.facts thead th {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.factHead {
+  display: block;
+  overflow: hidden;
+  max-inline-size: 96px;
+  margin-inline-start: auto;
+  text-overflow: ellipsis;
+}
+
+/* ------------------------------------------------------------ rewards */
+
+.rewards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.rewards > .select {
+  justify-self: start;
+}
+
+.rewardsLabel {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.horizons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.horizon {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+}
+
+/* On a narrow screen the table scrolls sideways in its card; the hands and
+   the chance of being ahead stay in view. */
+.horizonScroll {
+  overflow-x: auto;
+}
+
+.horizonHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  font-size: var(--font-size-sm);
+}
+
+.horizonHands {
+  font-weight: var(--font-weight-semibold);
+  cursor: help;
+}
+
+.ahead {
+  color: var(--text-secondary);
+  cursor: help;
+}
+
+.ahead strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.horizonTable {
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.horizonTable th,
+.horizonTable td {
+  padding: 2px 0 2px var(--space-4);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.horizonTable thead th {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.horizonTable th[scope="row"] {
+  padding-inline-start: 0;
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-regular);
+  text-align: start;
+}
+
+.horizonTable th[title] {
+  cursor: help;
+}
+
+.horizonTable .strong th[scope="row"] {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The rewards one by one, under the three totals. */
+.itemRow > * {
+  font-size: var(--font-size-xs);
+}
+
+.horizonTable .itemRow th[scope="row"] {
+  padding-inline-start: var(--space-3);
+  color: var(--text-tertiary);
+}
+
+tr:not(.itemRow) + .itemRow > * {
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.chance {
+  color: var(--text-secondary);
+}
+
+@media (width <= 900px) {
+  .main,
+  .mainCompare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cellPanel {
+    position: static;
+  }
+}
+
+@media (width <= 640px) {
+  /* 13 cells across a phone are ~25 px: the class names only; the panel
+     under the grid has the numbers. */
+  .cellValue {
+    display: none;
+  }
+
+  .cell {
+    font-size: 8px;
+  }
+
+  .spot,
+  .select {
+    min-block-size: 44px;
+  }
+
+  /* A long reward name takes two lines rather than widening its card. */
+  .horizonTable th[scope="row"] {
+    min-inline-size: 7em;
+    white-space: normal;
+  }
+
+  .select {
+    font-size: 16px;
+  }
+}
