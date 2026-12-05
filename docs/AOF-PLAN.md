@@ -75,8 +75,11 @@ histories).
 - **PokerCraft's AoF win/loss leaves the fees out**, so any result we read
   from it must have the fee per hand subtracted.
 - **Hand histories** use GG's normal layout (`Poker Hand #AF…`,
-  `*** HOLE CARDS ***`); Rail's GG parser refuses them today because it
-  expects a `*** PREFLOP ***` layout no real export uses.
+  `*** HOLE CARDS ***`). Since 2026-12-05 Rail's GG parser files them under
+  GGPoker (fixtures 36–38); before that the generic reader read them
+  correctly but filed them under Rail standard. They never print the fixed
+  fee, so Rail's AoF results are before the fee (0.14 bb a hand dealt at
+  $0.25/$0.50).
 
 ## First pass: is it profitable? (2026-12-05)
 
@@ -176,7 +179,11 @@ positive on their own.
 
 ### 5. Population (A7)
 
-- Teach the GG parser AoF hands (the real layout above) so they import.
+- Done 2026-12-05: the GG parser files AoF hands under GGPoker (the `AF`
+  prefix; fixtures 36–38). Still open: Rail shows AoF results before GG's
+  fixed fee, and hands imported earlier sit under Rail standard
+  (`standard:AF…`), so a re-import stores them twice until a site fix like
+  desktop migration 21 moves them.
 - From the owner's hands: per spot, how often the field jams and calls, and
   the hands it shows down; compare with GTOW.
 - Best response against the measured field; the EV gain is the only thing
