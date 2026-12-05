@@ -1,0 +1,63 @@
+"use client";
+
+import { useMemo } from "react";
+import { INTL_LOCALE } from "../../../lib/i18n/dictionaries";
+import { useLocale } from "../../../lib/i18n/client";
+
+/** A value as shown at `digits` decimals; -0 and what rounds to zero read as 0. */
+export function rounded(value: number, digits: number): number {
+  const scale = 10 ** digits;
+  const out = Math.round(value * scale) / scale;
+  return out === 0 ? 0 : out;
+}
+
+export type Tone = "pos" | "neg" | "zero";
+
+/** Green above zero, red below, as the value is shown. */
+export function toneOf(value: number, digits: number): Tone {
+  const shown = rounded(value, digits);
+  return shown > 0 ? "pos" : shown < 0 ? "neg" : "zero";
+}
+
+/**
+ * The page's numbers in the reader's language: amounts in bb and rates in
+ * bb/100 (signed, two decimals), totals over many hands (one decimal), shares
+ * as percents.
+ */
+export function useAofFormat() {
+  const locale = INTL_LOCALE[useLocale()];
+  return useMemo(() => {
+    const signed = (digits: number) =>
+      new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: "exceptZero" });
+    const signed3 = signed(3);
+    const signed2 = signed(2);
+    const signed1 = signed(1);
+    const signed0 = signed(0);
+    const share = new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const shareShort = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
+    const shareDelta = new Intl.NumberFormat(locale, {
+      style: "percent",
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+      signDisplay: "exceptZero",
+    });
+    return {
+      /** bb, signed, two decimals: "+1.23", "-0.50", "0.00". */
+      bb: (value: number) => signed2.format(rounded(value, 2)),
+      /** A small part of an EV (a bonus), signed, three decimals: "+0.003". */
+      bbFine: (value: number) => signed3.format(rounded(value, 3)),
+      /** A total over many hands (bb), signed, one decimal. */
+      total: (value: number) => signed1.format(rounded(value, 1)),
+      /** A share 0..1, one decimal: "36.0%". */
+      share: (value: number) => share.format(value),
+      /** A cell's share, whole percents: "37%". */
+      shareShort: (value: number) => shareShort.format(value),
+      /** A difference of two shares, signed: "+1.2%". */
+      shareDelta: (value: number) => shareDelta.format(rounded(value, 3)),
+      /** A difference of two shares in whole points, for a cell: "+12". */
+      points: (value: number) => signed0.format(rounded(value * 100, 0)),
+    };
+  }, [locale]);
+}
+
+export type AofFormat = ReturnType<typeof useAofFormat>;

@@ -843,6 +843,30 @@ export type Database = {
           },
         ]
       }
+      aof_tables: {
+        Row: {
+          data: Json
+          id: string
+          kind: string
+          label: string
+          updated_at: string
+        }
+        Insert: {
+          data: Json
+          id: string
+          kind: string
+          label: string
+          updated_at?: string
+        }
+        Update: {
+          data?: Json
+          id?: string
+          kind?: string
+          label?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       billing_consents: {
         Row: {
           checkout_session_id: string | null

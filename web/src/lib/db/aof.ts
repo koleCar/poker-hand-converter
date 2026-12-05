@@ -1,0 +1,280 @@
+/**
+ * All-in or Fold for the admin page (`/admin/aof`): GGPoker's AoF Hold'em
+ * (4-max, 8bb), as table sets (every spot's strategy and EVs) and rewards
+ * summaries, docs/AOF-DATA.md (`rail-aof/1`).
+ *
+ * Read straight from `aof_tables` (`20271205090000_aof_tables.sql`) under its
+ * RLS: an admin gets every row, anyone else none, and the page shows "Admins
+ * only" then. The documents were checked when they were loaded
+ * (`tests/scripts/aof/to-sql.mjs`); here they are read leniently, so a field
+ * that is missing shows as nothing rather than breaking the page.
+ */
+
+import { CLASS_COUNT, CLASS_NAMES } from "@rail/ui/charts/model";
+import { requireDb } from "./client";
+
+/** 4-max, preflop order. */
+export const AOF_POSITIONS: readonly string[] = ["CO", "BTN", "SB", "BB"];
+
+/**
+ * The 14 decision nodes in the contract's order: the actions before the
+ * actor, one letter per player from CO (`J` all in, `F` fold).
+ */
+export const AOF_NODE_IDS: readonly string[] = ["", "F", "J", "FF", "FJ", "JF", "JJ", "FFJ", "FJF", "FJJ", "JFF", "JFJ", "JJF", "JJJ"];
+
+export type AofKind = "table" | "rewards";
+
+/** A row of `aof_tables` without its document. */
+export interface AofRow {
+  id: string;
+  kind: AofKind;
+  label: string;
+  updatedAt: string;
+}
+
+/** One hand class at a node: how often it goes all in, and what each action is worth (bb, whole hand). */
+export interface AofHand {
+  freq: number;
+  evJ: number;
+  evF: number;
+  /** The part of `evJ` that comes from the bonuses, when the document has it. */
+  bonusJ: number | null;
+}
+
+export interface AofNode {
+  id: string;
+  actor: string;
+  /** P(a hand reaches this node), over all deals. */
+  reach: number | null;
+  /** Per class in grid order (`CLASS_NAMES`); null where the document has none. */
+  hands: ReadonlyArray<AofHand | null>;
+}
+
+/** Per seat, by position name. */
+export type PerSeat = Readonly<Record<string, number>>;
+
+export interface AofSummary {
+  /** Per hand, net, everything included. */
+  evBb: PerSeat;
+  /** Whole table, per hand. */
+  rakeBb: number | null;
+  bonusBb: PerSeat | null;
+  rakebackBb: PerSeat | null;
+}
+
+export interface AofTableSet {
+  id: string;
+  label: string;
+  positions: readonly string[];
+  /** Whether the game takes rake, pays rakeback or models bonuses. */
+  rake: boolean;
+  rakeback: boolean;
+  bonuses: ReadonlyArray<{ id: string; label: string }>;
+  summary: AofSummary | null;
+  nodes: ReadonlyMap<string, AofNode>;
+}
+
+export interface AofStats {
+  mean: number;
+  p10: number;
+  p50: number;
+  p90: number;
+}
+
+export interface AofHorizon {
+  hands: number;
+  /** Per item id: its total over that many hands (bb) and the chance of at least one hit (null: paid every hand). */
+  items: ReadonlyMap<string, AofStats & { pAny: number | null }>;
+  total: AofStats | null;
+  /** The poker result after rake, without rewards. */
+  game: AofStats | null;
+  /** Game plus rewards, and the chance it is ahead. */
+  net: (AofStats & { pPositive: number | null }) | null;
+}
+
+export interface AofRewards {
+  id: string;
+  label: string;
+  /** The table set whose strategy was played. */
+  table: string | null;
+  /** Per hand: the poker result after rake, without rewards. */
+  game: { evBb: number; sdBb: number | null } | null;
+  items: ReadonlyArray<{ id: string; label: string; evBb: number; hitProb: number | null; avgPayoutBb: number | null }>;
+  totalBb: number | null;
+  horizons: readonly AofHorizon[];
+}
+
+/** Every row, newest first, without the documents. An empty list for anyone but an admin. */
+export async function aofRows(): Promise<AofRow[]> {
+  const { data, error } = await requireDb()
+    .from("aof_tables")
+    .select("id, kind, label, updated_at")
+    .order("updated_at", { ascending: false })
+    .order("id");
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  return (data ?? [])
+    .filter((row) => row.kind === "table" || row.kind === "rewards")
+    .map((row) => ({ id: row.id, kind: row.kind as AofKind, label: row.label, updatedAt: row.updated_at }));
+}
+
+/** One document as stored; null when the row is gone (or the caller may not read it). */
+export async function aofDocument(id: string): Promise<unknown> {
+  const { data, error } = await requireDb().from("aof_tables").select("data").eq("id", id).maybeSingle();
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  return data?.data ?? null;
+}
+
+/** Every rewards document, as stored (they are small). */
+export async function aofRewardsDocuments(): Promise<unknown[]> {
+  const { data, error } = await requireDb()
+    .from("aof_tables")
+    .select("data")
+    .eq("kind", "rewards")
+    .order("updated_at", { ascending: false })
+    .order("id");
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  return (data ?? []).map((row) => row.data);
+}
+
+/* ---------------------------------------------------------------- reading - */
+
+type Obj = Record<string, unknown>;
+
+const isObj = (value: unknown): value is Obj => value !== null && typeof value === "object" && !Array.isArray(value);
+const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+const text = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+
+function perSeat(value: unknown, positions: readonly string[]): PerSeat | null {
+  if (!isObj(value)) return null;
+  const out: Record<string, number> = {};
+  for (const position of positions) {
+    const n = num(value[position]);
+    if (n === null) return null;
+    out[position] = n;
+  }
+  return out;
+}
+
+function stats(value: unknown): AofStats | null {
+  if (!isObj(value)) return null;
+  const mean = num(value.mean);
+  const p10 = num(value.p10);
+  const p50 = num(value.p50);
+  const p90 = num(value.p90);
+  return mean === null || p10 === null || p50 === null || p90 === null ? null : { mean, p10, p50, p90 };
+}
+
+function readNode(value: unknown, positions: readonly string[]): AofNode | null {
+  if (!isObj(value) || typeof value.id !== "string" || !AOF_NODE_IDS.includes(value.id)) return null;
+  const hands = isObj(value.hands) ? value.hands : {};
+  const read: Array<AofHand | null> = [];
+  for (let cls = 0; cls < CLASS_COUNT; cls += 1) {
+    const hand = hands[CLASS_NAMES[cls]];
+    const freq = isObj(hand) ? num(hand.freq) : null;
+    const ev = isObj(hand) && isObj(hand.ev) ? hand.ev : null;
+    const evJ = ev ? num(ev.J) : null;
+    const evF = ev ? num(ev.F) : null;
+    if (!isObj(hand) || freq === null || evJ === null || evF === null) {
+      read.push(null);
+      continue;
+    }
+    const bonusJ = isObj(hand.bonus) ? num(hand.bonus.J) : null;
+    read.push({ freq: Math.min(1, Math.max(0, freq)), evJ, evF, bonusJ });
+  }
+  return {
+    id: value.id,
+    actor: text(value.actor) ?? positions[value.id.length] ?? "",
+    reach: num(value.reach),
+    hands: read,
+  };
+}
+
+/** A table set (`rail-aof/1`), or null when the document is not one. */
+export function readTableSet(json: unknown): AofTableSet | null {
+  if (!isObj(json) || json.format !== "rail-aof/1") return null;
+  const id = text(json.id);
+  if (!id) return null;
+  const game = isObj(json.game) ? json.game : {};
+  const positions =
+    Array.isArray(game.positions) && game.positions.length === AOF_POSITIONS.length && game.positions.every((p) => typeof p === "string")
+      ? (game.positions as string[])
+      : AOF_POSITIONS;
+  const nodes = new Map<string, AofNode>();
+  for (const value of Array.isArray(json.nodes) ? json.nodes : []) {
+    const node = readNode(value, positions);
+    if (node && !nodes.has(node.id)) nodes.set(node.id, node);
+  }
+  const bonuses = (Array.isArray(game.bonuses) ? game.bonuses : []).flatMap((bonus) => {
+    const bonusId = isObj(bonus) ? text(bonus.id) : null;
+    return bonusId && isObj(bonus) ? [{ id: bonusId, label: text(bonus.label) ?? bonusId }] : [];
+  });
+  const summary = isObj(json.summary) ? json.summary : null;
+  const evBb = summary ? perSeat(summary.evBb, positions) : null;
+  const rakeback = num(game.rakebackPct);
+  return {
+    id,
+    label: text(json.label) ?? id,
+    positions,
+    rake: isObj(game.rake),
+    rakeback: rakeback !== null && rakeback > 0,
+    bonuses,
+    summary:
+      summary && evBb
+        ? {
+            evBb,
+            rakeBb: num(summary.rakeBb),
+            bonusBb: perSeat(summary.bonusBb, positions),
+            rakebackBb: perSeat(summary.rakebackBb, positions),
+          }
+        : null,
+    nodes,
+  };
+}
+
+/** A rewards summary (`rail-aof-rewards/1`), or null when the document is not one. */
+export function readRewards(json: unknown): AofRewards | null {
+  if (!isObj(json) || json.format !== "rail-aof-rewards/1") return null;
+  const id = text(json.id);
+  if (!id) return null;
+  const perHand = isObj(json.perHand) ? json.perHand : {};
+  const items = (Array.isArray(perHand.items) ? perHand.items : []).flatMap((item) => {
+    if (!isObj(item)) return [];
+    const itemId = text(item.id);
+    const evBb = num(item.evBb);
+    if (!itemId || evBb === null) return [];
+    return [{ id: itemId, label: text(item.label) ?? itemId, evBb, hitProb: num(item.hitProb), avgPayoutBb: num(item.avgPayoutBb) }];
+  });
+  const game = isObj(json.game) ? json.game : null;
+  const gameEv = game ? num(game.evBb) : null;
+  const horizons = (Array.isArray(json.horizons) ? json.horizons : []).flatMap((value): AofHorizon[] => {
+    if (!isObj(value)) return [];
+    const hands = num(value.hands);
+    if (hands === null || hands <= 0) return [];
+    const byItem = new Map<string, AofStats & { pAny: number | null }>();
+    if (isObj(value.items)) {
+      for (const [itemId, entry] of Object.entries(value.items)) {
+        const s = stats(entry);
+        if (s && isObj(entry)) byItem.set(itemId, { ...s, pAny: num(entry.pAny) });
+      }
+    }
+    const net = stats(value.net);
+    return [
+      {
+        hands,
+        items: byItem,
+        total: stats(value.total),
+        game: stats(value.game),
+        net: net && isObj(value.net) ? { ...net, pPositive: num(value.net.pPositive) } : null,
+      },
+    ];
+  });
+  return {
+    id,
+    label: text(json.label) ?? id,
+    table: text(json.table),
+    game: game && gameEv !== null ? { evBb: gameEv, sdBb: num(game.sdBb) } : null,
+    items,
+    totalBb: num(perHand.totalBb),
+    horizons: [...horizons].sort((a, b) => a.hands - b.hands),
+  };
+}

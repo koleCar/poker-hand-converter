@@ -1,7 +1,7 @@
 /**
- * `/admin`: the accounts, one account's page and the feedback reports. Only
- * admins (`profiles.role = 'admin'`) see anything here. English, the source
- * locale.
+ * `/admin`: the accounts, one account's page, the feedback reports, the Pro
+ * waitlist and the All-in or Fold tables. Only admins (`profiles.role =
+ * 'admin'`) see anything here. English, the source locale.
  */
 
 const n = (value: number) => value.toLocaleString("en-GB");
@@ -9,7 +9,7 @@ const n = (value: number) => value.toLocaleString("en-GB");
 export const adminEn = {
   metaTitle: "Admin | Rail",
   menu: "Admin",
-  nav: { label: "Admin sections", users: "Users", reports: "Reports", waitlist: "Waitlist" },
+  nav: { label: "Admin sections", users: "Users", reports: "Reports", waitlist: "Waitlist", aof: "AoF" },
   denied: "Admins only.",
   signIn: "Sign in with an admin account to open this page.",
   loading: "Loading…",
@@ -153,5 +153,61 @@ export const adminEn = {
       mark: "Mark as",
     },
     setError: "The status was not saved.",
+  },
+
+  /** All-in or Fold (docs/AOF-DATA.md): `J` is all in (a jam, or a call of one), `F` a fold. */
+  aof: {
+    set: "Table set",
+    compareWith: "Compare with",
+    noCompare: "Nothing",
+    view: "Show",
+    views: { strategy: "Strategy", ev: "EV all-in", diff: "All-in − fold" },
+    spots: "Spots",
+    /** "CO", "BTN vs CO", "BB vs CO + SB": the actor, then who is all in before them. */
+    spot: (actor: string, against: readonly string[]) => (against.length === 0 ? actor : `${actor} vs ${against.join(" + ")}`),
+    grid: (spot: string) => `${spot}: every hand`,
+    cell: (name: string, value: string) => (value ? `${name}: ${value}` : name),
+    missingSpot: "Not in this table set.",
+    unreadable: "This table set could not be read.",
+    allIn: "All-in",
+    evAllIn: "EV all-in",
+    evFold: "EV fold",
+    allInMinusFold: "All-in − fold",
+    bonus: "Bonus",
+    reach: "Reach",
+    reachTitle: "How often a hand gets to this spot",
+    spotEv: "EV",
+    spotEvTitle: "What the player to act expects here, over every hand they hold (bb)",
+    delta: "Δ",
+    summary: {
+      unit: "bb/100",
+      avg: "Avg",
+      avgTitle: "The four seats' average: one player's win rate over every seat",
+      rake: "Rake",
+      rakeTitle: "Rake per player: the table's rake per 100 hands, shared by its four players",
+      bonus: "Bonus",
+      bonusTitle: "The part of the win rate that comes from the modelled bonuses, per player",
+      rakeback: "Rakeback",
+      rakebackTitle: "The part of the win rate that comes from rakeback, per player",
+    },
+    rewards: {
+      pick: "Rewards",
+      unit: "bb/100",
+      game: "Game",
+      gameTitle: "The poker result after rake, without rewards",
+      total: "Rewards",
+      net: "Net",
+      netTitle: "Game plus rewards",
+      hands: (count: number) => `${n(count)} hands`,
+      mean: "Mean",
+      p10: "p10",
+      p50: "p50",
+      p90: "p90",
+      hit: "Hit",
+      hitTitle: "Chance of at least one hit in these hands",
+      ahead: "Ahead",
+      aheadTitle: "Chance the net result (game plus rewards) is ahead after these hands",
+      totalsTitle: "Totals over these hands, in bb",
+    },
   },
 };
