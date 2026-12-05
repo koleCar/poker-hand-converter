@@ -6,7 +6,10 @@
  * ```
  * [table set ▾]  Compare with [nothing ▾]   [Strategy | EV all-in | All-in − fold]
  * bb/100   CO  BTN  SB  BB  Avg  Rake  Fees  Bonus  Rakeback  (the table set's summary)
- * [CO] [BTN] [BTN vs CO] [SB] … [BB vs CO + BTN + SB]          (the spots)
+ * CO   [open]                                                    (the spots: a row
+ * BTN  [open] [vs CO]                                             per seat to act, a
+ * SB   [open] [vs CO] [vs BTN]  [vs CO + BTN]                     column per seats all
+ * BB   [open] [vs CO] … [vs CO + BTN + SB]                        in before it; keys ?)
  * 13 x 13 grid of the spot                  the class pointed at or selected
  * rewards: per 100 hands, then per horizon
  * ```
@@ -37,14 +40,16 @@ import {
   CELL_DIGITS,
   cellValues,
   heatBackground,
-  jamShare,
   mixBackground,
   scaleOf,
-  spotGroups,
+  lineStep,
+  rowSpots,
+  spotInRow,
+  spotOrder,
   spotParts,
   type AofView,
 } from "./model";
-import { Signed } from "./Signed";
+import { AofSpotMatrix } from "./AofSpotMatrix";
 import adminStyles from "../admin.module.css";
 import styles from "./aof.module.css";
 
@@ -133,6 +138,8 @@ function AofBody({ rows }: { rows: AofRow[] }) {
   const [spot, setSpot] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
+  const [nudge, setNudge] = useState(0);
+  const [sheet, setSheet] = useState(false);
   const docs = useTableSets([setId, vsId]);
   const loadA = docs.get(setId);
   const loadB = docs.get(vsId);
@@ -159,6 +166,65 @@ function AofBody({ rows }: { rows: AofRow[] }) {
     setSetId(next);
     if (next === vsId || sizeOf(vsId) !== sizeOf(next)) setVsId(null);
   };
+
+  // The spot a seat's button or number key goes to: the seat's nearest spot,
+  // or its next one when it is the seat to act already.
+  const seatSpot = (seat: number): string | null => {
+    if (!setA || seat < 0 || seat >= setA.positions.length) return null;
+    const players = setA.positions.length;
+    if (seat !== spot.length) return spotInRow(spot, seat, players);
+    const row = rowSpots(players, seat);
+    return row[(row.indexOf(spot) + 1) % row.length] ?? null;
+  };
+  const goTo = (id: string | null) => {
+    if (id !== null && id !== spot && setA?.nodes.has(id)) setSpot(id);
+    else setNudge((n) => n + 1);
+  };
+
+  useEffect(() => {
+    if (!setA) return;
+    const players = setA.positions.length;
+    const order = spotOrder(players);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+      ) {
+        return;
+      }
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      const row = rowSpots(players, spot.length);
+      const inRow = row.indexOf(spot);
+      const inOrder = order.indexOf(spot);
+      const seat = spot.length;
+      let next: string | null | undefined;
+      if (/^[1-9]$/.test(key)) next = seatSpot(Number(key) - 1);
+      else if (key === "ArrowLeft") next = row[inRow - 1] ?? null;
+      else if (key === "ArrowRight") next = row[inRow + 1] ?? null;
+      else if (key === "ArrowUp") next = seat > 0 ? spotInRow(spot, seat - 1, players) : null;
+      else if (key === "ArrowDown") next = seat < players - 1 ? spotInRow(spot, seat + 1, players) : null;
+      else if (key === "f") next = lineStep(spot, "fold", players);
+      else if (key === "a" || key === "j") next = lineStep(spot, "allIn", players);
+      else if (key === "Backspace") next = lineStep(spot, "back", players);
+      else if (key === "Home") next = order[0] ?? null;
+      else if (key === "End") next = order[order.length - 1] ?? null;
+      else if (key === "n" || key === "]") next = order[inOrder + 1] ?? null;
+      else if (key === "p" || key === "[") next = order[inOrder - 1] ?? null;
+      else if (key === "Escape") {
+        if (sheet) setSheet(false);
+        else next = "";
+      } else if (key === "s" || key === "e" || key === "d") {
+        setView(key === "s" ? "strategy" : key === "e" ? "ev" : "diff");
+      } else if (key === "?") setSheet((open) => !open);
+      else return;
+      event.preventDefault();
+      if (next !== undefined) goTo(next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   return (
     <div className={styles.screen}>
@@ -208,6 +274,7 @@ function AofBody({ rows }: { rows: AofRow[] }) {
               </button>
             ))}
           </div>
+          {setA ? <ShortcutSheet positions={setA.positions} open={sheet} onOpen={setSheet} /> : null}
         </div>
       ) : null}
 
@@ -228,6 +295,8 @@ function AofBody({ rows }: { rows: AofRow[] }) {
           view={view}
           spot={spot}
           onSpot={setSpot}
+          onSeat={(seat) => goTo(seatSpot(seat))}
+          nudge={nudge}
           selected={selected}
           onSelect={setSelected}
           hovered={hovered}
@@ -236,6 +305,72 @@ function AofBody({ rows }: { rows: AofRow[] }) {
       )}
 
       {hasRewards ? <AofRewards tableId={setId} /> : null}
+    </div>
+  );
+}
+
+/** The "?" button and the list of the keys it opens. */
+function ShortcutSheet({
+  positions,
+  open,
+  onOpen,
+}: {
+  positions: readonly string[];
+  open: boolean;
+  onOpen: (open: boolean) => void;
+}) {
+  const t = useDict().admin.aof.keys;
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !box.current?.contains(event.target)) onOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open, onOpen]);
+
+  const rows: Array<[string[], string]> = [
+    [positions.map((_, seat) => String(seat + 1)), t.rows(positions)],
+    [["←", "→", "↑", "↓"], t.move],
+    [["F", "A"], t.line],
+    [["⌫"], t.back],
+    [["Esc"], t.first(positions[0] ?? "")],
+    [["N", "P"], t.step],
+    [["S", "E", "D"], t.views],
+    [["?"], t.sheet],
+  ];
+
+  return (
+    <div className={styles.help} ref={box}>
+      <button
+        type="button"
+        className={styles.helpButton}
+        aria-label={t.button}
+        title={t.button}
+        aria-expanded={open}
+        onClick={() => onOpen(!open)}
+      >
+        ?
+      </button>
+      {open ? (
+        <div className={styles.sheet} role="dialog" aria-label={t.title}>
+          <p className={styles.sheetTitle}>{t.title}</p>
+          {rows.map(([keys, text]) => (
+            <div key={text} className={styles.sheetRow}>
+              <span className={styles.sheetKeys}>
+                {keys.map((key) => (
+                  <kbd key={key} className={styles.key}>
+                    {key}
+                  </kbd>
+                ))}
+              </span>
+              <span>{text}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -255,6 +390,8 @@ function TableSetView({
   view,
   spot,
   onSpot,
+  onSeat,
+  nudge,
   selected,
   onSelect,
   hovered,
@@ -265,6 +402,8 @@ function TableSetView({
   view: AofView;
   spot: string;
   onSpot: (id: string) => void;
+  onSeat: (seat: number) => void;
+  nudge: number;
   selected: number | null;
   onSelect: (cls: number) => void;
   hovered: number | null;
@@ -286,39 +425,7 @@ function TableSetView({
   return (
     <>
       <AofSummary a={a} b={b} />
-      <div className={styles.spots} role="group" aria-label={t.spots}>
-        {spotGroups(a.positions).map((group) => (
-          <div key={group[0]} className={styles.spotGroup}>
-            {group.map((id) => {
-              const node = a.nodes.get(id) ?? null;
-              const share = node ? jamShare(node) : null;
-              const other = b?.nodes.get(id) ?? null;
-              const shareB = other ? jamShare(other) : null;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={id === spot ? `${styles.spot} ${styles.spotOn}` : styles.spot}
-                  aria-pressed={id === spot}
-                  disabled={!node}
-                  onClick={() => onSpot(id)}
-                >
-                  <span className={styles.spotName}>{spotName(id)}</span>
-                  <span className={styles.spotShare}>
-                    {share === null ? "—" : fmt.share(share)}
-                    {share !== null && shareB !== null ? (
-                      <>
-                        {" "}
-                        <Signed value={share - shareB} digits={3} text={fmt.shareDelta} />
-                      </>
-                    ) : null}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </div>
+      <AofSpotMatrix a={a} b={b} spot={spot} onSpot={onSpot} onSeat={onSeat} nudge={nudge} />
       {nodeA ? (
         <div className={nodeB ? `${styles.main} ${styles.mainCompare}` : styles.main}>
           <AofGrid

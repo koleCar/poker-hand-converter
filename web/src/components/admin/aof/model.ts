@@ -29,15 +29,6 @@ export function spotParts(id: string, positions: readonly string[]): { actor: st
   return { actor: positions[id.length] ?? "", against };
 }
 
-/**
- * The spots grouped by the player to act, in seat order: 4-max CO, then
- * BTN's two, SB's four, BB's seven; 3-max BTN, SB's two, BB's three.
- */
-export function spotGroups(positions: readonly string[]): string[][] {
-  const ids = aofNodeIds(positions.length);
-  return positions.map((_, seat) => ids.filter((id) => id.length === seat)).filter((group) => group.length > 0);
-}
-
 /** Summed over the classes the node has, each weighted by its combos (6, 4 or 12). */
 function weighted(node: AofNode, value: (hand: AofHand) => number): number | null {
   let combos = 0;
@@ -100,4 +91,75 @@ export function scaleOf(values: readonly CellValue[], floor: number): number {
   let max = floor;
   for (const value of values) if (value.shown !== null) max = Math.max(max, Math.abs(value.shown));
   return max;
+}
+
+/* ------------------------------------------------------------ the spot matrix */
+
+/** The seats all in before the actor, in seat order. */
+export function jammersOf(id: string): number[] {
+  return [...id].flatMap((action, seat) => (action === "J" ? [seat] : []));
+}
+
+/**
+ * The spots of each seat to act (rows, CO first at 4-max), in columns by how
+ * many seats are all in before it (open, vs 1, vs 2, vs 3), each column in
+ * seat order of the jammers: 4-max BB's row is
+ * `[[], [vs CO, vs BTN, vs SB], [vs CO + BTN, vs CO + SB, vs BTN + SB], [vs CO + BTN + SB]]`.
+ */
+export function spotRows(players: number): string[][][] {
+  const ids = aofNodeIds(players);
+  return Array.from({ length: players }, (_, seat) => {
+    const columns: string[][] = Array.from({ length: players }, () => []);
+    for (const id of ids) if (id.length === seat) columns[jammersOf(id).length].push(id);
+    for (const column of columns) column.sort(byJammers);
+    return columns;
+  });
+}
+
+function byJammers(x: string, y: string): number {
+  const a = jammersOf(x);
+  const b = jammersOf(y);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const d = (a[i] ?? -1) - (b[i] ?? -1);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/** Every spot in reading order: the matrix row by row. */
+export function spotOrder(players: number): string[] {
+  return spotRows(players).flatMap((row) => row.flat());
+}
+
+/** A seat's spots, left to right. */
+export const rowSpots = (players: number, seat: number): string[] => spotRows(players)[seat]?.flat() ?? [];
+
+/**
+ * The spot of `seat` nearest to `id` in the matrix: the same column (as many
+ * all in) and the same place in it where it has one, else the nearest column.
+ */
+export function spotInRow(id: string, seat: number, players: number): string {
+  const rows = spotRows(players);
+  const column = jammersOf(id).length;
+  const at = Math.max(0, rows[id.length]?.[column]?.indexOf(id) ?? 0);
+  const row = rows[seat] ?? [];
+  for (let d = 0; d < players; d += 1) {
+    for (const c of [column - d, column + d]) {
+      const ids = row[c];
+      if (ids && ids.length > 0) return ids[Math.min(at, ids.length - 1)];
+    }
+  }
+  return "";
+}
+
+/**
+ * The line keys: the seat to act folds (F) or goes all in (A), and back one
+ * seat (⌫). Null where there is no such spot: after the BB, or a fold that
+ * would give the BB a walk.
+ */
+export function lineStep(id: string, action: "fold" | "allIn" | "back", players: number): string | null {
+  if (action === "back") return id.length > 0 ? id.slice(0, -1) : null;
+  if (id.length >= players - 1) return null;
+  const next = id + (action === "fold" ? "F" : "J");
+  return aofNodeIds(players).includes(next) ? next : null;
 }
