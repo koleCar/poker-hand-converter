@@ -74,10 +74,13 @@ from 28 of the owner's own AoF Hold'em hands (PokerCraft export, 13 Nov and
   player started the next hand at 8 bb.
 - **3-handed play is common:** 15 of the 28 hands were dealt to 3 players (a
   4-max table with an empty seat). The 3-max tree (BTN, SB, BB) matters as
-  much as the 4-max one.
+  much as the 4-max one. It depends on the table: in the 85 hands of the
+  same day's later export (analysed outside the repo) the $1/$2
+  table played 15 of 26 hands 3-handed, the two $0.25/$0.50 tables 7 of 59
+  (12%).
 - **Unequal stacks happen** when a player cannot top up (4.295, 3.645, 7.64
   bb above); then a bigger stack can over-jam a short all-in, and the
-  uncalled part is returned (0.72 bb in hand AF1398688174). Rare; GTO Wizard
+  uncalled part is returned ($0.72, 0.36 bb, in hand AF1398688174). Rare; GTO Wizard
   covers it with 1,695 stack situations.
 - Hand pace at $1/$2: a hand every 5 to 20 seconds per table.
 - The hand histories use GG's normal layout (`Poker Hand #AF…`,
