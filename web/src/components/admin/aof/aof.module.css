@@ -122,12 +122,7 @@
 
 /* ------------------------------------------------------------ spots */
 
-.spots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-}
-
+/* Chips in a row (the rewards' tiers). */
 .spotGroup {
   display: flex;
   flex-wrap: wrap;
@@ -189,6 +184,294 @@
 .spotOn .spotShare,
 .spotOn .spotShare span {
   color: inherit;
+}
+
+/* ------------------------------------------------------------ spot matrix */
+
+/* A row per seat to act, a column per number of seats all in before it. */
+.matrix {
+  display: grid;
+  justify-content: start;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1);
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.matrixRow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  border-radius: var(--radius-3);
+  transition: background var(--dur-2) var(--ease-standard);
+}
+
+.matrixRowOn {
+  background: var(--surface-inset);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.matrixSeat {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--space-2);
+  margin-inline-start: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  transition:
+    background var(--dur-2) var(--ease-standard),
+    color var(--dur-2) var(--ease-standard);
+}
+
+.matrixSeat:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.matrixSeat:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.matrixSeat b {
+  min-inline-size: 3ch;
+  font-weight: var(--font-weight-semibold);
+  text-align: start;
+}
+
+.matrixRowOn .matrixSeat {
+  color: var(--text-primary);
+}
+
+.matrixCell {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.chip {
+  display: grid;
+  gap: 1px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-2) var(--ease-standard),
+    background var(--dur-2) var(--ease-standard);
+}
+
+.chip:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--surface-hover);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.chip:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.chipOn,
+.chipOn:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--surface-selected);
+  color: var(--text-on-selected);
+}
+
+.chipName {
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.chipShare {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* On the selected spot's fill, the share and its difference take its ink. */
+.chipOn .chipShare,
+.chipOn .chipShare span {
+  color: inherit;
+}
+
+/* A key printed beside a seat: faint, clear while the pointer is on the matrix. */
+.key {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 18px;
+  block-size: 18px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-default);
+  border-block-end-width: 2px;
+  border-radius: var(--radius-1);
+  background: var(--surface-inset);
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.matrix .key {
+  opacity: 0.5;
+  transition: opacity var(--dur-2) var(--ease-standard);
+}
+
+.matrix:hover .key,
+.matrix:focus-within .key {
+  opacity: 1;
+}
+
+/* A key that does nothing here: the spot shown shakes (two names, so a repeat replays). */
+@keyframes nudge0 {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-3px);
+  }
+
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes nudge1 {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  25% {
+    transform: translateX(-3px);
+  }
+
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+.nudge0 {
+  animation: nudge0 220ms var(--ease-standard);
+}
+
+.nudge1 {
+  animation: nudge1 220ms var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nudge0,
+  .nudge1 {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------ shortcuts */
+
+.help {
+  position: relative;
+  margin-inline-start: auto;
+}
+
+.helpButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 30px;
+  block-size: 30px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-2) var(--ease-standard),
+    color var(--dur-2) var(--ease-standard),
+    background var(--dur-2) var(--ease-standard);
+}
+
+.helpButton:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.helpButton:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.helpButton[aria-expanded="true"] {
+  border-color: var(--accent-border);
+  background: var(--surface-selected);
+  color: var(--text-on-selected);
+}
+
+.sheet {
+  position: absolute;
+  z-index: var(--z-menu);
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  display: grid;
+  inline-size: min(420px, 90vw);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-4);
+  background: var(--surface-raised-2);
+  box-shadow: var(--shadow-2);
+}
+
+.sheetTitle {
+  margin: 0;
+  padding: var(--space-2) 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.sheetRow {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-block-start: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.sheetKeys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
 }
 
 /* ------------------------------------------------------------ grid + panel */
