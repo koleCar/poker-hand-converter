@@ -68,13 +68,20 @@ function expandHome(p) {
   return p.startsWith("~/") ? join(homedir(), p.slice(2)) : p;
 }
 
+/** Every .txt under the given files and folders, folders searched recursively
+ * (the sample grows one export folder at a time; hands are deduplicated by id). */
 function handFiles(spec) {
   const files = [];
+  const walk = (dir) => {
+    for (const f of readdirSync(dir).sort()) {
+      const path = join(dir, f);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.txt$/i.test(f)) files.push(path);
+    }
+  };
   for (const part of spec.split(",").map((s) => expandHome(s.trim())).filter(Boolean)) {
-    const st = statSync(part);
-    if (st.isDirectory()) {
-      for (const f of readdirSync(part).sort()) if (/\.txt$/i.test(f)) files.push(join(part, f));
-    } else files.push(part);
+    if (statSync(part).isDirectory()) walk(part);
+    else files.push(part);
   }
   return files;
 }
