@@ -7,13 +7,17 @@
 //! that plain dialect and outranks it (0.95) only where GG prints what the
 //! generic reader gets wrong or has no policy for: Rush & Cash, GG's own
 //! tournament header (`Level7 (150/300)` after a free-text name), the
-//! non-Hold'em products, all-in insurance.
+//! non-Hold'em products, all-in insurance - and All-in or Fold, whose `AF`
+//! id is the only thing in its text that names GG.
 //!
 //! GG specifics read here: anonymised players with the observer named `Hero`,
 //! a `Dealt to` line for every seat, EV cashout and all-in insurance (two
 //! different products), four widths of fee line, `*** FIRST FLOP ***`
 //! runouts and `Hand was run two times`, the bare `straddle` verb whose amount
-//! is the street total, short deck's `button blind`, house cash drops.
+//! is the street total, short deck's `button blind`, house cash drops. All-in
+//! or Fold is an ordinary cash hand with a bare `Total pot`: GG's fixed fee
+//! per player per hand is charged outside the pot and not printed, so the
+//! hand's fees are zero.
 //!
 //! Patterns are the TypeScript source verbatim (a test holds them to
 //! `ggpoker.ts`). The buy-in token's trailing `(?=\s|$)` is matched as a
@@ -68,6 +72,7 @@ fn product_for(prefix: &str) -> Option<&'static str> {
         "OM" | "PL" => "Omaha",
         "SG" => "Spin & Gold",
         "BR" => "Battle Royale",
+        "AF" => "All-in or Fold",
         _ => return None,
     })
 }
@@ -115,8 +120,9 @@ static ANY_HEADER: LazyLock<Regex> =
     crate::js_regex_lazy!(r"(?:^|[\r\n])(?:GG\s*)?Poker Hand #", "");
 static GG_TOURNAMENT: LazyLock<Regex> =
     crate::js_regex_lazy!(r"-\s*Level\s*(?:[IVXLCDM]+|\d+)\s*\(", "");
+/// All-in or Fold (`AF`) is claimed by this alone: it prints no fee column.
 static GG_PRODUCT: LazyLock<Regex> = crate::js_regex_lazy!(
-    r"(?:^|[\r\n])(?:GG\s*)?Poker Hand #(?:RC|TM|SD|OM|PL|SG|BR)",
+    r"(?:^|[\r\n])(?:GG\s*)?Poker Hand #(?:RC|TM|SD|OM|PL|SG|BR|AF)",
     "i"
 );
 
@@ -423,14 +429,17 @@ fn parse_one_hand(raw: &str, ctx: &SiteParserContext<'_>) -> Result<PhfHand, Par
     if let Some(refusal) = unsupported_variant_skip(&header.game.label, GGPOKER_VARIANTS) {
         return Err(refusal.into());
     }
-    // All-in-or-Fold's `*** PREFLOP ***` layout: one unverified sample.
+    // The `*** PREFLOP ***` layout of one unverified sample (fixture 33, AoF
+    // Omaha). Real All-in or Fold Hold'em hands (fixtures 36-38) use the
+    // ordinary layout and are read like any GG cash hand.
     if matches_at_line_start(&PREFLOP_MARKER, text) {
         return Err(skip(
             SkipReason::UnsupportedFormat,
-            "This hand uses the All-in-or-Fold street layout - a `*** PREFLOP ***` marker and no \
-             flop marker - which no verified GGPoker export in the corpus writes. The board would \
-             have to come from the SUMMARY block rather than from the deal, so the hand is \
-             refused rather than reconstructed.",
+            "This hand uses a `*** PREFLOP ***` street marker and no flop marker, which no \
+             verified GGPoker export writes (real All-in or Fold hands use the usual `*** HOLE \
+             CARDS ***` and `*** FLOP ***` markers). The board would have to come from the \
+             SUMMARY block rather than from the deal, so the hand is refused rather than \
+             reconstructed.",
         ));
     }
     if ctx.options.cash_only && header.tournament.is_some() {

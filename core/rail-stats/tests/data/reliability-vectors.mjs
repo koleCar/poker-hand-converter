@@ -22,9 +22,9 @@
 //   operation R2.5 adds to `JsNumber`.
 //
 // Checked before writing: every interval is within 1e-9 percentage points
-// of `lib/analysis/reports.ts`'s `wilsonInterval` (an independent
-// implementation of the textbook form), and the level is `ok` exactly when
-// R2.4's `full` says so.
+// of `wilsonInterval` below (an independent implementation of the textbook
+// form, kept here since `lib/analysis/reports.ts` dropped it in 6fc5d651),
+// and the level is `ok` exactly when R2.4's `full` says so.
 //
 // Deterministic: rerunning it rewrites the same file as long as the inputs,
 // the definitions and the TypeScript are the same.
@@ -45,7 +45,6 @@ const bundle = await esbuild.build({
       export { COUNTER_KEYS, MONEY_KEYS } from "./web/src/lib/stats/types.ts";
       export { compileStats, showStat, statRate } from "./web/src/lib/stats/display.ts";
       export { OPACITY_FLOOR, WILSON_Z, sampleReliability, wilson } from "./web/src/lib/stats/reliability.ts";
-      export { wilsonInterval } from "./web/src/lib/analysis/reports.ts";
     `,
     resolveDir: ROOT,
     loader: "ts",
@@ -67,7 +66,6 @@ const {
   WILSON_Z,
   sampleReliability,
   wilson,
-  wilsonInterval,
 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
 
 const OUT = process.env.RELIABILITY_OUT ?? join(ROOT, "core/rail-stats/tests/data/reliability-vectors.json");
@@ -90,7 +88,22 @@ const below = (n) => Math.floor(random() * n);
 
 const str = (x) => (x === null ? "" : Object.is(x, -0) ? "-0" : String(x));
 
-/** Within 1e-9 percentage points of the textbook form in `reports.ts` (fractions). */
+/**
+ * The textbook Wilson score interval, in fractions: `lib/analysis/reports.ts`'s
+ * `wilsonInterval` as it was before 6fc5d651 removed it with the test-only
+ * report code.
+ */
+function wilsonInterval(made, n, z) {
+  if (!Number.isFinite(made) || !Number.isFinite(n) || n <= 0) return null;
+  const p = Math.min(Math.max(made / n, 0), 1);
+  const z2 = z * z;
+  const denominator = 1 + z2 / n;
+  const centre = (p + z2 / (2 * n)) / denominator;
+  const spread = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denominator;
+  return { low: Math.max(0, centre - spread), high: Math.min(1, centre + spread) };
+}
+
+/** Within 1e-9 percentage points of the textbook form above (fractions). */
 function checkAgainstReports(where, made, n, interval) {
   const theirs = wilsonInterval(made, n, WILSON_Z);
   if (interval === null || theirs === null) {

@@ -1,0 +1,101 @@
+{
+  "format": "rail-stats-golden/1",
+  "hands": [
+    {
+      "handId": "AF1398802668",
+      "index": 0,
+      "phf": "4d61f2cbcd9899552078ffaf26a110c8d8b17d4c0ed1aa8a035aeee2c018fd55",
+      "rows": "97de41c1f83b945b9d8180bd63fe0065cb74083ccaf27d08e10719ecf0d6c08a",
+      "seats": [
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "handId": "AF1398802655",
+      "index": 1,
+      "phf": "6d1a55bc87e07c23751259fa83247b63f4b7189bdf75d5779f099a8c1a0dc159",
+      "rows": "22be811b2dcf8c6ce2fca51f8179a33544039c87537ea646d9b67b3236bf92b9",
+      "seats": [
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "handId": "AF1398802416",
+      "index": 2,
+      "phf": "3c5536ed31dd746326f7afa238781653d6b4533a7d5fa18a380e2952b114906a",
+      "rows": "d9d3fb6b9117223577ea07e38303409fc0a19cf822dc0cb7952b90568ff3207d",
+      "seats": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "handId": "AF1398802403",
+      "index": 3,
+      "phf": "db99d5e4a3688896e0cc56a414637768a06f4bd1f7aa9cddc6346b0474e2b858",
+      "rows": "346f53047f2532248d06aa55f5573eaa022c64449f199a3367b1a923518e615e",
+      "seats": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "handId": "AF1398802372",
+      "index": 4,
+      "phf": "5a57513f915dc85c5e60a6c7e8019fc9f8b7013b8558707729a100469f647025",
+      "rows": "27abe70e54cc4a40aa5a8e80dad1c8c6609f9b45180f7e2f7904a0b9489b71ab",
+      "seats": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  ],
+  "input": {
+    "bytes": 4661,
+    "path": "fixtures/samples/ggpoker/37-pokercraft-cash-aof-GG20261205-1533 - AFHPurple37 - 0.25 - 0.5 - 4max.txt",
+    "sha256": "680b9f747956ac5839ae810ca74221fe60a7f302de1ac748a68c7b01d02e9833"
+  },
+  "rows": 18,
+  "statsVersion": "stats/2",
+  "totals": {
+    "call_steal": 4,
+    "contributed": 3750,
+    "flop_seen": 9,
+    "fold_to_steal": 1,
+    "fold_to_steal_opp": 6,
+    "four_bet_opp": 1,
+    "hands": 18,
+    "limp_opp": 10,
+    "pfr": 5,
+    "pfr_opp": 17,
+    "rfi": 4,
+    "rfi_opp": 10,
+    "river_seen": 9,
+    "squeeze_opp": 2,
+    "steal": 4,
+    "steal_opp": 10,
+    "three_bet": 1,
+    "three_bet_opp": 6,
+    "three_bet_vs_steal": 1,
+    "turn_seen": 9,
+    "vpip": 9,
+    "vpip_opp": 17,
+    "won": 3750,
+    "wsd": 5,
+    "wsd_opp": 9,
+    "wtsd": 9,
+    "wtsd_opp": 9,
+    "wwsf": 5,
+    "wwsf_opp": 9
+  }
+}

@@ -1,0 +1,93 @@
+Poker Hand #AF1398813201: Hold'em No Limit ($0.25/$0.5) - 2026/12/05 16:43:16
+Table 'AFHPurple10' 4-max Seat #4 is the button
+Seat 1: Player1 ($4 in chips)
+Seat 2: Player2 ($4 in chips)
+Seat 3: Hero ($4 in chips)
+Seat 4: Player3 ($4 in chips)
+Player1: posts small blind $0.25
+Player2: posts big blind $0.5
+*** HOLE CARDS ***
+Dealt to Player1 
+Dealt to Player2 
+Dealt to Hero [2s 9d]
+Dealt to Player3 
+Hero: folds
+Player3: folds
+Player1: raises $3.5 to $4 and is all-in
+Player2: calls $3.5 and is all-in
+Player1: shows [6d 7s]
+Player2: shows [Qd 9s]
+*** FLOP *** [Ad 4c 6h]
+*** TURN *** [Ad 4c 6h] [Kh]
+*** RIVER *** [Ad 4c 6h Kh] [8c]
+*** SHOWDOWN ***
+Player1 collected $8 from pot
+*** SUMMARY ***
+Total pot $8
+Board [Ad 4c 6h Kh 8c]
+Seat 1: Player1 (small blind) showed [6d 7s] and won ($8) with a pair of Sixes
+Seat 2: Player2 (big blind) showed [Qd 9s] and lost with Ace high
+Seat 3: Hero folded before Flop (didn't bet)
+Seat 4: Player3 (button) folded before Flop (didn't bet)
+
+
+Poker Hand #AF1398813044: Hold'em No Limit ($0.25/$0.5) - 2026/12/05 16:40:24
+Table 'AFHPurple10' 4-max Seat #3 is the button
+Seat 1: Player1 ($4 in chips)
+Seat 2: Player2 ($4 in chips)
+Seat 3: Hero ($4 in chips)
+Seat 4: Player3 ($4 in chips)
+Player3: posts small blind $0.25
+Player1: posts big blind $0.5
+*** HOLE CARDS ***
+Dealt to Player1 
+Dealt to Player2 
+Dealt to Hero [Th 6h]
+Dealt to Player3 
+Player2: folds
+Hero: folds
+Player3: folds
+Uncalled bet ($0.25) returned to Player1
+*** SHOWDOWN ***
+Player1 collected $0.5 from pot
+*** SUMMARY ***
+Total pot $0.5
+Seat 1: Player1 (big blind) collected ($0.5)
+Seat 2: Player2 folded before Flop (didn't bet)
+Seat 3: Hero (button) folded before Flop (didn't bet)
+Seat 4: Player3 (small blind) folded before Flop
+
+
+Poker Hand #AF1398812758: Hold'em No Limit ($0.25/$0.5) - 2026/12/05 16:35:15
+Table 'AFHPurple10' 4-max Seat #3 is the button
+Seat 1: Player1 ($4 in chips)
+Seat 2: Player2 ($4 in chips)
+Seat 3: Hero ($4 in chips)
+Seat 4: Player3 ($4 in chips)
+Player3: posts small blind $0.25
+Player1: posts big blind $0.5
+*** HOLE CARDS ***
+Dealt to Player1 
+Dealt to Player2 
+Dealt to Hero [6s 7s]
+Dealt to Player3 
+Player2: folds
+Hero: raises $3.5 to $4 and is all-in
+Player3: calls $3.75 and is all-in
+Player1: folds
+Hero: shows [6s 7s]
+Player3: shows [6c 9c]
+*** FLOP *** [8s 3s 4s]
+*** TURN *** [8s 3s 4s] [9d]
+*** RIVER *** [8s 3s 4s 9d] [7h]
+*** SHOWDOWN ***
+Hero collected $8.5 from pot
+*** SUMMARY ***
+Total pot $8.5
+Board [8s 3s 4s 9d 7h]
+Seat 1: Player1 (big blind) folded before Flop
+Seat 2: Player2 folded before Flop (didn't bet)
+Seat 3: Hero (button) showed [6s 7s] and won ($8.5) with a flush Eight high
+Seat 4: Player3 (small blind) showed [6c 9c] and lost with a pair of Nines
+
+

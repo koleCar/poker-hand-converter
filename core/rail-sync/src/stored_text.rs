@@ -373,8 +373,9 @@ mod tests {
                 .iter()
                 .filter(|phf| verified_standard_text(phf).is_some())
                 .count();
-            // Two of the GG folder's hands re-read with a different warning
-            // (one is a `standard` hand): kept as PHF.
+            // Up to two of the GG folder's hands re-read with a different
+            // warning: kept as PHF. (Fixture 33's `standard` hand was one of
+            // them until `ggpoker` began claiming, and refusing, it.)
             assert!(
                 verified + 2 >= hands.len(),
                 "{folder}: {verified} of {}",

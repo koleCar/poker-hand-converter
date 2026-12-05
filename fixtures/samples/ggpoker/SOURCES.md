@@ -8,6 +8,8 @@ this repo (now fixed repo-wide via `.gitattributes` marking `fixtures/**` as `-t
 not "clean up" or re-save any file in this directory through an editor that might normalize line
 endings — these are byte-exact copies of real exports and must stay that way even though, in this
 particular directory's case, that byte-exactness happens to already coincide with plain LF ASCII.
+Files 36-38 (added 2026-12-05) are plain LF ASCII too, but they are anonymised excerpts of real
+exports rather than byte-exact copies; see their section.
 
 ## Files 01-10: in-repo verified export (primary ground truth)
 
@@ -111,7 +113,37 @@ three files is flagged as **unverified** in `ggpoker.md` rather than asserted as
 **Do not use `33`/`34` as evidence for a sixth hand-id prefix or a `*** PREFLOP ***` marker without
 independent confirmation from a real capture.**
 
-## What is still NOT covered by any of these 35 files
+## Files 36-38: All-in or Fold Hold'em, real exports (anonymised excerpts)
+
+Cut from three real GGPoker hand-history files exported from PokerCraft on 2026-12-05 (85 hands of
+AoF Hold'em, 4-max fixed tables, 8 bb stacks, no ante). They settle what files 33-35 could not:
+the `#AF` hand-id prefix is real, and a real AoF Hold'em hand uses the ordinary cash layout
+(`*** HOLE CARDS ***`, `*** FLOP ***`, `*** TURN ***`, `*** RIVER ***`, `*** SHOWDOWN ***`), with no
+`*** PREFLOP ***` marker.
+
+**Not byte-exact copies.** Each file keeps the export's bytes for the hands it holds (ASCII, LF,
+newest hand first, two blank lines after every hand) with two changes: only the hands listed below
+are kept, and every opponent's id is replaced with `Player1`, `Player2`, ... in order of first
+seat line (the observer stays `Hero`, as GG writes it). Hand ids, times, table names, stacks, cards
+and amounts are untouched.
+
+| file | source export | hands | what it demonstrates |
+|---|---|---|---|
+| `36-pokercraft-cash-aof-GG20261205-1533 - AFHPurple10 - 0.25 - 0.5 - 4max.txt` | `GG20261205-1533 - AFHPurple10 - 0.25 - 0.5 - 4max.txt` (32 hands) | AF1398813201, AF1398813044, AF1398812758 | 4-handed $0.25/$0.50. Hero folds and the blinds go to showdown; a fold-around walk to the big blind; Hero's button all-in called by the small blind. |
+| `37-pokercraft-cash-aof-GG20261205-1533 - AFHPurple37 - 0.25 - 0.5 - 4max.txt` | `GG20261205-1533 - AFHPurple37 - 0.25 - 0.5 - 4max.txt` (27 hands) | AF1398802668, AF1398802655, AF1398802416, AF1398802403, AF1398802372 | 3-handed hands (seat 1 empty): Hero's small-blind all-in called and lost, and a walk to Hero's big blind. A split pot. A three-way all-in to showdown. A stack above the buy-in ($11.93) re-shoving over a $4 all-in, the excess returned. |
+| `38-pokercraft-cash-aof-GG20261205-1334 - AFHSilver5 - 1 - 2 - 4max.txt` | `GG20261205-1334 - AFHSilver5 - 1 - 2 - 4max.txt` (26 hands) | AF1398688203, AF1398688174, AF1398688164, AF1398688155 | $1/$2. A 3-handed three-way all-in Hero wins. A short stack all-in called by a covering stack with a plain `calls` (not all-in); a re-shove with $0.72 returned. Hands 155, 164 and 174 are consecutive for `Player1`. |
+
+**The AoF fee is not in the hand history.** GG charges every player dealt in a fixed fee per hand
+(rake + AoF Jackpot + All-In Fortune: 0.14 bb at $0.25/$0.50, 0.15 bb = $0.30 at $1/$2). None of
+the 85 hands prints it: the SUMMARY has a bare `Total pot $X`, the winner collects the whole pot,
+and there is no `Rake`, `Jackpot` or `Fortune` column. It shows only in the next hand's starting
+stack of a player below the buy-in, which file 38 keeps: `Player1` starts hand 155 with $8.59, posts
+the $1 small blind and folds, and starts hand 164 with $7.29 ($0.30 less); he wins $15.58 there and
+starts hand 174 with $15.28. A stack GG tops up or trims to the buy-in between hands (almost every
+stack in these files) shows nothing. No hand in the 85 has run-it-twice, EV Cashout, All-in
+Insurance, a Fortune or jackpot line, or chat.
+
+## What is still NOT covered by any of these 38 files
 
 - **Any real Natural8, BestPoker, or ClubGG hand history file.** See `ggpoker.md` §1 and §13 for:
   (a) a real ClubGG header+table-name pair recovered from a PokerTracker forum bug report (quoted,

@@ -1,0 +1,154 @@
+Poker Hand #AF1398802668: Hold'em No Limit ($0.25/$0.5) - 2026/12/05 16:42:50
+Table 'AFHPurple37' 4-max Seat #2 is the button
+Seat 2: Player1 ($4 in chips)
+Seat 3: Hero ($4 in chips)
+Seat 4: Player2 ($4 in chips)
+Hero: posts small blind $0.25
+Player2: posts big blind $0.5
+*** HOLE CARDS ***
+Dealt to Player1 
+Dealt to Hero [5c Qc]
+Dealt to Player2 
+Player1: folds
+Hero: raises $3.5 to $4 and is all-in
+Player2: calls $3.5 and is all-in
+Hero: shows [5c Qc]
+Player2: shows [6c Tc]
+*** FLOP *** [2d 6d Td]
+*** TURN *** [2d 6d Td] [Jd]
+*** RIVER *** [2d 6d Td Jd] [4c]
+*** SHOWDOWN ***
+Player2 collected $8 from pot
+*** SUMMARY ***
+Total pot $8
+Board [2d 6d Td Jd 4c]
+Seat 2: Player1 (button) folded before Flop (didn't bet)
+Seat 3: Hero (small blind) showed [5c Qc] and lost with Queen high
+Seat 4: Player2 (big blind) showed [6c Tc] and won ($8) with two pair, Tens and Sixes
+
+
+Poker Hand #AF1398802655: Hold'em No Limit ($0.25/$0.5) - 2026/12/05 16:42:36
+Table 'AFHPurple37' 4-max Seat #4 is the button
+Seat 2: Player1 ($4 in chips)
+Seat 3: Hero ($4 in chips)
+Seat 4: Player2 ($4 in chips)
+Player1: posts small blind $0.25
+Hero: posts big blind $0.5
+*** HOLE CARDS ***
+Dealt to Player1 
+Dealt to Hero [Ks 9s]
+Dealt to Player2 
+Player2: folds
+Player1: folds
+Uncalled bet ($0.25) returned to Hero
+*** SHOWDOWN ***
+Hero collected $0.5 from pot
+*** SUMMARY ***
+Total pot $0.5
+Seat 2: Player1 (small blind) folded before Flop
+Seat 3: Hero (big blind) collected ($0.5)
+Seat 4: Player2 (button) folded before Flop (didn't bet)
+
+
+Poker Hand #AF1398802416: Hold'em No Limit ($0.25/$0.5) - 2026/12/05 16:35:57
+Table 'AFHPurple37' 4-max Seat #4 is the button
+Seat 1: Player3 ($4 in chips)
+Seat 2: Player1 ($4 in chips)
+Seat 3: Hero ($4 in chips)
+Seat 4: Player2 ($4 in chips)
+Player3: posts small blind $0.25
+Player1: posts big blind $0.5
+*** HOLE CARDS ***
+Dealt to Player3 
+Dealt to Player1 
+Dealt to Hero [Qd 5s]
+Dealt to Player2 
+Hero: folds
+Player2: raises $3.5 to $4 and is all-in
+Player3: calls $3.75 and is all-in
+Player1: folds
+Player2: shows [Qs Ac]
+Player3: shows [Ad Qh]
+*** FLOP *** [Tc 5h 9h]
+*** TURN *** [Tc 5h 9h] [3d]
+*** RIVER *** [Tc 5h 9h 3d] [9d]
+*** SHOWDOWN ***
+Player3 collected $4.25 from pot
+Player2 collected $4.25 from pot
+*** SUMMARY ***
+Total pot $8.5
+Board [Tc 5h 9h 3d 9d]
+Seat 1: Player3 (small blind) showed [Ad Qh] and won ($4.25) with a pair of Nines
+Seat 2: Player1 (big blind) folded before Flop
+Seat 3: Hero folded before Flop (didn't bet)
+Seat 4: Player2 (button) showed [Qs Ac] and won ($4.25) with a pair of Nines
+
+
+Poker Hand #AF1398802403: Hold'em No Limit ($0.25/$0.5) - 2026/12/05 16:35:35
+Table 'AFHPurple37' 4-max Seat #3 is the button
+Seat 1: Player3 ($4 in chips)
+Seat 2: Player1 ($4 in chips)
+Seat 3: Hero ($4 in chips)
+Seat 4: Player2 ($4 in chips)
+Player2: posts small blind $0.25
+Player3: posts big blind $0.5
+*** HOLE CARDS ***
+Dealt to Player3 
+Dealt to Player1 
+Dealt to Hero [Ah As]
+Dealt to Player2 
+Player1: folds
+Hero: raises $3.5 to $4 and is all-in
+Player2: calls $3.75 and is all-in
+Player3: calls $3.5 and is all-in
+Hero: shows [Ah As]
+Player2: shows [8d Td]
+Player3: shows [Ac Qs]
+*** FLOP *** [6d 8s 6c]
+*** TURN *** [6d 8s 6c] [9c]
+*** RIVER *** [6d 8s 6c 9c] [2c]
+*** SHOWDOWN ***
+Hero collected $12 from pot
+*** SUMMARY ***
+Total pot $12
+Board [6d 8s 6c 9c 2c]
+Seat 1: Player3 (big blind) showed [Ac Qs] and lost with a pair of Sixes
+Seat 2: Player1 folded before Flop (didn't bet)
+Seat 3: Hero (button) showed [Ah As] and won ($12) with two pair, Aces and Sixes
+Seat 4: Player2 (small blind) showed [8d Td] and lost with two pair, Eights and Sixes
+
+
+Poker Hand #AF1398802372: Hold'em No Limit ($0.25/$0.5) - 2026/12/05 16:34:38
+Table 'AFHPurple37' 4-max Seat #1 is the button
+Seat 1: Player3 ($4 in chips)
+Seat 2: Player1 ($11.93 in chips)
+Seat 3: Hero ($4 in chips)
+Seat 4: Player2 ($4 in chips)
+Player1: posts small blind $0.25
+Hero: posts big blind $0.5
+*** HOLE CARDS ***
+Dealt to Player3 
+Dealt to Player1 
+Dealt to Hero [Th Js]
+Dealt to Player2 
+Player2: folds
+Player3: raises $3.5 to $4 and is all-in
+Player1: raises $7.93 to $11.93 and is all-in
+Hero: folds
+Uncalled bet ($7.93) returned to Player1
+Player1: shows [8h Kh]
+Player3: shows [Qd 9d]
+*** FLOP *** [4s 3d Qc]
+*** TURN *** [4s 3d Qc] [Ac]
+*** RIVER *** [4s 3d Qc Ac] [3s]
+*** SHOWDOWN ***
+Player3 collected $8.5 from pot
+*** SUMMARY ***
+Total pot $8.5
+Board [4s 3d Qc Ac 3s]
+Seat 1: Player3 (button) showed [Qd 9d] and won ($8.5) with two pair, Queens and Threes
+Seat 2: Player1 (small blind) showed [8h Kh] and lost with a pair of Threes
+Seat 3: Hero (big blind) folded before Flop
+Seat 4: Player2 folded before Flop (didn't bet)
+
+
