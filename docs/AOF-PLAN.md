@@ -45,6 +45,10 @@ histories).
   rewards. The 4-max 8-8-8-8 solution (`Cash4mGeneral_4mGGAIorFoldcEV`) was
   captured 2026-12-05: 14 spots in `~/Projects/gtow-dumps/aof/` (raw dump and
   `gtow-4max-8bb.rail-aof.json`; converter `~/Projects/gtow-dumps/bin/aof_convert.py`).
+  Our solver's evaluation of them (4 billion deals, no rewards) finds a
+  best-response gain of only 0.00007 bb a hand over all seats: for chips they
+  are an equilibrium. Seat EVs: CO +0.193, BTN +0.252, SB −0.113, BB −0.332 bb
+  a hand; all in 28.7 / 28.2 / 38.4 / 23.9 % of hands.
   Jam/call share of all hands per spot:
 
   | spot | CO | BTN (F) | BTN vs CO | SB (FF) | SB vs BTN | SB vs CO | SB vs CO+BTN |
@@ -121,7 +125,7 @@ positive on their own.
 | A3 | GTOW's tables evaluated: as they are (validation) and with GG's rewards (what they leave behind) | lead | waits on A2 |
 | A4 | Our tables, 4-max and 3-max: Fortune per all-in + AoF Jackpot per showdown + leaderboard per point | lead | waits on A2 |
 | A5 | Rewards per N hands for every stake and tier | lead | first pass done (above) |
-| A6 | Admin page `/admin/aof` + table `aof_tables` (admins only) | web agent | running |
+| A6 | Admin page `/admin/aof` + table `aof_tables` (admins only) | web agent | built on `aof/admin` (not pushed); Ocean Rewards tier picker in progress |
 | A7 | Population and exploits: AoF hand histories → what the field does per spot → best response against it, and how big the field's mistakes must be to beat the fees | lead | needs AoF parsing and the owner's hands |
 | A8 | Live test: a fixed sample at one stake, compared with the model | owner | after A4, A7 |
 

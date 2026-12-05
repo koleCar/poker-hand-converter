@@ -206,40 +206,46 @@ function stakeDoc(cfg, stake, rates, opts, r) {
     return t;
   };
 
+  const share = (arr) => Math.round((arr.filter((x) => x > 0).length / arr.length) * 1e4) / 1e4;
+  const constant = (x) => ({ mean: r2(x), p10: r2(x), p50: r2(x), p90: r2(x) });
+
   const horizons = (opts.horizons ?? HORIZONS).map((n) => {
     const jack = new Float64Array(opts.trials);
     const fort = new Float64Array(opts.trials);
     const game = new Float64Array(opts.trials);
-    const netByTier = cfg.tiers.map(() => new Float64Array(opts.trials));
+    // the rewards' total (fees included) and game + total, without rakeback
+    const total = new Float64Array(opts.trials);
+    const net = new Float64Array(opts.trials);
     let anyJack = 0;
-    let anyMega = 0;
+    const fixed = -n * feeTotal + n * sd * lam;
     for (let t = 0; t < opts.trials; t += 1) {
       const hits = r.poisson(n * jh);
       if (hits > 0) anyJack += 1;
       jack[t] = hits * jackpotBb;
       fort[t] = fortuneDraw(n);
       game[t] = n * rates.chipEvBbPerHand + Math.sqrt(n) * rates.sdBbPerHand * r.normal();
-      const fixed = -n * feeTotal + n * sd * lam;
-      tiers.forEach((tier, i) => {
-        const rb = (n * (tier.rakebackBb[0] + tier.rakebackBb[1])) / 2;
-        netByTier[i][t] = game[t] + fixed + jack[t] + fort[t] + rb;
-      });
+      total[t] = fixed + jack[t] + fort[t];
+      net[t] = game[t] + total[t];
     }
     // chance of at least one Mega Fortune
-    anyMega = 1 - Math.exp(-n * a * fortune.hitPerAllIn * fortune.megaWeight);
+    const anyMega = 1 - Math.exp(-n * a * fortune.hitPerAllIn * fortune.megaWeight);
     return {
       hands: n,
       items: {
-        fees: { mean: r2(-n * feeTotal), p10: r2(-n * feeTotal), p50: r2(-n * feeTotal), p90: r2(-n * feeTotal), pAny: null },
+        fees: { ...constant(-n * feeTotal), pAny: null },
         "aof-jackpot": { ...stats(jack), pAny: Math.round((anyJack / opts.trials) * 1e4) / 1e4, hitsMean: r2(n * jh) },
         fortune: { ...stats(fort), pAny: Math.round((1 - Math.exp(-n * a * fortune.hitPerAllIn)) * 1e4) / 1e4, hitsMean: r2(n * a * fortune.hitPerAllIn), pMega: Math.round(anyMega * 1e4) / 1e4 },
-        leaderboard: { mean: r2(n * sd * lam), p10: r2(n * sd * lam), p50: r2(n * sd * lam), p90: r2(n * sd * lam), pAny: null },
+        leaderboard: { ...constant(n * sd * lam), pAny: null },
       },
+      total: stats(total),
       game: stats(game),
+      net: { ...stats(net), pPositive: share(net) },
+      // per Ocean Rewards tier: rakeback at the mid of its range, added to total and net
       tiers: Object.fromEntries(
-        tiers.map((tier, i) => {
-          const st = stats(netByTier[i]);
-          return [tier.id, { net: { ...st, pPositive: Math.round((netByTier[i].filter((x) => x > 0).length / opts.trials) * 1e4) / 1e4 } }];
+        tiers.map((tier) => {
+          const rb = (n * (tier.rakebackBb[0] + tier.rakebackBb[1])) / 2;
+          const netTier = net.map((x) => x + rb);
+          return [tier.id, { rakeback: constant(rb), total: stats(total.map((x) => x + rb)), net: { ...stats(netTier), pPositive: share(netTier) } }];
         }),
       ),
     };

@@ -89,6 +89,7 @@ which, and `nodes` lists that size's nodes.
     "sdBb":          { "CO": 0, "BTN": 0, "SB": 0, "BB": 0 },  // standard deviation of the seat's result
     "allInPct":      { "CO": 0, "BTN": 0, "SB": 0, "BB": 0 },  // share of hands the seat is all in
     "showdownWinPct":{ "CO": 0, "BTN": 0, "SB": 0, "BB": 0 },  // share of hands the seat wins a showdown
+    "allInShowdownPct":{ "CO": 0, "BTN": 0, "SB": 0, "BB": 0 },// share of hands the seat is all in at a showdown (leaderboard points)
     "bonuses": [                                             // per bonus: chance per hand the seat is paid, and its EV
       { "id": "allin-jackpot", "seats": { "CO": { "prob": 0, "evBb": 0 }, "BTN": { "prob": 0, "evBb": 0 }, "SB": { "prob": 0, "evBb": 0 }, "BB": { "prob": 0, "evBb": 0 } } }
     ]
@@ -165,6 +166,34 @@ Optional, written by `tests/scripts/aof/rewards.mjs`: `game` (`evBb`, `sdBb`
 per hand: the poker result after rake, without rewards) and, per horizon,
 `game` and `net` (game + rewards; `net.pPositive` = the chance the whole
 thing is ahead after that many hands), each with `mean`, `p10`, `p50`, `p90`.
+GG's fixed fees are the item `fees` (a negative `evBb`), so `total` and `net`
+include them.
+
+Optional, GG's Ocean Rewards tiers (rakeback depends on the tier; written by
+`rewards.mjs`, one entry per tier, Fish to Shark):
+
+```jsonc
+"perHand": {
+  "items": [ /* as above, the same for every tier */ ],
+  "totalBb": -0.078,                       // items + game, without rakeback
+  "byTier": [
+    { "id": "fish", "label": "Fish",
+      "handsToReach": 0,                   // hands a year at this stake that reach the tier
+      "rakebackBb": [0.0075, 0.008],       // per hand, low and high estimate
+      "netBb": [-0.0705, -0.07] }          // per hand, game + items + rakeback (low, high)
+  ]
+},
+"horizons": [
+  { "hands": 1000, "items": {}, "total": {}, "game": {}, "net": {},   // without rakeback
+    "tiers": {
+      "fish": { "rakeback": { "mean": 7.75, "p10": 7.75, "p50": 7.75, "p90": 7.75 },
+                "total": { /* total + rakeback */ },
+                "net": { /* net + rakeback, with pPositive */ } } } }
+]
+```
+
+Rakeback over a horizon is the mid of the tier's range. A page that shows a
+rewards document with `byTier` lets the reader pick the tier.
 
 ## Storage
 
