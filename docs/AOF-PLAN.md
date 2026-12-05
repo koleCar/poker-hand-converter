@@ -177,7 +177,36 @@ positive on their own.
 - Re-run with our tables' rates, and with the client's live numbers (pool,
   leaderboard ladder) as they change.
 
-### 5. Population (A7)
+### 5. Weak players at the table (owner, 2026-12-05)
+
+The owner's question: what does the game pay when everyone plays optimally,
+and with one, two or three weak players at the table?
+`tests/scripts/aof/scenarios.mjs` answers it at one stake and tier:
+
+- **Good players** play the equilibrium (now GTO Wizard's tables, chip EV;
+  later our reward-aware tables from A4).
+- **Weak players** jam `fJam` times and call `fCall` times as many combos as
+  the equilibrium at every spot, adding (or dropping) hands in the
+  equilibrium's own order of all-in minus fold EV: the cheapest way to be
+  that loose or tight, so their losses are a lower bound. Three types:
+  loose (1.5 / 1.5), calling station (1 / 2), nit (0.6 / 0.6).
+- **Seats are random:** every placement of the k weak players among the
+  hero's opponents counts once, and the hero moves through every position.
+- **The hero** plays either the equilibrium ("table") or the best response
+  to the table as it is ("exploit": knows who is weak and how).
+- **Money** comes from `aof eval` / `aof br` under the stake's GG game:
+  chips, All-In Fortune per all-in action, AoF Jackpot for a straight flush
+  with both hole cards, the leaderboard where its value is known, minus the
+  fixed fees, plus the tier's rakeback on the rake fee.
+- **4-max and 3-handed:** the same table plays 3-handed when one of the
+  hero's opponents sits out (15 of the owner's 28 hands), so k weak of three
+  leaves 0 to 2 weak of two with the hypergeometric chances; the mix weights
+  the two by the 3-handed share.
+
+Once the owner's hands are in (A7), each weak type's factors come from the
+field's measured jam and call shares per spot instead.
+
+### 6. Population (A7)
 
 - Done 2026-12-05: the GG parser files AoF hands under GGPoker (the `AF`
   prefix; fixtures 36–38). Still open: Rail shows AoF results before GG's
@@ -190,7 +219,7 @@ positive on their own.
   that can beat the fees. Before there is enough data: the gain against a few
   plausible fields (too loose calls, too tight calls, jam-happy).
 
-### 6. Live test (A8)
+### 7. Live test (A8)
 
 - Play our tables at one stake for a fixed sample (size from the solver's
   spread: about 35 bb/100, so 10,000 hands give a 95 % interval of about
