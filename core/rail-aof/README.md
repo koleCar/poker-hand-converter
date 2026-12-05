@@ -266,7 +266,10 @@ suited hands: at 736 bb the AoF Jackpot is worth about 1.45 bb per all-in
 showdown to a suited connector (four straight-flush windows), 0.37 bb to
 AKs. The leaderboard adds up to 1.3 points more.
 
-`games/*.game.json` are the six game configs; `check/` the `aof check`
-reports. `out/gtow/` (not in the repository: it quotes GTO Wizard's data)
+`games/*.game.json` are the six game configs. `games/game-nl50-turtle-*.json`
+and `games/game-nl200-turtle-*.json` are GG's $0.25/$0.50 and $1/$2 games for
+an Ocean Rewards Turtle (fixed fees, All-In Fortune per all-in, the AoF
+Jackpot, 35% rakeback): the admin page's Rail tables are solved from them.
+`check/` holds the `aof check` reports. `out/gtow/` (not in the repository: it quotes GTO Wizard's data)
 holds the evaluations of GTO Wizard's 4-max and 3-max 8 bb tables under these
 games and the `aof compare` reports against them.

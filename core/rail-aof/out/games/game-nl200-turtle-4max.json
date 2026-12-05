@@ -1,0 +1,44 @@
+{
+ "players": 4,
+ "positions": [
+  "CO",
+  "BTN",
+  "SB",
+  "BB"
+ ],
+ "stackBb": 8,
+ "sbBb": 0.5,
+ "bbBb": 1,
+ "anteBb": 0,
+ "stake": {
+  "bb": 2,
+  "currency": "USD",
+  "sb": 1
+ },
+ "rake": null,
+ "jackpotFee": null,
+ "fees": {
+  "rakeBb": 0.05,
+  "jackpotBb": 0.05,
+  "fortuneBb": 0.05
+ },
+ "rakebackPct": 0.35,
+ "bonuses": [
+  {
+   "evBb": 0.13723,
+   "id": "fortune",
+   "kind": "perAllIn",
+   "label": "All-In Fortune, 0.137 bb per all-in"
+  },
+  {
+   "condition": {
+    "bothHoleCardsMinCategory": "straight_flush"
+   },
+   "id": "aof-jackpot",
+   "kind": "handOutcome",
+   "label": "AoF Jackpot, 736 bb (straight flush with both hole cards)",
+   "payoutBb": 736.1,
+   "who": "qualifier"
+  }
+ ]
+}
