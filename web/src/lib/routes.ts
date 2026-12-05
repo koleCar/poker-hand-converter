@@ -188,6 +188,8 @@ export const paths = {
   adminReports: (user?: string) => (user ? `/admin/reports?user=${encodeURIComponent(user)}` : "/admin/reports"),
   /** The Pro waitlist (`20271119210000_pro_waitlist.sql`). */
   adminWaitlist: () => "/admin/waitlist",
+  /** All-in or Fold tables (`20271205090000_aof_tables.sql`, docs/AOF-DATA.md). */
+  adminAof: () => "/admin/aof",
   takedown: () => "/takedown",
   /** The desktop app for macOS and Windows: what it does, and the two installers. Public; a reserved username (`20271103100000_download_route.sql`). */
   download: () => "/download",

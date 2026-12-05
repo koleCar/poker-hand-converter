@@ -19,7 +19,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(51);
+select plan(48);
 
 -- ------------------------------------------------------------------ setup --
 
@@ -74,15 +74,15 @@ select ok(
   (select bool_and(not p.prosecdef) from pg_proc p
    where p.pronamespace = 'public'::regnamespace
      and p.proname in ('hands_needing_analysis', 'analysis_coverage', 'analysis_scope', 'analysis_overview',
-                       'analysis_breakdown', 'analysis_hands', 'analysis_hand')),
+                       'analysis_hands', 'analysis_hand')),
   'every read is security invoker');
 select ok(
   (select bool_and(coalesce(array_to_string(p.proconfig, ','), '') like '%search_path=""%')
    from pg_proc p
    where p.pronamespace = 'public'::regnamespace
      and p.proname in ('save_hand_analysis', 'prune_hand_analysis', 'hands_needing_analysis', 'analysis_coverage',
-                       'analysis_scope', 'analysis_version_of', 'analysis_overview', 'analysis_breakdown',
-                       'analysis_hands', 'analysis_hand')),
+                       'analysis_scope', 'analysis_version_of', 'analysis_overview', 'analysis_hands',
+                       'analysis_hand')),
   'every function pins an empty search_path');
 select ok(has_function_privilege('authenticated', 'public.analysis_scope(jsonb)', 'execute'),
   'the shared report helper is executable by authenticated (the invoker reports call it)');
@@ -204,15 +204,6 @@ select is((public.analysis_overview('{"analysisVersion":"analysis/1","gameFormat
   'filters narrow the overview (format, position)');
 select is((public.analysis_overview('{"analysisVersion":"analysis/1","flag":"fold-nuts"}') ->> 'hands')::int, 1,
   '... and so does a flag code');
-
-select is((select string_agg(r ->> 'key' || ':' || (r ->> 'decisions'), ',')
-           from jsonb_array_elements(public.analysis_breakdown('{"analysisVersion":"analysis/1"}', 'street') -> 'rows') r),
-  'preflop:2,flop:2,turn:1', 'breakdown by street, in street order');
-select is((select string_agg(r ->> 'key' || ':' || (r ->> 'hands'), ',' order by r ->> 'key')
-           from jsonb_array_elements(public.analysis_breakdown('{"analysisVersion":"analysis/1"}', 'position') -> 'rows') r),
-  'BB:1,BTN:1', 'breakdown by the hero''s position counts hands');
-select throws_ok($$ select public.analysis_breakdown('{}', 'owner_id') $$, '22023', null,
-  'the breakdown dimension is whitelisted');
 
 select is((select array_agg(r ->> 'handId') from jsonb_array_elements(public.analysis_hands('{"analysisVersion":"analysis/1"}', 'flags') -> 'rows') r),
   array['00000000-0000-0000-0000-0000000a1001', '00000000-0000-0000-0000-0000000a1002', '00000000-0000-0000-0000-0000000a1003'],

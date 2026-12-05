@@ -1,20 +1,19 @@
 -- pgTAP: hand analysis, phase A6 -- `20270201090000_analysis_leaks.sql`.
 --
--- The leak finder and the trend sum graded decisions per finest spot and per
--- time bucket. What has to hold:
+-- The leak finder sums graded decisions per finest spot. (The trend by time
+-- bucket, `analysis_trend`, was dropped in 20271204090000.) What has to hold:
 --
---   * the security model is unchanged: no table grant moved, the three reports
---     and their three helpers are invoker with an empty search_path,
+--   * the security model is unchanged: no table grant moved, the two reports
+--     and their four helpers are invoker with an empty search_path,
 --     executable by `authenticated` (the reports run their helpers as the
 --     caller) and not by `anon`;
 --   * the helpers: the best action is the highest-EV option, the spot key is
 --     the six parts in order;
 --   * the arithmetic: per spot (decisions, hands, worse than Perfect,
 --     Inaccurate or worse, EV lost, score sums), graded hands, dates, facets;
---     per week, month and session, and per street within a bucket;
 --   * every filter `analysis_scope` takes applies, the facets ignore them, and
 --     a report reads exactly one `analysis_version`;
---   * spot keys, sorts, buckets and groups are validated;
+--   * spot keys and sorts are validated;
 --   * one user's decisions never reach another's report, and anon reads nothing.
 
 begin;
@@ -22,7 +21,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(53);
+select plan(40);
 
 -- ------------------------------------------------------------------ setup --
 
@@ -79,17 +78,17 @@ select is(
      and grantee in ('anon', 'authenticated') and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')),
   0, 'still no client write grant on either table');
 select ok(
-  (select bool_and(not p.prosecdef) and count(*) = 7 from pg_proc p
+  (select bool_and(not p.prosecdef) and count(*) = 6 from pg_proc p
    where p.pronamespace = 'public'::regnamespace
      and p.proname in ('analysis_best_action', 'analysis_spot_key', 'analysis_graded_decisions',
-                       'analysis_graded_facets', 'analysis_leaks', 'analysis_leak_hands', 'analysis_trend')),
-  'the three reports and their four helpers are security invoker');
+                       'analysis_graded_facets', 'analysis_leaks', 'analysis_leak_hands')),
+  'the two reports and their four helpers are security invoker');
 select ok(
   (select bool_and(coalesce(array_to_string(p.proconfig, ','), '') like '%search_path=""%')
    from pg_proc p
    where p.pronamespace = 'public'::regnamespace
      and p.proname in ('analysis_best_action', 'analysis_spot_key', 'analysis_graded_decisions',
-                       'analysis_graded_facets', 'analysis_leaks', 'analysis_leak_hands', 'analysis_trend')),
+                       'analysis_graded_facets', 'analysis_leaks', 'analysis_leak_hands')),
   '... and pin an empty search_path');
 select ok(has_function_privilege('authenticated', 'public.analysis_best_action(jsonb)', 'execute')
       and has_function_privilege('authenticated', 'public.analysis_spot_key(text, text, text, text, text, text)', 'execute')
@@ -97,16 +96,14 @@ select ok(has_function_privilege('authenticated', 'public.analysis_best_action(j
       and has_function_privilege('authenticated', 'public.analysis_graded_facets(text)', 'execute'),
   'the helpers are executable by authenticated (the invoker reports call them as their caller)');
 select ok(has_function_privilege('authenticated', 'public.analysis_leaks(jsonb)', 'execute')
-      and has_function_privilege('authenticated', 'public.analysis_leak_hands(jsonb, text[], boolean, text, integer, integer)', 'execute')
-      and has_function_privilege('authenticated', 'public.analysis_trend(jsonb, text, text, integer)', 'execute'),
+      and has_function_privilege('authenticated', 'public.analysis_leak_hands(jsonb, text[], boolean, text, integer, integer)', 'execute'),
   '... and so are the reports');
 select ok(not has_function_privilege('anon', 'public.analysis_best_action(jsonb)', 'execute')
       and not has_function_privilege('anon', 'public.analysis_spot_key(text, text, text, text, text, text)', 'execute')
       and not has_function_privilege('anon', 'public.analysis_graded_decisions(jsonb)', 'execute')
       and not has_function_privilege('anon', 'public.analysis_graded_facets(text)', 'execute')
       and not has_function_privilege('anon', 'public.analysis_leaks(jsonb)', 'execute')
-      and not has_function_privilege('anon', 'public.analysis_leak_hands(jsonb, text[], boolean, text, integer, integer)', 'execute')
-      and not has_function_privilege('anon', 'public.analysis_trend(jsonb, text, text, integer)', 'execute'),
+      and not has_function_privilege('anon', 'public.analysis_leak_hands(jsonb, text[], boolean, text, integer, integer)', 'execute'),
   'none of them by anon');
 
 -- ------------------------------------------------------------- helpers --
@@ -263,52 +260,6 @@ select throws_ok($$ select public.analysis_leak_hands('{}', array[]::text[]) $$,
 select throws_ok($$ select public.analysis_leak_hands('{}', array['preflop|vs-open|fffrf|BB|fold|call'], true, 'score') $$,
   '22023', null, 'the sort is whitelisted');
 
--- --------------------------------------------------------------- trend --
-
-select is(
-  (select string_agg(format('%s:%s:%s:%s:%s', left(r ->> 'start', 10), r ->> 'hands', r ->> 'graded', r ->> 'nonPerfect', r ->> 'evLossBb'),
-                     ',' order by ord)
-   from jsonb_array_elements(public.analysis_trend('{"analysisVersion":"analysis/3"}', 'week') -> 'rows') with ordinality as x(r, ord)),
-  '2026-03-02:2:3:2:1.100,2026-03-09:1:1:1:2.000,2026-03-30:1:1:0:0.000',
-  'by ISO week (Monday, UTC): graded hands and moves, worse than Perfect, EV lost; oldest first');
-select is(
-  (select format('%s:%s:%s', r ->> 'scoreSum', r ->> 'scoreSq', r -> 'grades')
-   from jsonb_array_elements(public.analysis_trend('{"analysisVersion":"analysis/3"}', 'week') -> 'rows') r
-   where r ->> 'start' like '2026-03-02%'),
-  '230.00:18900.00:{"good": 1, "blunder": 0, "mistake": 1, "perfect": 1, "inaccurate": 0}',
-  '... with the score sums and the grade counts');
-select is(
-  (select string_agg(format('%s..%s:%s', left(r ->> 'start', 10), left(r ->> 'end', 10), r ->> 'graded'), ',' order by ord)
-   from jsonb_array_elements(public.analysis_trend('{"analysisVersion":"analysis/3"}', 'month') -> 'rows') with ordinality as x(r, ord)),
-  '2026-03-01..2026-04-01:4,2026-04-01..2026-05-01:1', 'by calendar month');
-select is(
-  (select string_agg(format('%s:%s', r ->> 'hands', r ->> 'graded'), ',' order by ord)
-   from jsonb_array_elements(public.analysis_trend('{"analysisVersion":"analysis/3"}', 'session') -> 'rows') with ordinality as x(r, ord)),
-  '2:3,1:1,1:1', 'by session: hands twenty minutes apart are one session at the default 30-minute gap');
-select is(
-  jsonb_array_length(public.analysis_trend('{"analysisVersion":"analysis/3"}', 'session', 'all', 10) -> 'rows'), 4,
-  '... and two at a 10-minute gap');
-select is(
-  (select string_agg(format('%s:%s:%s:%s', r ->> 'key', r ->> 'bucketHands', r ->> 'hands', r ->> 'graded'), ',' order by r ->> 'key')
-   from jsonb_array_elements(public.analysis_trend('{"analysisVersion":"analysis/3"}', 'week', 'street') -> 'rows') r
-   where r ->> 'start' like '2026-03-02%'),
-  'preflop:2:2:2,river:2:1:1', 'per street within a bucket, with the bucket''s graded hands for "per 100 hands"');
-select is(
-  (select string_agg(format('%s:%s', r ->> 'key', r ->> 'graded'), ',' order by r ->> 'key')
-   from jsonb_array_elements(public.analysis_trend('{"analysisVersion":"analysis/3"}', 'month', 'position') -> 'rows') r
-   where r ->> 'start' like '2026-03-01%'),
-  'BB:3,UTG:1', 'per seat (the hand''s)');
-select is(
-  (select sum((r ->> 'graded')::int)::int
-   from jsonb_array_elements(public.analysis_trend('{"analysisVersion":"analysis/3","site":"weplay"}', 'month') -> 'rows') r),
-  4, 'the trend takes the report filters');
-select is(
-  (select format('%s:%s', jsonb_array_length(p -> 'facets' -> 'sites'), p -> 'facets' ->> 'last')
-   from public.analysis_trend('{"analysisVersion":"analysis/3","site":"weplay"}', 'week') p),
-  '2:2026-04-01T12:00:00+00:00', '... and carries the same unfiltered facets as the leaks');
-select throws_ok($$ select public.analysis_trend('{}', 'day') $$, '22023', null, 'the bucket is whitelisted');
-select throws_ok($$ select public.analysis_trend('{}', 'week', 'grade') $$, '22023', null, '... and so is the group');
-
 -- ------------------------------------------------------------- isolation --
 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000a6bb1');
@@ -330,10 +281,6 @@ select is(
    from jsonb_array_elements(public.analysis_leak_hands('{"analysisVersion":"analysis/3"}',
      array['preflop|vs-open|fffrf|BB|fold|call'], false) -> 'rows') r),
   '6b01', '... B''s list at A''s spot holds B''s hand only');
-select is(
-  (select sum((r ->> 'graded')::int)::int
-   from jsonb_array_elements(public.analysis_trend('{"analysisVersion":"analysis/3"}', 'session') -> 'rows') r),
-  1, '... and so does B''s trend');
 
 -- A2d: the same finest spot on two chart sets is two rows, one per set.
 select is(public.save_hand_analysis($$[
@@ -353,7 +300,6 @@ select is(
 
 select pg_temp.act_as_anon();
 select throws_ok($$ select public.analysis_leaks('{}') $$, '42501', null, 'anon reads no leaks');
-select throws_ok($$ select public.analysis_trend('{}') $$, '42501', null, '... and no trend');
 
 select * from finish();
 rollback;

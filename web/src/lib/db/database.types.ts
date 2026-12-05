@@ -622,48 +622,6 @@ export type Database = {
         }
         Relationships: []
       }
-      analysis_node_totals: {
-        Row: {
-          action: string
-          analysis_version: string
-          decisions: number
-          deviations: number
-          ev_loss_bb: number
-          hand_class: string | null
-          line: string
-          node_set: string | null
-          owner_id: string
-          scenario: string | null
-          street: string
-        }
-        Insert: {
-          action: string
-          analysis_version: string
-          decisions: number
-          deviations: number
-          ev_loss_bb: number
-          hand_class?: string | null
-          line: string
-          node_set?: string | null
-          owner_id: string
-          scenario?: string | null
-          street: string
-        }
-        Update: {
-          action?: string
-          analysis_version?: string
-          decisions?: number
-          deviations?: number
-          ev_loss_bb?: number
-          hand_class?: string | null
-          line?: string
-          node_set?: string | null
-          owner_id?: string
-          scenario?: string | null
-          street?: string
-        }
-        Relationships: []
-      }
       analysis_overview_decisions: {
         Row: {
           analysis_version: string
@@ -885,63 +843,27 @@ export type Database = {
           },
         ]
       }
-      analysis_trend_days: {
+      aof_tables: {
         Row: {
-          analysis_version: string
-          day: string
-          decisions: number
-          ev_loss_bb: number
-          ev_loss_pot: number
-          first_at: string
-          g_blunder: number
-          g_mistake: number
-          grp: string
-          hands: number
-          key: string
-          last_at: string
-          mistakes: number
-          non_perfect: number
-          owner_id: string
-          score_sq: number
-          score_sum: number
+          data: Json
+          id: string
+          kind: string
+          label: string
+          updated_at: string
         }
         Insert: {
-          analysis_version: string
-          day: string
-          decisions: number
-          ev_loss_bb: number
-          ev_loss_pot: number
-          first_at: string
-          g_blunder: number
-          g_mistake: number
-          grp: string
-          hands: number
-          key: string
-          last_at: string
-          mistakes: number
-          non_perfect: number
-          owner_id: string
-          score_sq: number
-          score_sum: number
+          data: Json
+          id: string
+          kind: string
+          label: string
+          updated_at?: string
         }
         Update: {
-          analysis_version?: string
-          day?: string
-          decisions?: number
-          ev_loss_bb?: number
-          ev_loss_pot?: number
-          first_at?: string
-          g_blunder?: number
-          g_mistake?: number
-          grp?: string
-          hands?: number
-          key?: string
-          last_at?: string
-          mistakes?: number
-          non_perfect?: number
-          owner_id?: string
-          score_sq?: number
-          score_sum?: number
+          data?: Json
+          id?: string
+          kind?: string
+          label?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -5425,14 +5347,6 @@ export type Database = {
           standard_text: string
         }[]
       }
-      analysis_breakdown: {
-        Args: { p_filters?: Json; p_group?: string }
-        Returns: Json
-      }
-      analysis_breakdown_scan: {
-        Args: { p_filters?: Json; p_group?: string }
-        Returns: Json
-      }
       analysis_chosen_action: {
         Args: { p_chosen: number; p_options: Json }
         Returns: string
@@ -5589,32 +5503,6 @@ export type Database = {
         Args: { p_stats_version?: string; p_version: string }
         Returns: Json
       }
-      analysis_node_actions: { Args: { p_filters?: Json }; Returns: Json }
-      analysis_node_actions_scan: { Args: { p_filters?: Json }; Returns: Json }
-      analysis_node_hands: {
-        Args: {
-          p_action?: string
-          p_deviations?: boolean
-          p_filters?: Json
-          p_limit?: number
-          p_nodes?: string[]
-          p_offset?: number
-          p_sort?: string
-        }
-        Returns: Json
-      }
-      analysis_node_hands_scan: {
-        Args: {
-          p_action?: string
-          p_deviations?: boolean
-          p_filters?: Json
-          p_limit?: number
-          p_nodes?: string[]
-          p_offset?: number
-          p_sort?: string
-        }
-        Returns: Json
-      }
       analysis_overview: { Args: { p_filters?: Json }; Returns: Json }
       analysis_overview_scan: { Args: { p_filters?: Json }; Returns: Json }
       analysis_pot_kind_decisions: {
@@ -5677,34 +5565,6 @@ export type Database = {
       analysis_street_bit: { Args: { p_street: string }; Returns: number }
       analysis_top_leaks: {
         Args: { p_filters?: Json; p_period?: string }
-        Returns: Json
-      }
-      analysis_trend: {
-        Args: {
-          p_bucket?: string
-          p_filters?: Json
-          p_gap_minutes?: number
-          p_group?: string
-        }
-        Returns: Json
-      }
-      analysis_trend_matches: {
-        Args: {
-          p_grp: string
-          p_key: string
-          p_position: string
-          p_pot: string
-          p_street: string
-        }
-        Returns: boolean
-      }
-      analysis_trend_scan: {
-        Args: {
-          p_bucket?: string
-          p_filters?: Json
-          p_gap_minutes?: number
-          p_group?: string
-        }
         Returns: Json
       }
       analysis_trimmed_phf: { Args: { p_phf: Json }; Returns: Json }
