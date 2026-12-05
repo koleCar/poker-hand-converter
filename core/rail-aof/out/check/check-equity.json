@@ -1,0 +1,149 @@
+{
+  "classes": [
+    {
+      "aof": 0.819460505,
+      "case": "AA vs KK",
+      "comboPairs": 36,
+      "diff": 0.0,
+      "railEquity": 0.819460505
+    },
+    {
+      "aof": 0.460485258,
+      "case": "AKs vs QQ",
+      "comboPairs": 24,
+      "diff": 0.0,
+      "railEquity": 0.460485258
+    },
+    {
+      "aof": 0.473508355,
+      "case": "AKo vs 22",
+      "comboPairs": 72,
+      "diff": 0.0,
+      "railEquity": 0.473508355
+    },
+    {
+      "aof": 0.405237402,
+      "case": "T9s vs AKo",
+      "comboPairs": 48,
+      "diff": 0.0,
+      "railEquity": 0.405237402
+    }
+  ],
+  "hands": [
+    {
+      "aof": [
+        0.812554897,
+        0.187445103
+      ],
+      "case": "AA vs KK",
+      "hands": [
+        "AsAh",
+        "KdKc"
+      ],
+      "maxDiff": 0.0,
+      "railEquity": [
+        0.812554897,
+        0.187445103
+      ]
+    },
+    {
+      "aof": [
+        0.819460505,
+        0.180539495
+      ],
+      "case": "AA vs KK, a shared suit",
+      "hands": [
+        "AsAh",
+        "KsKd"
+      ],
+      "maxDiff": 0.0,
+      "railEquity": [
+        0.819460505,
+        0.180539495
+      ]
+    },
+    {
+      "aof": [
+        0.462144572,
+        0.537855428
+      ],
+      "case": "AKs vs QQ",
+      "hands": [
+        "AhKh",
+        "QsQd"
+      ],
+      "maxDiff": 0.0,
+      "railEquity": [
+        0.462144572,
+        0.537855428
+      ]
+    },
+    {
+      "aof": [
+        0.402091841,
+        0.410544853,
+        0.187363305
+      ],
+      "case": "3-way",
+      "hands": [
+        "AsKs",
+        "QhQd",
+        "JcTc"
+      ],
+      "maxDiff": 1.2212453270876722e-14,
+      "railEquity": [
+        0.402091841,
+        0.410544853,
+        0.187363305
+      ]
+    },
+    {
+      "aof": [
+        0.48668449,
+        0.166196059,
+        0.16112059,
+        0.18599886
+      ],
+      "case": "4-way",
+      "hands": [
+        "AhAd",
+        "KsKc",
+        "QhJh",
+        "7d6d"
+      ],
+      "maxDiff": 0.0,
+      "railEquity": [
+        0.48668449,
+        0.166196059,
+        0.16112059,
+        0.18599886
+      ]
+    },
+    {
+      "aof": [
+        0.148108025,
+        0.148108025,
+        0.527329909,
+        0.176454041
+      ],
+      "case": "4-way, a chop-heavy board set",
+      "hands": [
+        "AsKd",
+        "AhKc",
+        "QsQh",
+        "2c2d"
+      ],
+      "maxDiff": 0.0,
+      "railEquity": [
+        0.148108025,
+        0.148108025,
+        0.527329909,
+        0.176454041
+      ]
+    }
+  ],
+  "pass": true,
+  "quick": false,
+  "seconds": 2.2,
+  "summary": "6 hand cases and 4 class cases, exhaustive; largest difference 1.2e-14"
+}

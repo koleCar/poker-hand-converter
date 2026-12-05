@@ -15,6 +15,7 @@ members = [
   "core/rail-watch",
   "core/rail-sync",
   "core/rail-config",
+  "core/rail-aof",
   "hud/rail-hud",
   "hud/rail-hud-ipc",
   "hud/rail-hud-sim",

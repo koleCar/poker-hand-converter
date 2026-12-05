@@ -1,0 +1,338 @@
+{
+  "games": [
+    {
+      "checks": {
+        "conservation": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": 8.312961696788079e-8
+        },
+        "fee attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "fold EVs": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": 0.0
+        },
+        "rake attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "terminal probabilities": {
+          "pass": true,
+          "tolerance": 1e-6,
+          "value": -2.5625869426448844e-8
+        }
+      },
+      "deals": 16777216,
+      "evBb": {
+        "BB": -0.33776,
+        "BTN": 0.22655,
+        "CO": 0.22593,
+        "SB": -0.11473
+      },
+      "game": "plain",
+      "pass": true,
+      "rakeBb": 0.0
+    },
+    {
+      "checks": {
+        "conservation": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": -1.4571926024165016e-7
+        },
+        "fee attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "rake attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "terminal probabilities": {
+          "pass": true,
+          "tolerance": 1e-6,
+          "value": -2.5625869426448844e-8
+        }
+      },
+      "deals": 16777216,
+      "evBb": {
+        "BB": -0.46733,
+        "BTN": 0.08944,
+        "CO": 0.08889,
+        "SB": -0.248
+      },
+      "game": "rake-contributed",
+      "pass": true,
+      "rakeBb": 0.579791
+    },
+    {
+      "checks": {
+        "conservation": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": -3.2308514363865726e-7
+        },
+        "fee attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "rake attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "terminal probabilities": {
+          "pass": true,
+          "tolerance": 1e-6,
+          "value": -2.5625869426448844e-8
+        }
+      },
+      "deals": 16777216,
+      "evBb": {
+        "BB": -0.46964,
+        "BTN": 0.09083,
+        "CO": 0.09029,
+        "SB": -0.24848
+      },
+      "game": "rake-dealt",
+      "pass": true,
+      "rakeBb": 0.579791
+    },
+    {
+      "checks": {
+        "conservation": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": -2.0555655444454146e-7
+        },
+        "fee attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "rake attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 1.1102230246251565e-16
+        },
+        "terminal probabilities": {
+          "pass": true,
+          "tolerance": 1e-6,
+          "value": -2.5625869426448844e-8
+        }
+      },
+      "deals": 16777216,
+      "evBb": {
+        "BB": -0.43925,
+        "BTN": 0.0786,
+        "CO": 0.07801,
+        "SB": -0.25885
+      },
+      "game": "ante",
+      "pass": true,
+      "rakeBb": 0.584483
+    },
+    {
+      "checks": {
+        "conservation": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": -5.6109847657026535e-8
+        },
+        "fee attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "rake attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "terminal probabilities": {
+          "pass": true,
+          "tolerance": 1e-6,
+          "value": -2.5625869426448844e-8
+        }
+      },
+      "deals": 16777216,
+      "evBb": {
+        "BB": -0.4368,
+        "BTN": 0.11751,
+        "CO": 0.11695,
+        "SB": -0.2187
+      },
+      "game": "rake-bonus",
+      "pass": true,
+      "rakeBb": 0.579791
+    },
+    {
+      "checks": {
+        "bonus allin": {
+          "pass": true,
+          "tolerance": 1e-8,
+          "value": 6.938893903907228e-17
+        },
+        "bonus hand": {
+          "pass": true,
+          "tolerance": 1e-8,
+          "value": 2.5625869655432343e-10
+        },
+        "bonus leaderboard": {
+          "pass": true,
+          "tolerance": 1e-8,
+          "value": 2.42861286636753e-17
+        },
+        "conservation": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": -3.63810816583765e-7
+        },
+        "fee attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "fold EVs": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": 1.2121602832593226e-8
+        },
+        "rake attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "terminal probabilities": {
+          "pass": true,
+          "tolerance": 1e-6,
+          "value": -2.5625869426448844e-8
+        }
+      },
+      "deals": 16777216,
+      "evBb": {
+        "BB": -0.35271,
+        "BTN": 0.22211,
+        "CO": 0.22151,
+        "SB": -0.11922
+      },
+      "game": "gg-style",
+      "pass": true,
+      "rakeBb": 0.0
+    },
+    {
+      "checks": {
+        "3-max: CO absent": {
+          "pass": true,
+          "tolerance": 1e-12,
+          "value": 0.0
+        },
+        "bonus allin": {
+          "pass": true,
+          "tolerance": 1e-8,
+          "value": 2.7755575615628914e-17
+        },
+        "bonus hand": {
+          "pass": true,
+          "tolerance": 1e-8,
+          "value": 2.0008774324897782e-10
+        },
+        "bonus leaderboard": {
+          "pass": true,
+          "tolerance": 1e-8,
+          "value": 6.938893903907228e-18
+        },
+        "conservation": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": -1.9519645494403548e-7
+        },
+        "fee attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "fold EVs": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": 2.9167554760345382e-8
+        },
+        "rake attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "terminal probabilities": {
+          "pass": true,
+          "tolerance": 1e-6,
+          "value": -2.0008774193058798e-8
+        }
+      },
+      "deals": 16777216,
+      "evBb": {
+        "BB": -0.24484,
+        "BTN": 0.27473,
+        "SB": -0.08712
+      },
+      "game": "gg-style-3max",
+      "pass": true,
+      "rakeBb": 0.0
+    },
+    {
+      "checks": {
+        "3-max: CO absent": {
+          "pass": true,
+          "tolerance": 1e-12,
+          "value": 0.0
+        },
+        "conservation": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": 2.0022392077656548e-8
+        },
+        "fee attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "fold EVs": {
+          "pass": true,
+          "tolerance": 0.00002,
+          "value": 0.0
+        },
+        "rake attribution": {
+          "pass": true,
+          "tolerance": 1e-9,
+          "value": 0.0
+        },
+        "terminal probabilities": {
+          "pass": true,
+          "tolerance": 1e-6,
+          "value": -2.0008774193058798e-8
+        }
+      },
+      "deals": 16777216,
+      "evBb": {
+        "BB": -0.21252,
+        "BTN": 0.28717,
+        "SB": -0.07466
+      },
+      "game": "plain-3max",
+      "pass": true,
+      "rakeBb": 0.0
+    }
+  ],
+  "pass": true,
+  "quick": false,
+  "seconds": 5.9,
+  "summary": "8 games, all identities hold"
+}

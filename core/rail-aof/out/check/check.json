@@ -1,0 +1,30 @@
+{
+  "command": "check",
+  "pass": true,
+  "sections": {
+    "accounting": {
+      "file": "out/check/check-accounting.json",
+      "pass": true,
+      "seconds": 5.9,
+      "summary": "8 games, all identities hold"
+    },
+    "convergence": {
+      "file": "out/check/check-convergence.json",
+      "pass": true,
+      "seconds": 446.9,
+      "summary": "two seeds of 4.0e9 deals: final exploitability (plug-in) 0.000376 and 0.000369; 30 (node, class) cells differ by more than 5%"
+    },
+    "equity": {
+      "file": "out/check/check-equity.json",
+      "pass": true,
+      "seconds": 2.2,
+      "summary": "6 hand cases and 4 class cases, exhaustive; largest difference 1.2e-14"
+    },
+    "hu": {
+      "file": "out/check/check-hu.json",
+      "pass": true,
+      "seconds": 238.8,
+      "summary": "exact HU 8bb: SB pushes 61.9% (HRC 62.3%), BB calls 45.0% (HRC 45.4%), 2 / 0 hands differ from HRC; Monte Carlo solver 4000M deals: exploitability 0.00007 bb/hand (exact solve 6.6e-8), push/call classes off by >5%: 5 / 2"
+    }
+  }
+}
