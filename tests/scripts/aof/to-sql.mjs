@@ -14,10 +14,12 @@
  *   docker exec -i supabase_db_rail-f6-test psql -U postgres -d postgres -v ON_ERROR_STOP=1 < aof.sql
  *
  * Loading a document again replaces its row (same `id`): label, data and
- * `updated_at`. A table set is checked for its 14 decision nodes (the
- * contract's ids, each with its actor) and all 169 hand classes in every
- * node (a probability `freq`, finite `ev.J` and `ev.F`, an optional finite
- * `bonus.J`); a rewards document for its per-hand items and its horizons.
+ * `updated_at`. A table set is one table size (`game.players`: 4 or 3, with
+ * the contract's positions) and is checked for that size's decision nodes
+ * (14 at 4-max, 6 at 3-max: the contract's ids, each with its actor), all
+ * 169 hand classes in every node (a probability `freq`, finite `ev.J` and
+ * `ev.F`, an optional finite `bonus.J`), its fixed fees and its summary; a
+ * rewards document for its per-hand items and its horizons.
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -26,17 +28,32 @@ import { fileURLToPath } from "node:url";
 export const TABLE_FORMAT = "rail-aof/1";
 export const REWARDS_FORMAT = "rail-aof-rewards/1";
 
-/** 4-max, preflop order. */
-export const POSITIONS = ["CO", "BTN", "SB", "BB"];
+/** Preflop order per table size (`game.players`): 4-max from CO, 3-max from BTN. */
+export const POSITIONS = { 4: ["CO", "BTN", "SB", "BB"], 3: ["BTN", "SB", "BB"] };
 
 /**
- * The 14 decision nodes: the actions before the actor, one letter per player
- * from CO (`J` all in, `F` fold). `FFF` is a walk, no decision.
+ * The decision nodes of a table of `players`, in the contract's order: the
+ * actions before the actor, one letter per player from the first to act
+ * (`J` all in, `F` fold), shortest first and `F` before `J`. Everyone
+ * folding to the big blind is a walk, no decision (`FFF` 4-max, `FF`
+ * 3-max): 14 nodes 4-max, 6 3-max.
  */
-export const NODE_IDS = ["", "F", "J", "FF", "FJ", "JF", "JJ", "FFJ", "FJF", "FJJ", "JFF", "JFJ", "JJF", "JJJ"];
+export function nodeIds(players) {
+  const ids = [""];
+  for (let length = 1; length < players; length += 1) {
+    for (let bits = 0; bits < 2 ** length; bits += 1) {
+      const id = Array.from({ length }, (_, i) => ((bits >> (length - 1 - i)) & 1 ? "J" : "F")).join("");
+      if (length < players - 1 || id.includes("J")) ids.push(id);
+    }
+  }
+  return ids;
+}
 
 /** The player to act at a node: the one after the actions so far. */
-export const actorOf = (id) => POSITIONS[id.length];
+export const actorOf = (id, positions) => positions[id.length];
+
+/** The fixed fees per player per hand dealt (`game.fees`), in bb. */
+const FEE_KEYS = ["rakeBb", "jackpotBb", "fortuneBb"];
 
 const RANKS = "AKQJT98765432";
 
@@ -67,12 +84,12 @@ function checkHead(doc, format, problems) {
 }
 
 /** Per position, a finite number (`summary.evBb` and the like). */
-function checkPerPosition(value, where, problems) {
+function checkPerPosition(value, where, positions, problems) {
   if (!isObject(value)) {
     problems.push(`${where} is not an object of positions`);
     return;
   }
-  for (const position of POSITIONS) {
+  for (const position of positions) {
     if (!isNumber(value[position])) problems.push(`${where}.${position} is not a number`);
   }
 }
@@ -87,12 +104,23 @@ export function checkTableSet(doc) {
   if (!isObject(doc)) return ["not a JSON object"];
   checkHead(doc, TABLE_FORMAT, problems);
   const game = doc.game;
+  // The table's size decides its seats and nodes; without it the rest cannot be checked.
+  let positions = null;
   if (!isObject(game)) {
     problems.push("game is missing");
   } else {
-    if (game.players !== 4) problems.push(`game.players is ${JSON.stringify(game.players)}, not 4`);
-    if (!Array.isArray(game.positions) || game.positions.join(",") !== POSITIONS.join(",")) {
-      problems.push(`game.positions is not ${JSON.stringify(POSITIONS)}`);
+    const expected = POSITIONS[game.players];
+    if (!Number.isInteger(game.players) || !expected) {
+      problems.push(`game.players is ${JSON.stringify(game.players)}, not 4 or 3`);
+    } else if (!Array.isArray(game.positions) || game.positions.join(",") !== expected.join(",")) {
+      problems.push(`game.positions is not ${JSON.stringify(expected)} (${game.players}-max)`);
+    } else {
+      positions = expected;
+    }
+    if (game.fees !== undefined && game.fees !== null) {
+      if (!isObject(game.fees) || FEE_KEYS.some((key) => !isNumber(game.fees[key]) || game.fees[key] < 0)) {
+        problems.push(`game.fees needs ${FEE_KEYS.join(", ")}: bb per player per hand, 0 or more`);
+      }
     }
     if (game.bonuses !== undefined && !Array.isArray(game.bonuses)) problems.push("game.bonuses is not a list");
     for (const [i, bonus] of (Array.isArray(game.bonuses) ? game.bonuses : []).entries()) {
@@ -101,19 +129,20 @@ export function checkTableSet(doc) {
       }
     }
   }
+  if (positions === null) return problems;
   if (doc.summary !== undefined && doc.summary !== null) {
     const summary = doc.summary;
     if (!isObject(summary)) {
       problems.push("summary is not an object");
     } else {
-      checkPerPosition(summary.evBb, "summary.evBb", problems);
+      checkPerPosition(summary.evBb, "summary.evBb", positions, problems);
       if (!isNumber(summary.rakeBb)) problems.push("summary.rakeBb is not a number");
-      checkPerPosition(summary.bonusBb, "summary.bonusBb", problems);
-      checkPerPosition(summary.rakebackBb, "summary.rakebackBb", problems);
+      checkPerPosition(summary.bonusBb, "summary.bonusBb", positions, problems);
+      checkPerPosition(summary.rakebackBb, "summary.rakebackBb", positions, problems);
       if (!isNumber(summary.showdownPct)) problems.push("summary.showdownPct is not a number");
       // Optional, for the rewards simulation.
       for (const key of ["rakeContribBb", "feeContribBb", "sdBb", "allInPct", "showdownWinPct"]) {
-        if (summary[key] !== undefined && summary[key] !== null) checkPerPosition(summary[key], `summary.${key}`, problems);
+        if (summary[key] !== undefined && summary[key] !== null) checkPerPosition(summary[key], `summary.${key}`, positions, problems);
       }
       if (summary.bonuses !== undefined && summary.bonuses !== null) {
         if (!Array.isArray(summary.bonuses)) problems.push("summary.bonuses is not a list");
@@ -121,7 +150,7 @@ export function checkTableSet(doc) {
           const seats = isObject(bonus) ? bonus.seats : undefined;
           if (!isObject(bonus) || !isText(bonus.id) || !isObject(seats)) {
             problems.push(`summary.bonuses[${i}] needs an id and seats`);
-          } else if (POSITIONS.some((p) => !isObject(seats[p]) || !isProbability(seats[p].prob) || !isNumber(seats[p].evBb))) {
+          } else if (positions.some((p) => !isObject(seats[p]) || !isProbability(seats[p].prob) || !isNumber(seats[p].evBb))) {
             problems.push(`summary.bonuses ${bonus.id}: every seat needs prob (0..1) and evBb`);
           }
         }
@@ -132,21 +161,23 @@ export function checkTableSet(doc) {
     problems.push("nodes is not a list");
     return problems;
   }
+  const ids = nodeIds(positions.length);
   const seen = new Set();
   for (const [i, node] of doc.nodes.entries()) {
     if (!isObject(node) || typeof node.id !== "string") {
       problems.push(`nodes[${i}] has no id`);
       continue;
     }
-    const name = node.id === "" ? "node '' (CO first in)" : `node ${node.id}`;
-    if (!NODE_IDS.includes(node.id)) {
-      problems.push(`${name} is not one of the contract's 14`);
+    const name = node.id === "" ? `node '' (${positions[0]} first in)` : `node ${node.id}`;
+    if (!ids.includes(node.id)) {
+      problems.push(`${name} is not one of the ${ids.length} of a ${positions.length}-max table`);
       continue;
     }
     if (seen.has(node.id)) problems.push(`${name} appears twice`);
     seen.add(node.id);
-    if (node.actor !== actorOf(node.id)) {
-      problems.push(`${name}: actor is ${JSON.stringify(node.actor)}, not ${actorOf(node.id)}`);
+    const actor = actorOf(node.id, positions);
+    if (node.actor !== actor) {
+      problems.push(`${name}: actor is ${JSON.stringify(node.actor)}, not ${actor}`);
     }
     if (node.reach !== undefined && node.reach !== null && !isProbability(node.reach)) {
       problems.push(`${name}: reach is not a probability`);
@@ -171,7 +202,7 @@ export function checkTableSet(doc) {
       problems.push(`${name}: ${bad.slice(0, 10).join("; ")}${bad.length > 10 ? ` (and ${bad.length - 10} more)` : ""}`);
     }
   }
-  const missing = NODE_IDS.filter((id) => !seen.has(id));
+  const missing = ids.filter((id) => !seen.has(id));
   if (missing.length > 0) problems.push(`missing nodes: ${missing.map((id) => (id === "" ? "''" : id)).join(", ")}`);
   return problems;
 }
@@ -327,7 +358,10 @@ function main(argv) {
   }
   process.stdout.write(sql);
   for (const { doc } of files) {
-    const what = doc.format === TABLE_FORMAT ? `table set, ${doc.nodes.length} nodes` : `rewards, ${doc.horizons.length} horizons`;
+    const what =
+      doc.format === TABLE_FORMAT
+        ? `table set, ${doc.game.players}-max, ${doc.nodes.length} nodes${doc.game.fees ? ", fixed fees" : ""}`
+        : `rewards, ${doc.horizons.length} horizons`;
     console.error(`${doc.id}: ${what} (${doc.label.trim()})`);
   }
   return 0;

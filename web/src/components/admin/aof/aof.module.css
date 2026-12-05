@@ -92,7 +92,8 @@
   padding-block-end: var(--space-2);
 }
 
-.figures th[title] {
+.figures th[title],
+.figures td[title] {
   cursor: help;
 }
 

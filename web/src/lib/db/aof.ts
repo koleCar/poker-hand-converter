@@ -1,7 +1,8 @@
 /**
  * All-in or Fold for the admin page (`/admin/aof`): GGPoker's AoF Hold'em
- * (4-max, 8bb), as table sets (every spot's strategy and EVs) and rewards
- * summaries, docs/AOF-DATA.md (`rail-aof/1`).
+ * (4-max, 8bb, also played 3-handed), as table sets (every spot's strategy
+ * and EVs, one table size each) and rewards summaries, docs/AOF-DATA.md
+ * (`rail-aof/1`).
  *
  * Read straight from `aof_tables` (`20271205090000_aof_tables.sql`) under its
  * RLS: an admin gets every row, anyone else none, and the page shows "Admins
@@ -13,14 +14,28 @@
 import { CLASS_COUNT, CLASS_NAMES } from "@rail/ui/charts/model";
 import { requireDb } from "./client";
 
-/** 4-max, preflop order. */
-export const AOF_POSITIONS: readonly string[] = ["CO", "BTN", "SB", "BB"];
+/** Preflop order per table size (`game.players`): 4-max from CO, 3-max from BTN. */
+export const AOF_POSITIONS: Readonly<Record<number, readonly string[]>> = {
+  4: ["CO", "BTN", "SB", "BB"],
+  3: ["BTN", "SB", "BB"],
+};
 
 /**
- * The 14 decision nodes in the contract's order: the actions before the
- * actor, one letter per player from CO (`J` all in, `F` fold).
+ * The decision nodes of a table of `players`, in the contract's order: the
+ * actions before the actor, one letter per player from the first to act
+ * (`J` all in, `F` fold), shortest first and `F` before `J`. Everyone
+ * folding to the big blind is a walk, no decision: 14 nodes 4-max, 6 3-max.
  */
-export const AOF_NODE_IDS: readonly string[] = ["", "F", "J", "FF", "FJ", "JF", "JJ", "FFJ", "FJF", "FJJ", "JFF", "JFJ", "JJF", "JJJ"];
+export function aofNodeIds(players: number): string[] {
+  const ids = [""];
+  for (let length = 1; length < players; length += 1) {
+    for (let bits = 0; bits < 2 ** length; bits += 1) {
+      const id = Array.from({ length }, (_, i) => ((bits >> (length - 1 - i)) & 1 ? "J" : "F")).join("");
+      if (length < players - 1 || id.includes("J")) ids.push(id);
+    }
+  }
+  return ids;
+}
 
 export type AofKind = "table" | "rewards";
 
@@ -29,6 +44,8 @@ export interface AofRow {
   id: string;
   kind: AofKind;
   label: string;
+  /** A table set's size (`game.players`); null for rewards. */
+  players: number | null;
   updatedAt: string;
 }
 
@@ -62,12 +79,21 @@ export interface AofSummary {
   rakebackBb: PerSeat | null;
 }
 
+/** Fixed fees per player per hand dealt (bb), GG's cost in AoF; not in the nodes' EVs, in `summary.evBb`. */
+export interface AofFees {
+  rakeBb: number;
+  jackpotBb: number;
+  fortuneBb: number;
+}
+
 export interface AofTableSet {
   id: string;
   label: string;
+  /** The seats in preflop order; their number is the table's size. */
   positions: readonly string[];
-  /** Whether the game takes rake, pays rakeback or models bonuses. */
+  /** Whether the game takes pot rake, pays rakeback or models bonuses. */
   rake: boolean;
+  fees: AofFees | null;
   rakeback: boolean;
   bonuses: ReadonlyArray<{ id: string; label: string }>;
   summary: AofSummary | null;
@@ -104,17 +130,23 @@ export interface AofRewards {
   horizons: readonly AofHorizon[];
 }
 
-/** Every row, newest first, without the documents. An empty list for anyone but an admin. */
+/** Every row, newest first, without the documents (a table set's size only). An empty list for anyone but an admin. */
 export async function aofRows(): Promise<AofRow[]> {
   const { data, error } = await requireDb()
     .from("aof_tables")
-    .select("id, kind, label, updated_at")
+    .select("id, kind, label, updated_at, players:data->game->players")
     .order("updated_at", { ascending: false })
     .order("id");
   if (error) throw Object.assign(new Error(error.message), { code: error.code });
   return (data ?? [])
     .filter((row) => row.kind === "table" || row.kind === "rewards")
-    .map((row) => ({ id: row.id, kind: row.kind as AofKind, label: row.label, updatedAt: row.updated_at }));
+    .map((row) => ({
+      id: row.id,
+      kind: row.kind as AofKind,
+      label: row.label,
+      players: row.kind === "table" ? num(row.players) : null,
+      updatedAt: row.updated_at,
+    }));
 }
 
 /** One document as stored; null when the row is gone (or the caller may not read it). */
@@ -164,8 +196,8 @@ function stats(value: unknown): AofStats | null {
   return mean === null || p10 === null || p50 === null || p90 === null ? null : { mean, p10, p50, p90 };
 }
 
-function readNode(value: unknown, positions: readonly string[]): AofNode | null {
-  if (!isObj(value) || typeof value.id !== "string" || !AOF_NODE_IDS.includes(value.id)) return null;
+function readNode(value: unknown, positions: readonly string[], ids: ReadonlySet<string>): AofNode | null {
+  if (!isObj(value) || typeof value.id !== "string" || !ids.has(value.id)) return null;
   const hands = isObj(value.hands) ? value.hands : {};
   const read: Array<AofHand | null> = [];
   for (let cls = 0; cls < CLASS_COUNT; cls += 1) {
@@ -195,15 +227,19 @@ export function readTableSet(json: unknown): AofTableSet | null {
   const id = text(json.id);
   if (!id) return null;
   const game = isObj(json.game) ? json.game : {};
-  const positions =
-    Array.isArray(game.positions) && game.positions.length === AOF_POSITIONS.length && game.positions.every((p) => typeof p === "string")
+  // The seats as listed, else the contract's for the size, else 4-max.
+  const listed =
+    Array.isArray(game.positions) && game.positions.length >= 2 && game.positions.every((p) => typeof p === "string")
       ? (game.positions as string[])
-      : AOF_POSITIONS;
+      : null;
+  const positions = listed ?? AOF_POSITIONS[num(game.players) ?? 4] ?? AOF_POSITIONS[4];
+  const ids = new Set(aofNodeIds(positions.length));
   const nodes = new Map<string, AofNode>();
   for (const value of Array.isArray(json.nodes) ? json.nodes : []) {
-    const node = readNode(value, positions);
+    const node = readNode(value, positions, ids);
     if (node && !nodes.has(node.id)) nodes.set(node.id, node);
   }
+  const fees = isObj(game.fees) ? game.fees : null;
   const bonuses = (Array.isArray(game.bonuses) ? game.bonuses : []).flatMap((bonus) => {
     const bonusId = isObj(bonus) ? text(bonus.id) : null;
     return bonusId && isObj(bonus) ? [{ id: bonusId, label: text(bonus.label) ?? bonusId }] : [];
@@ -216,6 +252,9 @@ export function readTableSet(json: unknown): AofTableSet | null {
     label: text(json.label) ?? id,
     positions,
     rake: isObj(game.rake),
+    fees: fees
+      ? { rakeBb: num(fees.rakeBb) ?? 0, jackpotBb: num(fees.jackpotBb) ?? 0, fortuneBb: num(fees.fortuneBb) ?? 0 }
+      : null,
     rakeback: rakeback !== null && rakeback > 0,
     bonuses,
     summary:

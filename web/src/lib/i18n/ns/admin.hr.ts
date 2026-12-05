@@ -161,6 +161,7 @@ export const adminHr: Dict["admin"] = {
 
   aof: {
     set: "Skup tablica",
+    size: (players) => `${players}-max`,
     compareWith: "Usporedi s",
     noCompare: "Ništa",
     view: "Prikaži",
@@ -184,9 +185,12 @@ export const adminHr: Dict["admin"] = {
     summary: {
       unit: "bb/100",
       avg: "Prosjek",
-      avgTitle: "Prosjek četiri mjesta: win rate jednog igrača preko svih mjesta",
+      avgTitle: "Prosjek mjesta: win rate jednog igrača preko svih mjesta",
       rake: "Rake",
-      rakeTitle: "Rake po igraču: rake stola na 100 ruku, podijeljen na četiri igrača",
+      rakeTitle: "Rake po igraču: rake iz pota stola na 100 ruku, podijeljen na igrače",
+      fees: "Naknade",
+      feesTitle: "Fiksne naknade po igraču, plaćene na svaku podijeljenu ruku (rake, jackpot i fortune)",
+      feeParts: (rake, jackpot, fortune) => `Rake ${rake} · Jackpot ${jackpot} · Fortune ${fortune}`,
       bonus: "Bonus",
       bonusTitle: "Dio win ratea koji dolazi od modeliranih bonusa, po igraču",
       rakeback: "Rakeback",

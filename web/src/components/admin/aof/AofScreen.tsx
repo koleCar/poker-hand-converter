@@ -5,11 +5,15 @@
  *
  * ```
  * [table set ▾]  Compare with [nothing ▾]   [Strategy | EV all-in | All-in − fold]
- * bb/100   CO  BTN  SB  BB  Avg  Rake  Bonus  Rakeback        (the table set's summary)
- * [CO] [BTN] [BTN vs CO] [SB] … [BB vs CO + BTN + SB]          (the 14 spots)
+ * bb/100   CO  BTN  SB  BB  Avg  Rake  Fees  Bonus  Rakeback  (the table set's summary)
+ * [CO] [BTN] [BTN vs CO] [SB] … [BB vs CO + BTN + SB]          (the spots)
  * 13 x 13 grid of the spot                  the class pointed at or selected
  * rewards: per 100 hands, then per horizon
  * ```
+ *
+ * A table set is one table size: 4-max (14 spots from CO) or 3-max (6 from
+ * BTN). The picker groups the sets by size, and a set compares only with one
+ * of its size; picking another size starts again at its first spot.
  *
  * The rows come from `aof_tables` under its RLS: no rows means the caller is
  * no admin ("Admins only"), as does a refusal. A table set's document loads
@@ -133,7 +137,28 @@ function AofBody({ rows }: { rows: AofRow[] }) {
   const loadA = docs.get(setId);
   const loadB = docs.get(vsId);
   const setA = loadA?.status === "ready" ? loadA.set : null;
-  const setB = loadB?.status === "ready" ? loadB.set : null;
+  const loadedB = loadB?.status === "ready" ? loadB.set : null;
+  // Only the same seats compare spot by spot.
+  const setB = setA && loadedB && loadedB.positions.join() === setA.positions.join() ? loadedB : null;
+  const sizeOf = (id: string | null) => tables.find((row) => row.id === id)?.players ?? null;
+  const comparable = tables.filter((row) => row.id !== setId && row.players === sizeOf(setId));
+  const groups = bySize(tables);
+  const option = (row: AofRow) => (
+    <option key={row.id} value={row.id}>
+      {row.label}
+    </option>
+  );
+
+  const pickSet = (next: string) => {
+    // Another size has other seats and spots: start again at its first.
+    if (sizeOf(next) !== sizeOf(setId)) {
+      setSpot("");
+      setSelected(null);
+      setHovered(null);
+    }
+    setSetId(next);
+    if (next === vsId || sizeOf(vsId) !== sizeOf(next)) setVsId(null);
+  };
 
   return (
     <div className={styles.screen}>
@@ -143,19 +168,21 @@ function AofBody({ rows }: { rows: AofRow[] }) {
             className={`${adminStyles.input} ${styles.select}`}
             aria-label={t.set}
             value={setId ?? ""}
-            onChange={(event) => {
-              const next = event.target.value;
-              setSetId(next);
-              if (next === vsId) setVsId(null);
-            }}
+            onChange={(event) => pickSet(event.target.value)}
           >
-            {tables.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.label}
-              </option>
-            ))}
+            {groups.length > 1
+              ? groups.map((group) =>
+                  group.players === null ? (
+                    group.rows.map(option)
+                  ) : (
+                    <optgroup key={group.players} label={t.size(group.players)}>
+                      {group.rows.map(option)}
+                    </optgroup>
+                  ),
+                )
+              : tables.map(option)}
           </select>
-          {tables.length > 1 ? (
+          {comparable.length > 0 ? (
             <label className={styles.pick}>
               <span>{t.compareWith}</span>
               <select
@@ -164,13 +191,7 @@ function AofBody({ rows }: { rows: AofRow[] }) {
                 onChange={(event) => setVsId(event.target.value || null)}
               >
                 <option value="">{t.noCompare}</option>
-                {tables
-                  .filter((row) => row.id !== setId)
-                  .map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.label}
-                    </option>
-                  ))}
+                {comparable.map(option)}
               </select>
             </label>
           ) : null}
@@ -217,6 +238,15 @@ function AofBody({ rows }: { rows: AofRow[] }) {
       {hasRewards ? <AofRewards tableId={setId} /> : null}
     </div>
   );
+}
+
+/** The table sets by size, largest first (newest first within a size); an unknown size last. */
+function bySize(tables: readonly AofRow[]): Array<{ players: number | null; rows: AofRow[] }> {
+  const groups = new Map<number | null, AofRow[]>();
+  for (const row of tables) groups.set(row.players, [...(groups.get(row.players) ?? []), row]);
+  return [...groups.entries()]
+    .map(([players, rows]) => ({ players, rows }))
+    .sort((x, y) => (y.players ?? -1) - (x.players ?? -1));
 }
 
 function TableSetView({

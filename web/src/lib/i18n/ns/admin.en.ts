@@ -158,6 +158,8 @@ export const adminEn = {
   /** All-in or Fold (docs/AOF-DATA.md): `J` is all in (a jam, or a call of one), `F` a fold. */
   aof: {
     set: "Table set",
+    /** A table set's size, to group the sets by: "4-max", "3-max". */
+    size: (players: number) => `${players}-max`,
     compareWith: "Compare with",
     noCompare: "Nothing",
     view: "Show",
@@ -182,9 +184,13 @@ export const adminEn = {
     summary: {
       unit: "bb/100",
       avg: "Avg",
-      avgTitle: "The four seats' average: one player's win rate over every seat",
+      avgTitle: "The seats' average: one player's win rate over every seat",
       rake: "Rake",
-      rakeTitle: "Rake per player: the table's rake per 100 hands, shared by its four players",
+      rakeTitle: "Rake per player: the table's pot rake per 100 hands, shared by its players",
+      fees: "Fees",
+      feesTitle: "Fixed fees per player, paid on every hand dealt (rake, jackpot and fortune fees)",
+      /** A table set's fees one by one, already formatted. */
+      feeParts: (rake: string, jackpot: string, fortune: string) => `Rake ${rake} · Jackpot ${jackpot} · Fortune ${fortune}`,
       bonus: "Bonus",
       bonusTitle: "The part of the win rate that comes from the modelled bonuses, per player",
       rakeback: "Rakeback",

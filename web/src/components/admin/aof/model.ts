@@ -5,7 +5,7 @@
  */
 
 import { CLASS_COUNT, combosOf } from "@rail/ui/charts/model";
-import { AOF_NODE_IDS, type AofHand, type AofNode } from "../../../lib/db/aof";
+import { aofNodeIds, type AofHand, type AofNode } from "../../../lib/db/aof";
 import { rounded } from "./format";
 
 /** What the grid shows: the all-in share, the EV of going all in, or all-in minus fold. */
@@ -29,11 +29,13 @@ export function spotParts(id: string, positions: readonly string[]): { actor: st
   return { actor: positions[id.length] ?? "", against };
 }
 
-/** The spots grouped by the player to act, in seat order: CO, then BTN's two, SB's four, BB's seven. */
+/**
+ * The spots grouped by the player to act, in seat order: 4-max CO, then
+ * BTN's two, SB's four, BB's seven; 3-max BTN, SB's two, BB's three.
+ */
 export function spotGroups(positions: readonly string[]): string[][] {
-  return positions
-    .map((_, seat) => AOF_NODE_IDS.filter((id) => id.length === seat))
-    .filter((group) => group.length > 0);
+  const ids = aofNodeIds(positions.length);
+  return positions.map((_, seat) => ids.filter((id) => id.length === seat)).filter((group) => group.length > 0);
 }
 
 /** Summed over the classes the node has, each weighted by its combos (6, 4 or 12). */
