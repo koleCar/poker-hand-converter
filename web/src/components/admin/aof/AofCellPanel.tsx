@@ -4,8 +4,7 @@
  * Beside the grid: the class pointed at or selected, with its all-in share,
  * both actions' EVs, their difference and the bonus part; with nothing
  * selected, the spot itself (its all-in share, how often it is reached, what
- * the actor expects there). In a comparison, both table sets and their
- * difference side by side.
+ * the actor expects there).
  */
 
 import { CLASS_NAMES } from "@rail/ui/charts/model";
@@ -22,100 +21,59 @@ interface Line {
   title?: string;
   /** A share (0..1, shown as a percent), an amount in bb (signed), or a bonus: a small amount, a decimal more. */
   kind: "share" | "bb" | "bonus";
-  a: number | null;
-  b: number | null;
+  value: number | null;
 }
 
 export function AofCellPanel({
   cls,
   spot,
-  a,
-  b,
-  labelA,
-  labelB,
+  node,
 }: {
   cls: number | null;
   /** The spot's name, the title when no class is shown. */
   spot: string;
-  a: AofNode;
-  b: AofNode | null;
-  labelA: string;
-  labelB: string | null;
+  node: AofNode;
 }) {
   const t = useDict().admin.aof;
   const fmt = useAofFormat();
-  const handA = cls === null ? null : a.hands[cls];
-  const handB = cls === null || !b ? null : b.hands[cls];
-  const pick = (hand: AofHand | null, read: (hand: AofHand) => number | null) => (hand ? read(hand) : null);
+  const hand = cls === null ? null : node.hands[cls];
+  const pick = (read: (hand: AofHand) => number | null) => (hand ? read(hand) : null);
   const lines: Line[] =
     cls === null
       ? [
-          { key: "jam", label: t.allIn, kind: "share", a: jamShare(a), b: b ? jamShare(b) : null },
-          { key: "reach", label: t.reach, title: t.reachTitle, kind: "share", a: a.reach, b: b?.reach ?? null },
-          { key: "ev", label: t.spotEv, title: t.spotEvTitle, kind: "bb", a: spotEv(a), b: b ? spotEv(b) : null },
+          { key: "jam", label: t.allIn, kind: "share", value: jamShare(node) },
+          { key: "reach", label: t.reach, title: t.reachTitle, kind: "share", value: node.reach },
+          { key: "ev", label: t.spotEv, title: t.spotEvTitle, kind: "bb", value: spotEv(node) },
         ]
       : [
-          { key: "freq", label: t.allIn, kind: "share", a: pick(handA, (h) => h.freq), b: pick(handB, (h) => h.freq) },
-          { key: "evJ", label: t.evAllIn, kind: "bb", a: pick(handA, (h) => h.evJ), b: pick(handB, (h) => h.evJ) },
-          { key: "evF", label: t.evFold, kind: "bb", a: pick(handA, (h) => h.evF), b: pick(handB, (h) => h.evF) },
-          {
-            key: "diff",
-            label: t.allInMinusFold,
-            kind: "bb",
-            a: pick(handA, (h) => h.evJ - h.evF),
-            b: pick(handB, (h) => h.evJ - h.evF),
-          },
-          { key: "bonus", label: t.bonus, kind: "bonus", a: pick(handA, (h) => h.bonusJ), b: pick(handB, (h) => h.bonusJ) },
+          { key: "freq", label: t.allIn, kind: "share", value: pick((h) => h.freq) },
+          { key: "evJ", label: t.evAllIn, kind: "bb", value: pick((h) => h.evJ) },
+          { key: "evF", label: t.evFold, kind: "bb", value: pick((h) => h.evF) },
+          { key: "diff", label: t.allInMinusFold, kind: "bb", value: pick((h) => h.evJ - h.evF) },
+          { key: "bonus", label: t.bonus, kind: "bonus", value: pick((h) => h.bonusJ) },
         ];
-  // The bonus line only where a table set has one.
-  const shown = lines.filter((line) => line.key !== "bonus" || line.a !== null || line.b !== null);
-  const value = (line: Line, v: number | null) =>
+  // The bonus line only where the table set has one.
+  const shown = lines.filter((line) => line.key !== "bonus" || line.value !== null);
+  const value = (line: Line) =>
     line.kind === "share" ? (
-      v === null ? <span className={styles.none}>—</span> : fmt.share(v)
+      line.value === null ? <span className={styles.none}>—</span> : fmt.share(line.value)
     ) : line.kind === "bonus" ? (
-      <Signed value={v} digits={3} text={fmt.bbFine} />
+      <Signed value={line.value} digits={3} text={fmt.bbFine} />
     ) : (
-      <Signed value={v} digits={2} text={fmt.bb} />
+      <Signed value={line.value} digits={2} text={fmt.bb} />
     );
-  const delta = (line: Line) => {
-    if (line.a === null || line.b === null) return <span className={styles.none}>—</span>;
-    const d = line.a - line.b;
-    return line.kind === "share" ? (
-      <Signed value={d} digits={3} text={fmt.shareDelta} />
-    ) : line.kind === "bonus" ? (
-      <Signed value={d} digits={3} text={fmt.bbFine} />
-    ) : (
-      <Signed value={d} digits={2} text={fmt.bb} />
-    );
-  };
 
   return (
     <aside className={styles.cellPanel} aria-live="polite">
       <p className={styles.cellTitle}>{cls === null ? spot : CLASS_NAMES[cls]}</p>
       <table className={styles.facts}>
-        {b ? (
-          <thead>
-            <tr>
-              <td />
-              <th scope="col" title={labelA}>
-                <span className={styles.factHead}>{labelA}</span>
-              </th>
-              <th scope="col" title={labelB ?? undefined}>
-                <span className={styles.factHead}>{labelB}</span>
-              </th>
-              <th scope="col">{t.delta}</th>
-            </tr>
-          </thead>
-        ) : null}
         <tbody>
           {shown.map((line) => (
             <tr key={line.key}>
               <th scope="row" title={line.title}>
                 {line.label}
               </th>
-              <td>{value(line, line.a)}</td>
-              {b ? <td>{value(line, line.b)}</td> : null}
-              {b ? <td>{delta(line)}</td> : null}
+              <td>{value(line)}</td>
             </tr>
           ))}
         </tbody>
