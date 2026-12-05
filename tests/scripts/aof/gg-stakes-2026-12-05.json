@@ -1,0 +1,315 @@
+{
+  "asOf": "2026-12-05T15:30:00+01:00",
+  "sources": "docs/research/GG-AOF-REWARDS.md (GG pages read 2026-12-05) and section 0 (the owner's client: jackpot payouts, $10/$20 leaderboard)",
+  "jackpotPoolUsd": 735900,
+  "fortune": {
+    "hitPerAllIn": 0.02,
+    "prizeShares": [
+      [
+        0.003,
+        0.79968
+      ],
+      [
+        0.006,
+        0.14994
+      ],
+      [
+        0.015,
+        0.039984
+      ],
+      [
+        0.03,
+        0.009996
+      ]
+    ],
+    "megaWeight": 0.0004,
+    "returnRho": [
+      0.8,
+      1.0
+    ],
+    "fieldAllInPerPlayerHand": [
+      0.298,
+      0.375
+    ]
+  },
+  "gemStore": {
+    "gemsPerUsdSmall": 1000,
+    "gemsPerUsdLargest": 620
+  },
+  "tiers": [
+    {
+      "id": "fish",
+      "label": "Fish",
+      "tpYear": 0,
+      "gemsPerUsd": 150,
+      "quotedPct": 0.16
+    },
+    {
+      "id": "shrimp",
+      "label": "Shrimp",
+      "tpYear": 10000,
+      "gemsPerUsd": 200,
+      "quotedPct": 0.25
+    },
+    {
+      "id": "crab",
+      "label": "Crab",
+      "tpYear": 50000,
+      "gemsPerUsd": 250,
+      "quotedPct": 0.3
+    },
+    {
+      "id": "turtle",
+      "label": "Turtle",
+      "tpYear": 200000,
+      "gemsPerUsd": 300,
+      "quotedPct": 0.4
+    },
+    {
+      "id": "octopus",
+      "label": "Octopus",
+      "tpYear": 750000,
+      "gemsPerUsd": 350,
+      "quotedPct": 0.5
+    },
+    {
+      "id": "dolphin",
+      "label": "Dolphin",
+      "tpYear": 2000000,
+      "gemsPerUsd": 400,
+      "quotedPct": 0.6
+    },
+    {
+      "id": "whale",
+      "label": "Whale",
+      "tpYear": 5000000,
+      "gemsPerUsd": 450,
+      "quotedPct": 0.7
+    },
+    {
+      "id": "shark",
+      "label": "Shark",
+      "tpYear": 10000000,
+      "gemsPerUsd": 500,
+      "quotedPct": 0.8
+    }
+  ],
+  "tpPerUsdRake": 100,
+  "stakes": [
+    {
+      "id": "nl10",
+      "label": "$0.05/$0.10",
+      "sb": 0.05,
+      "bb": 0.1,
+      "stackBb": 10,
+      "sbBb": 0.5,
+      "fees": {
+        "rakeBb": 0.06,
+        "jackpotBb": 0.07,
+        "fortuneBb": 0.07
+      },
+      "jackpotPayoutUsd": 73.61,
+      "megaBb": 1400,
+      "leaderboard": {
+        "prizeUsd": 300,
+        "paid": 250
+      },
+      "note": "10 bb buy-in ($1) per GG's stake table (docs/research/GG-AOF.md \u00a73.1)"
+    },
+    {
+      "id": "nl25",
+      "label": "$0.10/$0.25",
+      "sb": 0.1,
+      "bb": 0.25,
+      "stackBb": 8,
+      "sbBb": 0.4,
+      "fees": {
+        "rakeBb": 0.04,
+        "jackpotBb": 0.04,
+        "fortuneBb": 0.04
+      },
+      "jackpotPayoutUsd": 147.22,
+      "megaBb": 800,
+      "leaderboard": {
+        "prizeUsd": 450,
+        "paid": 180
+      },
+      "note": "SB is $0.10 = 0.4 bb"
+    },
+    {
+      "id": "nl50",
+      "label": "$0.25/$0.50",
+      "sb": 0.25,
+      "bb": 0.5,
+      "stackBb": 8,
+      "sbBb": 0.5,
+      "fees": {
+        "rakeBb": 0.04,
+        "jackpotBb": 0.06,
+        "fortuneBb": 0.04
+      },
+      "jackpotPayoutUsd": 441.66,
+      "megaBb": 800,
+      "leaderboard": {
+        "prizeUsd": 600,
+        "paid": 160
+      }
+    },
+    {
+      "id": "nl100",
+      "label": "$0.50/$1",
+      "sb": 0.5,
+      "bb": 1,
+      "stackBb": 8,
+      "sbBb": 0.5,
+      "fees": {
+        "rakeBb": 0.05,
+        "jackpotBb": 0.05,
+        "fortuneBb": 0.05
+      },
+      "jackpotPayoutUsd": 736.1,
+      "megaBb": 1000,
+      "leaderboard": {
+        "prizeUsd": 1000,
+        "paid": 140
+      }
+    },
+    {
+      "id": "nl200",
+      "label": "$1/$2",
+      "sb": 1,
+      "bb": 2,
+      "stackBb": 8,
+      "sbBb": 0.5,
+      "fees": {
+        "rakeBb": 0.05,
+        "jackpotBb": 0.05,
+        "fortuneBb": 0.05
+      },
+      "jackpotPayoutUsd": 1472.19,
+      "megaBb": 1000,
+      "leaderboard": {
+        "prizeUsd": 1500,
+        "paid": 120
+      }
+    },
+    {
+      "id": "nl400",
+      "label": "$2/$4",
+      "sb": 2,
+      "bb": 4,
+      "stackBb": 8,
+      "sbBb": 0.5,
+      "fees": {
+        "rakeBb": 0.05,
+        "jackpotBb": 0.05,
+        "fortuneBb": 0.05
+      },
+      "jackpotPayoutUsd": 2944.38,
+      "megaBb": 1000,
+      "leaderboard": {
+        "prizeUsd": 2500,
+        "paid": 100
+      }
+    },
+    {
+      "id": "nl1000",
+      "label": "$5/$10",
+      "sb": 5,
+      "bb": 10,
+      "stackBb": 8,
+      "sbBb": 0.5,
+      "fees": {
+        "rakeBb": 0.05,
+        "jackpotBb": 0.05,
+        "fortuneBb": 0.05
+      },
+      "jackpotPayoutUsd": 7360.95,
+      "megaBb": 1000,
+      "leaderboard": {
+        "prizeUsd": 4000,
+        "paid": 80
+      }
+    },
+    {
+      "id": "nl2000",
+      "label": "$10/$20",
+      "sb": 10,
+      "bb": 20,
+      "stackBb": 8,
+      "sbBb": 0.5,
+      "fees": {
+        "rakeBb": 0.05,
+        "jackpotBb": 0.05,
+        "fortuneBb": 0.05
+      },
+      "jackpotPayoutUsd": 14721.9,
+      "megaBb": 1000,
+      "leaderboard": {
+        "prizeUsd": 6500,
+        "paid": 50,
+        "snapshot": {
+          "at": "2026-12-05T15:30:00+01:00",
+          "dayFraction": 0.27,
+          "ranks": [
+            [
+              1,
+              388,
+              1100
+            ],
+            [
+              2,
+              385,
+              750
+            ],
+            [
+              3,
+              339,
+              500
+            ],
+            [
+              4,
+              327,
+              350
+            ],
+            [
+              5,
+              247,
+              230
+            ],
+            [
+              6,
+              224,
+              170
+            ],
+            [
+              7,
+              205,
+              130
+            ],
+            [
+              8,
+              197,
+              130
+            ],
+            [
+              9,
+              185,
+              130
+            ],
+            [
+              10,
+              169,
+              110
+            ]
+          ]
+        },
+        "lambdaBbPerPoint": [
+          0.01,
+          0.045
+        ],
+        "lambdaNote": "prize per point from the 15:30 snapshot (P$1,100 / 388 = $2.84 at rank 1, P$110 / 169 = $0.65 at rank 10), with final points assumed 2-3x the 15:30 totals: about $0.2 to $0.9 per point = 0.01 to 0.045 bb"
+      }
+    }
+  ]
+}
