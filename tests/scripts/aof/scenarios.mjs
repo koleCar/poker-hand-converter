@@ -6,13 +6,17 @@
 //   node tests/scripts/aof/scenarios.mjs --aof <aof binary> \
 //     --stakes tests/scripts/aof/gg-stakes-2026-12-05.json --stake nl50 --tier turtle \
 //     --table4 gtow-4max.json --table3 gtow-3max.json --out-dir out/ \
+//     [--weak4 gtow-4max.json --weak3 gtow-3max.json] \
 //     [--weak loose:1.5:1.5,station:1:2,nit:0.6:0.6] [--deals 2e8] [--mix3 0.54] [--seed 7]
 //
 // The equilibrium (`--table4`, `--table3`: rail-aof/1 table sets) is what the
 // "good" players play. A weak player `name:fJam:fCall` jams fJam times and
 // calls fCall times as many combos as the equilibrium at each spot, taking
 // the hands in the equilibrium's own order (EV of all in minus fold): the
-// least costly way to be that loose or that tight. Weak players sit in random
+// least costly way to be that loose or that tight. `--weak4` / `--weak3` give
+// the tables the weak players start from (default: the equilibrium), so with
+// GTO Wizard's chip-EV tables there, `gtow:1:1` is a player who plays GTO
+// Wizard's charts and ignores GG's rewards. Weak players sit in random
 // seats, so every assignment of the k weak players to the positions other
 // than the hero's counts once; the hero moves through every position.
 //
@@ -107,7 +111,9 @@ function weaken(table, fJam, fCall) {
 /** Each node from `weak` where its actor is one of `weakSeats`, else from `good`. */
 function compose(good, weak, weakSeats) {
   const out = structuredClone(good);
-  out.nodes = good.nodes.map((n, i) => (weakSeats.includes(n.actor) ? weak.nodes[i] : n));
+  const byId = new Map(weak.nodes.map((n) => [n.id, n]));
+  out.nodes = good.nodes.map((n) => (weakSeats.includes(n.actor) ? byId.get(n.id) : n));
+  if (out.nodes.some((n) => !n)) throw new Error("the weak tables miss a node of the equilibrium");
   return out;
 }
 
@@ -147,7 +153,7 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const meanOf = (rows, key) => mean(rows.map((r) => r[key]));
 
 /** Every scenario at one table size. */
-function tableSize(opts, game, gamePath, eq, weakDefs) {
+function tableSize(opts, game, gamePath, eq, weakDefs, weakBase) {
   const seats = game.positions;
   const result = { players: game.players, scenarios: [] };
   const base = aof(opts, "eval", gamePath, eq);
@@ -161,7 +167,7 @@ function tableSize(opts, game, gamePath, eq, weakDefs) {
     weakPlayer: null,
   });
   for (const w of weakDefs) {
-    const weakTable = weaken(eq, w.fJam, w.fCall);
+    const weakTable = weaken(weakBase, w.fJam, w.fCall);
     for (let k = 1; k < seats.length; k += 1) {
       const heroTable = [];
       const heroExploit = [];
@@ -206,7 +212,9 @@ function main() {
     const gamePath = join(opts["out-dir"], `game-${opts.stake}-${opts.tier}-${players}max.json`);
     writeFileSync(gamePath, `${JSON.stringify(game, null, 1)}\n`);
     const eq = JSON.parse(readFileSync(players === 4 ? opts.table4 : opts.table3, "utf8"));
-    sizes[players] = { game, ...tableSize(opts, game, gamePath, eq, weakDefs) };
+    const weakPath = players === 4 ? opts.weak4 : opts.weak3;
+    const weakBase = weakPath ? JSON.parse(readFileSync(weakPath, "utf8")) : eq;
+    sizes[players] = { game, ...tableSize(opts, game, gamePath, eq, weakDefs, weakBase) };
   }
   const mix3 = Number(opts.mix3);
   const doc = {
@@ -217,10 +225,11 @@ function main() {
     deals: Number(opts.deals),
     mix3,
     weak: weakDefs,
-    tables: { table4: opts.table4, table3: opts.table3 },
+    tables: { table4: opts.table4, table3: opts.table3, weak4: opts.weak4 ?? opts.table4, weak3: opts.weak3 ?? opts.table3 },
     sizes,
   };
   writeFileSync(join(opts["out-dir"], `scenarios-${opts.stake}-${opts.tier}.json`), `${JSON.stringify(doc, null, 1)}\n`);
+  process.stderr.write(`${runs} solver runs\n`);
 
   // Markdown: net bb/100 of the hero, 4-max, 3-max and the mix. The same table
   // plays 3-handed when one of the hero's three opponents sits out (any of them
