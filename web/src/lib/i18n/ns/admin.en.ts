@@ -164,7 +164,26 @@ export const adminEn = {
     noCompare: "Nothing",
     view: "Show",
     views: { strategy: "Strategy", ev: "EV all-in", diff: "All-in − fold" },
-    spots: "Spots",
+    /** The spot matrix's name for screen readers. */
+    matrix: "Spots: the seat to act, and who is all in before it",
+    /** A chip in the matrix: nobody is all in yet. */
+    open: "open",
+    /** A chip in the matrix: "vs CO + BTN". */
+    vs: (against: readonly string[]) => `vs ${against.join(" + ")}`,
+    /** A seat's button when it is the seat to act already. */
+    seatNext: (seat: string) => `Next spot of ${seat}`,
+    keys: {
+      button: "Keyboard shortcuts",
+      title: "Keyboard shortcuts",
+      rows: (seats: readonly string[]) => `${seats.join(" · ")}; again: the seat's next spot`,
+      move: "Move in the matrix",
+      line: "Fold · All-in, then the next seat",
+      back: "Back one seat",
+      first: (seat: string) => `Back to ${seat} open`,
+      step: "Next · previous spot",
+      views: "Strategy · EV all-in · All-in − fold",
+      sheet: "This list",
+    },
     /** "CO", "BTN vs CO", "BB vs CO + SB": the actor, then who is all in before them. */
     spot: (actor: string, against: readonly string[]) => (against.length === 0 ? actor : `${actor} vs ${against.join(" + ")}`),
     grid: (spot: string) => `${spot}: every hand`,
