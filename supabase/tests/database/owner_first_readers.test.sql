@@ -215,14 +215,12 @@ analyze public.hand_analysis;
 analyze public.decision_analysis;
 analyze public.analysis_leak_rows;
 analyze public.analysis_leak_totals;
-analyze public.analysis_trend_days;
 analyze public.analysis_hand_rows;
 analyze public.analysis_month_hands;
 analyze public.analysis_overview_hands;
 analyze public.analysis_overview_decisions;
 analyze public.analysis_overview_flags;
 analyze public.analysis_overview_keys;
-analyze public.analysis_node_totals;
 analyze public.analysis_graded_sites;
 analyze public.drill_items;
 analyze public.trainer_results;
@@ -262,14 +260,10 @@ insert into readers values
   ('public.analysis_graded_facets(text)'),
   ('public.analysis_leak_sample(uuid, text, text[], text, text, date, date)'),
   ('public.analysis_overview(jsonb)'),
-  ('public.analysis_breakdown(jsonb, text)'),
   ('public.analysis_hands(jsonb, text, integer, integer)'),
   ('public.analysis_hand(uuid, text)'),
-  ('public.analysis_node_actions(jsonb)'),
-  ('public.analysis_node_hands(jsonb, text[], text, boolean, text, integer, integer)'),
   ('public.analysis_leaks(jsonb)'),
   ('public.analysis_leak_hands(jsonb, text[], boolean, text, integer, integer)'),
-  ('public.analysis_trend(jsonb, text, text, integer)'),
   ('public.analysis_top_leaks(jsonb, text)'),
   ('public.analysis_leak_examples(jsonb, date, date, jsonb, integer)'),
   ('public.analysis_coverage(text)'),
@@ -279,13 +273,10 @@ insert into readers values
   ('public.drill_summary(text, timestamptz, text)'),
   ('public.drill_due_by_spot(text, timestamptz, text)'),
   -- 20270825090000: the previous bodies, kept for the filters the sums do not hold
+  -- (20271204090000 dropped the breakdown, node and trend readers with theirs)
   ('public.analysis_overview_scan(jsonb)'),
-  ('public.analysis_breakdown_scan(jsonb, text)'),
-  ('public.analysis_node_actions_scan(jsonb)'),
-  ('public.analysis_node_hands_scan(jsonb, text[], text, boolean, text, integer, integer)'),
   ('public.analysis_leaks_scan(jsonb)'),
   ('public.analysis_leak_hands_scan(jsonb, text[], boolean, text, integer, integer)'),
-  ('public.analysis_trend_scan(jsonb, text, text, integer)'),
   ('public.hands_needing_analysis_recent_scan(text, timestamptz, uuid, integer)'),
   ('public.trainer_summary(integer)'),
   ('public.study_plan(date, timestamptz)'),
@@ -337,9 +328,9 @@ insert into owner_tables values
   ('decision_analysis'), ('analysis_leak_rows'), ('drill_items'), ('trainer_results'), ('study_plans'),
   ('study_tasks'), ('notifications'), ('saved_posts'), ('thread_subscriptions'),
   -- 20270825090000's summaries (R5.2's daily sums replaced)
-  ('analysis_leak_totals'), ('analysis_leak_stake_totals'), ('analysis_trend_days'), ('analysis_hand_rows'), ('analysis_month_hands'),
+  ('analysis_leak_totals'), ('analysis_leak_stake_totals'), ('analysis_hand_rows'), ('analysis_month_hands'),
   ('analysis_overview_hands'), ('analysis_overview_decisions'), ('analysis_overview_flags'),
-  ('analysis_overview_keys'), ('analysis_node_totals'), ('analysis_graded_sites');
+  ('analysis_overview_keys'), ('analysis_graded_sites');
 grant select on owner_tables to authenticated;
 
 create function pg_temp.tuples_read() returns bigint language sql as $$
@@ -406,14 +397,10 @@ insert into small_reads values
   ('library_page table name',   pg_temp.reads($q$select public.library_page('{"tableName":"table 1","sort":"pot"}', null, 100)$q$)),
   ('library_facets range',         pg_temp.reads($q$select public.library_facets('{"from":"2026-01-02T00:00:00Z","statsVersion":"stats/1"}')$q$)),
   ('analysis_overview',            pg_temp.reads($q$select public.analysis_overview('{"analysisVersion":"analysis/7"}')$q$)),
-  ('analysis_breakdown',           pg_temp.reads($q$select public.analysis_breakdown('{"analysisVersion":"analysis/7"}', 'position')$q$)),
   ('analysis_hands',               pg_temp.reads($q$select public.analysis_hands('{"analysisVersion":"analysis/7"}', 'recent', 25, 0)$q$)),
   ('analysis_hand',                pg_temp.reads($q$select public.analysis_hand((select id from public.hands where owner_id = auth.uid() order by id limit 1), 'analysis/7')$q$)),
-  ('analysis_node_actions',        pg_temp.reads($q$select public.analysis_node_actions('{"analysisVersion":"analysis/7"}')$q$)),
-  ('analysis_node_hands',          pg_temp.reads($q$select public.analysis_node_hands('{"analysisVersion":"analysis/7"}', array['cash-6max:r'], null, false, 'ev_loss', 25, 0)$q$)),
   ('analysis_leaks',               pg_temp.reads($q$select public.analysis_leaks('{"analysisVersion":"analysis/7"}')$q$)),
   ('analysis_leak_hands',          pg_temp.reads($q$select public.analysis_leak_hands('{"analysisVersion":"analysis/7"}', array['flop|srp||BTN|call|raise'], false, 'ev_loss', 25, 0)$q$)),
-  ('analysis_trend',               pg_temp.reads($q$select public.analysis_trend('{"analysisVersion":"analysis/7"}', 'session', 'position', 30)$q$)),
   ('analysis_top_leaks',           pg_temp.reads($q$select public.analysis_top_leaks('{"analysisVersion":"analysis/7"}', 'all')$q$)),
   ('analysis_leak_examples',       pg_temp.reads($q$select public.analysis_leak_examples('{"analysisVersion":"analysis/7"}', null, null, '[{"id":"a","keys":["flop|srp||BTN|call|raise"]}]', 15)$q$)),
   ('analysis_coverage',            pg_temp.reads($q$select public.analysis_coverage('analysis/7')$q$)),
@@ -424,9 +411,6 @@ insert into small_reads values
   ('drill_due_by_spot',            pg_temp.reads($q$select public.drill_due_by_spot('analysis/7', null)$q$)),
   -- 20270825090000's other paths: the leak rows, the hand rows, the scans.
   ('analysis_leaks range',         pg_temp.reads($q$select public.analysis_leaks('{"analysisVersion":"analysis/7","from":"2026-01-01T00:00:00Z","site":"pokerstars"}')$q$)),
-  ('analysis_trend week',          pg_temp.reads($q$select public.analysis_trend('{"analysisVersion":"analysis/7"}', 'week', 'street', 30)$q$)),
-  ('analysis_trend filtered',      pg_temp.reads($q$select public.analysis_trend('{"analysisVersion":"analysis/7","position":"BTN"}', 'month', 'street', 30)$q$)),
-  ('analysis_node_actions seat',   pg_temp.reads($q$select public.analysis_node_actions('{"analysisVersion":"analysis/7","position":"BTN"}')$q$)),
   ('analysis_hands flag',          pg_temp.reads($q$select public.analysis_hands('{"analysisVersion":"analysis/7","flag":"overbet","street":"flop"}', 'ev_loss', 25, 0)$q$)),
   ('analysis_overview scan',       pg_temp.reads($q$select public.analysis_overview('{"analysisVersion":"analysis/7","street":"flop"}')$q$)),
   ('analysis_leaks scan',          pg_temp.reads($q$select public.analysis_leaks('{"analysisVersion":"analysis/7","grade":"blunder"}')$q$)),

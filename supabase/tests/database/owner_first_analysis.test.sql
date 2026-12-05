@@ -9,7 +9,8 @@
 -- arguments. The previous PL/pgSQL bodies are the current definitions with
 -- each edit of the migration undone (every edit must be found, so a later
 -- change to a reader shows up here); the previous SQL ones are kept
--- verbatim. Their rows-read guard is in `owner_first_readers`.
+-- verbatim. Their rows-read guard is in `owner_first_readers`. (The breakdown,
+-- node and trend readers left with 20271204090000.)
 
 begin;
 
@@ -201,16 +202,6 @@ $o$,
     $o$    from public.decision_analysis dd
     join s on s.hand_id = dd.hand_id and s.analysis_version = dd.analysis_version
   ),$o$]),
-  ('analysis_breakdown', array[
-    $n$  v_owner uuid := auth.uid();$n$,
-    $o$  v_owner uuid := (select auth.uid());$o$,
-    $n$    join public.hands h on h.id = dd.hand_id and h.owner_id = v_owner
-    where dd.owner_id = v_owner
-      and (p_group <> 'preflop_scenario' or dd.street = 'preflop')
-$n$,
-    $o$    join public.hands h on h.id = dd.hand_id
-    where p_group <> 'preflop_scenario' or dd.street = 'preflop'
-$o$]),
   ('analysis_hands', array[
     $n$  v_owner  uuid := auth.uid();$n$,
     $o$  v_owner  uuid := (select auth.uid());$o$,
@@ -227,48 +218,6 @@ $o$]),
     $o$  v_owner uuid := (select auth.uid());$o$,
     $n$      where d.hand_id = a.hand_id and d.analysis_version = a.analysis_version and d.owner_id = v_owner), '[]'::jsonb)$n$,
     $o$      where d.hand_id = a.hand_id and d.analysis_version = a.analysis_version), '[]'::jsonb)$o$]),
-  ('analysis_node_actions', array[
-    $n$  v_owner   uuid := auth.uid();$n$,
-    $o$  v_owner   uuid := (select auth.uid());$o$,
-    $n$    join s on s.hand_id = dd.hand_id and s.analysis_version = dd.analysis_version
-    where dd.owner_id = v_owner
-      and dd.street = 'preflop'
-$n$,
-    $o$    join s on s.hand_id = dd.hand_id and s.analysis_version = dd.analysis_version
-    where dd.street = 'preflop'
-$o$,
-    $n$    join s on s.hand_id = dd.hand_id and s.analysis_version = dd.analysis_version
-    where dd.owner_id = v_owner and dd.street <> 'preflop' and dd.status = 'analysed'
-$n$,
-    $o$    join s on s.hand_id = dd.hand_id and s.analysis_version = dd.analysis_version
-    where dd.street <> 'preflop' and dd.status = 'analysed'
-$o$,
-    $n$    join public.hands h on h.id = a.hand_id and h.owner_id = v_owner
-    where a.owner_id = v_owner
-$n$,
-    $o$    join public.hands h on h.id = a.hand_id
-    where a.owner_id = v_owner
-$o$,
-    $n$        where dd.hand_id = a.hand_id and dd.analysis_version = a.analysis_version and dd.owner_id = v_owner
-          and dd.street = 'preflop'$n$,
-    $o$        where dd.hand_id = a.hand_id and dd.analysis_version = a.analysis_version
-          and dd.street = 'preflop'$o$]),
-  ('analysis_node_hands', array[
-    $n$  v_owner  uuid := auth.uid();$n$,
-    $o$  v_owner  uuid := (select auth.uid());$o$,
-    $n$    join s on s.hand_id = dd.hand_id and s.analysis_version = dd.analysis_version
-    where dd.owner_id = v_owner
-      and dd.street = 'preflop'
-$n$,
-    $o$    join s on s.hand_id = dd.hand_id and s.analysis_version = dd.analysis_version
-    where dd.street = 'preflop'
-$o$,
-    $n$    from m
-    join public.hands h on h.id = m.hand_id and h.owner_id = v_owner
-$n$,
-    $o$    from m
-    join public.hands h on h.id = m.hand_id
-$o$]),
   ('analysis_leaks', array[
     $n$  v_owner   uuid := auth.uid();$n$,
     $o$  v_owner   uuid := (select auth.uid());$o$,
@@ -287,13 +236,6 @@ $n$,
 $o$,
     $n$            and dd.analysis_version = public.analysis_version_of(p_filters) and dd.owner_id = v_owner), '[]'::jsonb)$n$,
     $o$            and dd.analysis_version = public.analysis_version_of(p_filters)), '[]'::jsonb)$o$]),
-  ('analysis_trend', array[
-    $n$  v_owner   uuid := auth.uid();$n$,
-    $o$  v_owner   uuid := (select auth.uid());$o$,
-    $n$    join public.hands h on h.id = s.hand_id and h.owner_id = v_owner
-    where v_bucket = 'session'$n$,
-    $o$    join public.hands h on h.id = s.hand_id
-    where v_bucket = 'session'$o$]),
   ('analysis_coverage', array[
     $n$  v_owner uuid := auth.uid();$n$,
     $o$  v_owner uuid := (select auth.uid());$o$,
@@ -388,9 +330,8 @@ select replace(p.proname, '_scan', ''),
                'FUNCTION public.' || replace(p.proname, '_scan', '') || '(')
 from pg_proc p
 where p.pronamespace = 'public'::regnamespace
-  and p.proname in ('analysis_overview_scan', 'analysis_breakdown_scan', 'analysis_node_actions_scan',
-                    'analysis_node_hands_scan', 'analysis_leaks_scan', 'analysis_leak_hands_scan',
-                    'analysis_trend_scan', 'hands_needing_analysis_recent_scan');
+  and p.proname in ('analysis_overview_scan', 'analysis_leaks_scan', 'analysis_leak_hands_scan',
+                    'hands_needing_analysis_recent_scan');
 insert into defs values
   ('analysis_hands', $d$
 CREATE OR REPLACE FUNCTION public.analysis_hands(p_filters jsonb DEFAULT '{}'::jsonb, p_sort text DEFAULT 'recent'::text, p_limit integer DEFAULT 25, p_offset integer DEFAULT 0)
@@ -851,25 +792,14 @@ create function pg_temp.call(p_reader text, p_args text) returns void language s
   values (p_reader, format('select public.%s(%s)', p_reader, p_args), format('select pg_temp.old_%s(%s)', p_reader, p_args));
 $$;
 select pg_temp.call('analysis_overview', quote_literal(f) || '::jsonb') from filters;
-select pg_temp.call('analysis_breakdown', quote_literal(f) || '::jsonb, ' || quote_literal(g))
-  from filters, unnest(array['street', 'position', 'pot_type', 'scenario', 'preflop_scenario']) g where filters.i % 2 = 0;
 select pg_temp.call('analysis_hands', quote_literal(f) || '::jsonb, ' || quote_literal(s) || ', 25, ' || o)
   from filters, unnest(array['recent', 'oldest', 'flags', 'ev_loss', 'ev_loss_pot', 'score', 'result']) s, (values (0), (20)) v(o)
   where filters.i % 3 = 0;
-select pg_temp.call('analysis_node_actions', quote_literal(f) || '::jsonb') from filters;
-select pg_temp.call('analysis_node_hands', quote_literal(f) || '::jsonb, array[''cash-6max:r'', ''cash-6max:'', ''mtt:rc''], '
-                    || coalesce(quote_literal(a), 'null') || ', ' || d || ', ' || quote_literal(s) || ', 10, 0')
-  from filters, (values ('raise'), (null), ('fold')) x(a), (values (true), (false)) y(d),
-       unnest(array['ev_loss', 'recent', 'oldest', 'ev_loss_pot']) s
-  where filters.i % 4 = 0;
 select pg_temp.call('analysis_leaks', quote_literal(f) || '::jsonb') from filters;
 select pg_temp.call('analysis_leak_hands', quote_literal(f) || '::jsonb, (select array_agg(distinct spot_key) from public.analysis_leak_rows), '
                     || d || ', ' || quote_literal(s) || ', 15, 0')
   from filters, (values (true), (false)) y(d), unnest(array['ev_loss', 'recent', 'oldest']) s
   where filters.i % 2 = 1;
-select pg_temp.call('analysis_trend', quote_literal(f) || '::jsonb, ' || quote_literal(b) || ', ' || quote_literal(g) || ', 45')
-  from filters, unnest(array['week', 'month', 'session']) b, unnest(array['all', 'street', 'position', 'pot_type']) g
-  where filters.i % 3 = 1;
 select pg_temp.call('analysis_leak_examples', quote_literal(f) || '::jsonb, ' || fr || ', ' || tt
                     || ', (select jsonb_agg(jsonb_build_object(''id'', k, ''keys'', jsonb_build_array(k))) from (select distinct spot_key k from public.analysis_leak_rows order by 1 limit 8) z), 5')
   from filters, (values ('null', 'null'), ('''2026-02-01''::date', '''2026-04-30''::date')) v(fr, tt);
@@ -918,9 +848,8 @@ select is((select array_agg(reader || ': ' || sql order by n) from differ where 
           'every reader answers as its previous body (first account)');
 select ok((public.analysis_overview('{"analysisVersion":"analysis/7"}') ->> 'hands')::int > 500
           and jsonb_array_length(public.analysis_leaks('{"analysisVersion":"analysis/7"}') -> 'rows') > 10
-          and jsonb_array_length(public.drill_queue('analysis/7', null, false, 50)) > 10
-          and jsonb_array_length(public.analysis_trend('{"analysisVersion":"analysis/7"}', 'session', 'all', 45) -> 'rows') > 3,
-          '... over graded hands, leaks, drill items and sessions (the comparisons compare something)');
+          and jsonb_array_length(public.drill_queue('analysis/7', null, false, 50)) > 10,
+          '... over graded hands, leaks and drill items (the comparisons compare something)');
 
 select pg_temp.act_as('00000000-0000-0000-0000-0000000081b1');
 select pg_temp.compare('two');
@@ -931,7 +860,7 @@ select is((public.analysis_overview('{"analysisVersion":"analysis/7"}') ->> 'han
           '... its own graded hands only');
 
 select pg_temp.as_postgres();
-select ok((select count(*) from calls) > 300, 'many calls compared: ' || (select count(*) from calls));
+select ok((select count(*) from calls) > 200, 'many calls compared: ' || (select count(*) from calls));
 
 -- R5.2's sample: the owner argument must be the caller (the policy's answer
 -- for anyone else was nothing). Its previous body read R5.2's daily sums,

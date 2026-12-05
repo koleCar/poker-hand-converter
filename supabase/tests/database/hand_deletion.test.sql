@@ -154,8 +154,8 @@ declare t text;
 begin
   foreach t in array array['library_hand_counts', 'library_hero_counts', 'hero_rollups', 'hero_report_rows',
     'player_stats', 'analysis_hand_rows', 'analysis_month_hands', 'analysis_leak_rows', 'analysis_leak_totals',
-    'analysis_leak_stake_totals', 'analysis_trend_days', 'analysis_overview_hands', 'analysis_overview_decisions',
-    'analysis_overview_flags', 'analysis_overview_keys', 'analysis_node_totals', 'analysis_graded_sites',
+    'analysis_leak_stake_totals', 'analysis_overview_hands', 'analysis_overview_decisions',
+    'analysis_overview_flags', 'analysis_overview_keys', 'analysis_graded_sites',
     'preflop_decision_rows', 'preflop_decision_totals'] loop
     execute format('insert into snap select %L, %L, to_jsonb(x) - ''first_played_at'' - ''last_played_at'' - ''seen_exact''
                     from public.%I x where owner_id = $1', p_tag, t, t) using p_owner;
