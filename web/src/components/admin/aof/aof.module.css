@@ -17,23 +17,14 @@
   gap: var(--space-3);
 }
 
-.select {
-  max-inline-size: 320px;
-  cursor: pointer;
-  transition: border-color var(--dur-2) var(--ease-standard);
-}
-
-.select:hover {
-  border-color: var(--border-strong);
-}
-
-.pick {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-secondary);
+/* The stake the page shows, e.g. $0.50/$1. */
+.level {
+  color: var(--text-primary);
   font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
+
 
 /* ------------------------------------------------------------ signed */
 
@@ -105,19 +96,6 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   text-align: start;
-}
-
-.figures .figureSet {
-  overflow: hidden;
-  max-inline-size: 220px;
-  color: var(--text-secondary);
-  font-weight: var(--font-weight-medium);
-  text-align: start;
-  text-overflow: ellipsis;
-}
-
-.deltaRow > * {
-  border-block-start: 1px solid var(--border-subtle);
 }
 
 /* ------------------------------------------------------------ spots */
@@ -484,10 +462,6 @@
 }
 
 /* A comparison's panel has three columns of figures. */
-.mainCompare {
-  grid-template-columns: minmax(0, 620px) minmax(240px, 440px);
-}
-
 .grid {
   display: grid;
   grid-template-rows: repeat(13, auto);
@@ -619,14 +593,6 @@
   font-weight: var(--font-weight-medium);
 }
 
-.factHead {
-  display: block;
-  overflow: hidden;
-  max-inline-size: 96px;
-  margin-inline-start: auto;
-  text-overflow: ellipsis;
-}
-
 /* ------------------------------------------------------------ rewards */
 
 .rewards {
@@ -634,10 +600,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-inline-size: 0;
-}
-
-.rewards > .select {
-  justify-self: start;
 }
 
 .rewardsLabel {
@@ -750,8 +712,7 @@ tr:not(.itemRow) + .itemRow > * {
 }
 
 @media (width <= 900px) {
-  .main,
-  .mainCompare {
+  .main {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -771,8 +732,7 @@ tr:not(.itemRow) + .itemRow > * {
     font-size: 8px;
   }
 
-  .spot,
-  .select {
+  .spot {
     min-block-size: 44px;
   }
 
@@ -780,9 +740,5 @@ tr:not(.itemRow) + .itemRow > * {
   .horizonTable th[scope="row"] {
     min-inline-size: 7em;
     white-space: normal;
-  }
-
-  .select {
-    font-size: 16px;
   }
 }

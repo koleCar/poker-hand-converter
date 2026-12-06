@@ -160,10 +160,9 @@ export const adminHr: Dict["admin"] = {
   },
 
   aof: {
-    set: "Skup tablica",
-    size: (players) => `${players}-max`,
-    compareWith: "Usporedi s",
-    noCompare: "Ništa",
+    sizes: "Broj igrača",
+    size: (players) => (players >= 4 ? `${players}-max` : `${players} igrača`),
+    noOptimal: "Još nema spremljenog optimalnog rangea.",
     view: "Prikaži",
     views: { strategy: "Strategija", ev: "EV all-ina", diff: "All-in − fold" },
     matrix: "Situacije: igrač na potezu i tko je prije njega all-in",
@@ -196,7 +195,6 @@ export const adminHr: Dict["admin"] = {
     reachTitle: "Koliko često ruka dođe do ove situacije",
     spotEv: "EV",
     spotEvTitle: "Što igrač na potezu ovdje očekuje, preko svih ruku koje drži (bb)",
-    delta: "Δ",
     summary: {
       unit: "bb/100",
       avg: "Prosjek",
@@ -212,7 +210,6 @@ export const adminHr: Dict["admin"] = {
       rakebackTitle: "Dio win ratea koji dolazi od rakebacka, po igraču",
     },
     rewards: {
-      pick: "Nagrade",
       unit: "bb/100",
       game: "Igra",
       gameTitle: "Rezultat igre nakon rakea, bez nagrada",
