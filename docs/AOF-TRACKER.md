@@ -5,6 +5,10 @@ GG All-in or Fold 4-max, show what it does suboptimally and how to adjust,
 and analyse our own play. It is kept apart from the normal hand tracking.
 He chose the desktop app. His choices are in [§9](#9-choices).
 
+**Status, 2026-12-06:** AT1–AT7 are built on `prestaging`. The steps and
+their commits are in [§10](#10-steps), and what is still open is in
+[§11](#11-open). Nothing is released yet.
+
 Background: [AOF-PLAN.md](AOF-PLAN.md) (the study, the solver, the stake
 tables) and [AOF-DATA.md](AOF-DATA.md) (the `rail-aof/1` table format).
 
@@ -40,10 +44,12 @@ After this plan:
   pool pass or the analysis queue.
 - **Local only.** The AoF tables are never synced, like `node_locks` and the
   custom solver.
-- **Existing hands moved out.** A one-time fill moves the AF hands already in
-  `hands` (`ggpoker:AF…` and the old `standard:AF…`) into the AoF tables. It
-  then deletes them through the normal delete path (`delete.rs`), so the
-  statistics are rebuilt and the web copy goes too. See §9.3.
+- **Existing hands moved out.** The AF hands already in `hands`
+  (`ggpoker:AF…` and the old `standard:AF…`) move into the AoF tables once.
+  This happens in the background pass (`aof::move_step`, 500 per transaction),
+  not in the migration. They then leave `hands` through the normal delete
+  path (`delete.rs`), so the statistics are rebuilt and the web copy goes
+  too. `kv` `aof.moved_at` records when it finished. See §9.3.
 
 ## 3. Storage
 
@@ -53,10 +59,10 @@ module plus a thin app commands file, `app/src-tauri/src/aof.rs`.
 
 | Table | One row per | Holds |
 |---|---|---|
-| `aof_hands` | hand | `hand_key`, played_at, `stake` (e.g. `nl100`), table, players dealt (2–4), button, hero position, hero net (cents), all-in showdown, jackpot hand, fee (from the stake table), the zstd PHF for the replayer |
+| `aof_hands` | hand | `hand_key`, played_at, currency and blinds (the stake key `0.5/1 USD` is built from them), table, players dealt (2–4), button, hero position, hero net and contributed (cents), all-in showdown, jackpot hand, the zstd PHF for the replayer. The fee is not stored: it comes from `rail_aof::stakes::GgStakes` when the results are read. |
 | `aof_decisions` | decision | `hand_key`, order, node id (`""`…`JJJ`), position, `player` (GG's hashed id from the download; `Hero` for us), hand class if known (always ours; theirs if shown), action J/F, effective stack in bb, `on_tree` (live stacks 8 bb ± 0.5) |
 | `aof_table_sets` | equilibrium table | the `rail-aof/1` document fetched from `/admin/aof`, by id and stake, with its `updated_at` |
-| `aof_results` | computed answer | the cached pool fit, best responses and hero sums by (stake, players, data mark, table version), as JSON |
+| `aof_results` | computed answer | cached answers as JSON, by (kind, stake, players). Kind `adjust` holds the best responses, which are stale when the data mark (hand count, newest played, newest imported) or the table version with `ADJUST_VERSION` changes. Kind `me-equity` holds the all-in EVs of our showdowns, one row per stake, and only grows. |
 | `aof_fortune` | Fortune win entered by hand | date, amount. Fortune wins are not in the hand history. |
 
 ## 4. Reading a hand
@@ -123,17 +129,44 @@ Per stake, 4-handed and 3-handed:
   in bb and bb/100, per spot, and the worst hands. A second column judges
   the same decisions against the best response to the pool. Off-tree
   decisions are counted and skipped.
-- **Result.** Net won, all-in EV (Monte Carlo equity, as in `analyse.mjs`),
-  the fees, expected Fortune at the stake's rate and the Fortune wins entered
-  by hand, Jackpot hits, leaderboard points, and rakeback at the tier set in
-  Settings (on the rake part only, as confirmed on 2026-12-05). These add up
-  to "after everything", per session (a gap of 30+ minutes starts a new
-  one) and as a graph in the standard colours: green winnings, yellow EV.
+- **Result.** The result is made of these parts:
+  - net won;
+  - all-in EV, with exact equity over every board (`analyse.mjs` samples it);
+  - the fees;
+  - expected Fortune at the stake's rate, and the Fortune wins entered by
+    hand;
+  - Jackpot hits;
+  - leaderboard points;
+  - rakeback at the tier set in Settings, on the rake part only, as
+    confirmed on 2026-12-05.
+
+  They add up to "after everything", per session (a gap of 30+ minutes
+  starts a new one) and as a graph in the standard colours: green winnings,
+  yellow EV, blue showdown, red non-showdown. The balance is net − fees +
+  Fortune entered + Jackpot. "After everything" adds the leaderboard and
+  rakeback, and is shown once with the Fortune entered and once with the
+  expected Fortune instead. Fortune is kept per stake, not per table size,
+  and entries outside the days of the hands are counted apart.
+- **Second judgement.** The adjust result keeps EV(J) and EV(F) per node and
+  class against the pool (`nodeEvs`). The decisions are then judged against
+  the best response too. A hand played at 0% in our table counts as a
+  mistake, the same as one under 5%.
 
 ## 8. The screen and who sees it
 
-- **One screen, "AoF".** Tabs Pool · Adjust · Me, plus a hand list that
-  opens the replayer. The look comes from the canvas round (§9.1).
+- **One screen, "AoF"**, in design B (§9.1).
+  - The spot matrix is on the left. Key 0 selects all spots, and 1–4 pick the
+    seat.
+  - The panel on the right shows the selected spot or all spots through
+    three lenses, Pool · Adjust · Me, switched with `[` and `]`.
+  - Above them are the stake menu and the 4-max | 3-handed switch.
+  - Decision rows open the shared replayer in a dialog (`aof_hand` reads
+    only `aof_hands`). The dialog has no tags, notes, share or delete, so
+    nothing writes AF hands into the normal tables.
+  - Fortune wins are entered in a dialog.
+  - "Equilibrium tables…" in the stake menu shows the downloaded tables.
+  - The adjust job starts by itself when its result is missing or stale, and
+    never while a poker table is open.
 - **Owner only.** `rail_sync::ingest::AccountProfile` gains `role` (the
   server's `my_profile()` already returns it). The sidebar shows the screen
   only for `role = 'admin'`, and every `aof_*` command refuses other users.
@@ -147,9 +180,11 @@ Per stake, 4-handed and 3-handed:
 ## 9. Choices
 
 The owner took the recommendations on 2026-12-06 ("slažem se sa
-preporukama"). Only the look is still open.
+preporukama") and picked the look the same day.
 
-1. **Look: open.** Canvas page `ideas-aoftrack` ("Ideas — AoF tracker").
+1. **Look: B.** Canvas page `ideas-aoftrack` ("Ideas — AoF tracker"), board
+   `AT-B-Spot`, with the states from `AT-States`. The owner said "Build B"
+   on 2026-12-06.
 2. **Players: pool only.** The tab shows type shares and no player list.
    Two reasons: GG's Security & Ecology Policy §6.2–6.3 forbids screening
    for or targeting particular players, and PokerCraft downloads hash
@@ -171,13 +206,28 @@ Sequential worktree agents off `prestaging`, as in the earlier programmes.
 Each step lands on `prestaging` with `cargo fmt`, `clippy` and `test` run
 locally, because prestaging PRs run no Rust CI.
 
-| Step | What | Done when |
-|---|---|---|
-| AT1 | Migration 0035, `rail_store::aof`, the split in `from_conversion`, the writer path, the one-time move of existing AF hands | An AF file imports into `aof_*` only. Nothing reaches `hands`, `outbox`, stats, players or pool. Re-import is a no-op. The move leaves no `AF` key in `hands`. |
-| AT2 | `rail_aof::hh` (positions, node ids, stacks, on-tree, money, jackpot, showdown) and filling `aof_decisions` | Parity with `parse.mjs` on fixtures (CI) and on the owner's downloads (local) |
-| AT3 | Admin gate (`role`), table download into `aof_table_sets`, stake/fee/tier config, Settings: tier and leaderboard rate | A non-admin sees no screen, and the commands refuse. The tables for nl50/nl100 are local. |
-| AT4 | Pool engine: frequencies, intervals, range fit, showdown check, type mix | Numbers match `analyse.mjs` on the same hands |
-| AT5 | Adjustments: best response to the pool and to one type, gains, cache | Matches `matrix.mjs --br` and `scenarios.mjs` within noise |
-| AT6 | Our play: decision EV loss, results, sessions, Fortune entry | Matches `analyse.mjs` hero numbers and a session reconciled by hand |
-| AT7 | The screen as chosen on the canvas, SCREEN_HELP, i18n (en + hr) | Checked in the Tauri app on the owner's downloads |
-| AT8 | SCHEMA.md, this doc's status, review pass | Batch PR and release on the owner's word |
+| Step | What | Done when | Status |
+|---|---|---|---|
+| AT1 | Migration 0035, `rail_store::aof`, the split in `from_conversion`, the writer path, the one-time move of existing AF hands | An AF file imports into `aof_*` only. Nothing reaches `hands`, `outbox`, stats, players or pool. Re-import is a no-op. The move leaves no `AF` key in `hands`. | `4e270fcd` |
+| AT2 | `rail_aof::hh` (positions, node ids, stacks, on-tree, money, jackpot, showdown) and filling `aof_decisions` | Parity with `parse.mjs` on fixtures (CI) and on the owner's downloads (local) | `ce131c9d`: 0 differences |
+| AT3 | Admin gate (`role`), table download into `aof_table_sets`, stake/fee/tier config, Settings: tier and leaderboard rate | A non-admin sees no screen, and the commands refuse. The tables for nl50/nl100 are local. | `1a506a72` |
+| AT4 | Pool engine: frequencies, intervals, range fit, showdown check, type mix | Numbers match `analyse.mjs` on the same hands | `f893a0cc`: 0 differences |
+| AT5 | Adjustments: best response to the pool and to one type, gains, cache | Matches `matrix.mjs --br` and `scenarios.mjs` within noise | `f893a0cc` |
+| AT6 | Our play: decision EV loss, results, sessions, Fortune entry | Matches `analyse.mjs` hero numbers and a session reconciled by hand | `8325d0d1`: 0 differences, session to the cent |
+| AT7 | The screen as chosen on the canvas, SCREEN_HELP, i18n (en + hr) | Checked in the Tauri app on the owner's downloads | `217ffdcd`, checked against mock and real data; the owner checks it signed in |
+| AT8 | SCHEMA.md, this doc's status, review pass | Batch PR and release on the owner's word | this commit |
+
+## 11. Open
+
+- **The signed-in check.** The admin gate and the real window can only be
+  checked with the owner signed in, because the session is in the keychain
+  under the app's identifier.
+- **Cards in decision rows.** These rows show the hand class, because
+  `Judged` carries no cards.
+- **Folder counts.** `source_totals`, which feeds the remove-folder sentence
+  and the tray's "hands today", leaves AF hands out. A backfill does count
+  them (`rail-watch`).
+- **Adjust tokens.** There is no "small change" threshold for its tokens.
+- **Sessions.** They carry no table count.
+- **Solving in the app.** A stake or tier with no downloaded table could be
+  solved in the app (§9.4).
