@@ -46,6 +46,15 @@
 //!   a table set's `game.players` (none for rewards), `data` the document as
 //!   served (compact JSON). `kv` `aof.tables_fetched_at` is when the last
 //!   download was stored.
+//! - **The jackpot grid** (the All-in or Fold section's Tables tab): the
+//!   table sets that re-solve one at another AoF Jackpot pool
+//!   (`jackpotGrid`) are not downloaded with the rest. The download lists
+//!   them (`kv` [`KV_GRID_INDEX`], [`AofListedRow`]); a point's document is
+//!   fetched when the tab asks for it and kept here like any table set
+//!   ([`WriterHandle::aof_store_document`]), and stays while the server
+//!   lists it. The tracker never uses one ([`Reader::aof_table_docs`]).
+//!   [`Reader::aof_view_rows`] is what the tab lists: the kept documents
+//!   that are no grid point, and the grid's points, kept or not.
 //! - **The pool and its answers** (AT4-AT5): every decision of a stake and
 //!   table size for [`rail_aof::pool`] ([`Reader::aof_pool_decisions`]), the
 //!   hands' mark that says when an answer is out of date
@@ -83,6 +92,10 @@ pub const KV_MOVE_AFTER: &str = "aof.move_after";
 
 /// `kv`: when the last download of the equilibrium tables was stored (ms).
 pub const KV_TABLES_FETCHED_AT: &str = "aof.tables_fetched_at";
+
+/// `kv`: the jackpot grid's points the last download listed, without their
+/// documents: JSON, a list of [`AofListedRow`].
+pub const KV_GRID_INDEX: &str = "aof.grid_index";
 
 /// Hands moved out of `hands` per transaction (the delete path's page: the
 /// app deletes a selection 500 a call).
@@ -720,16 +733,28 @@ pub struct TablesStored {
 impl WriterHandle {
     /// Keep a download of `public.aof_tables`: every document checked first
     /// (on this thread), the ones that pass stored over their old copies,
-    /// the ids the server no longer serves removed, and `kv`
+    /// the jackpot grid's points listed (`grid`, `kv` [`KV_GRID_INDEX`]),
+    /// the ids the server no longer serves or lists removed (a grid point's
+    /// document fetched before stays while it is listed), and `kv`
     /// [`KV_TABLES_FETCHED_AT`] set to `fetched_at`, in one transaction. A
-    /// download of nothing at all removes nothing (it is more likely a
-    /// server answering oddly than every table withdrawn).
+    /// download without a single document removes nothing and keeps the
+    /// grid's list (it is more likely a server answering oddly than every
+    /// table withdrawn).
     pub fn aof_store_downloaded(
         &self,
         docs: Vec<DownloadedDoc>,
+        grid: Vec<AofListedRow>,
         fetched_at: i64,
     ) -> Result<TablesStored> {
-        let served: Vec<String> = docs.iter().map(|doc| doc.id.clone()).collect();
+        // Nothing served at all: keep everything, the grid's list too.
+        let answered = !docs.is_empty();
+        let served: Vec<String> = docs
+            .iter()
+            .map(|doc| doc.id.clone())
+            .chain(grid.iter().map(|point| point.id.clone()))
+            .collect();
+        let grid_json = serde_json::to_string(&grid)
+            .map_err(|error| Error::Corrupt(format!("the grid's list: {error}")))?;
         let mut checked = Vec::new();
         let mut dropped = Vec::new();
         for doc in docs {
@@ -768,7 +793,7 @@ impl WriterHandle {
                 }
             }
             let mut removed = Vec::new();
-            if !served.is_empty() {
+            if answered {
                 let held: Vec<String> = tx
                     .prepare_cached("SELECT id FROM aof_table_sets ORDER BY id")?
                     .query_map([], |row| row.get(0))?
@@ -780,6 +805,7 @@ impl WriterHandle {
                         removed.push(id);
                     }
                 }
+                kv_set(tx, KV_GRID_INDEX, &grid_json)?;
             }
             kv_set(tx, KV_TABLES_FETCHED_AT, &fetched_at.to_string())?;
             Ok((stored, removed))
@@ -793,6 +819,69 @@ impl WriterHandle {
             removed,
         })
     }
+}
+
+impl WriterHandle {
+    /// Keep one document fetched on its own (a jackpot grid's point the
+    /// Tables tab asked for): checked first, then stored over its old copy.
+    /// Nothing else changes: no removal, no `kv`
+    /// [`KV_TABLES_FETCHED_AT`]. Whether it was kept (one that fails the
+    /// check is logged and not kept; a copy from before stays).
+    pub fn aof_store_document(&self, doc: DownloadedDoc, fetched_at: i64) -> Result<bool> {
+        let checked = match check_doc(doc) {
+            Ok(checked) => checked,
+            Err((id, why)) => {
+                log::warn!("AoF tables: {id} not kept: {why}");
+                return Ok(false);
+            }
+        };
+        self.write(move |tx| {
+            tx.prepare_cached(
+                "INSERT INTO aof_table_sets (id, kind, label, stake, players, data, updated_at,
+                                             fetched_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT (id) DO UPDATE SET
+                   kind = excluded.kind, label = excluded.label, stake = excluded.stake,
+                   players = excluded.players, data = excluded.data,
+                   updated_at = excluded.updated_at, fetched_at = excluded.fetched_at",
+            )?
+            .execute(params![
+                checked.doc.id,
+                checked.doc.kind,
+                checked.doc.label,
+                checked.stake,
+                checked.players,
+                checked.doc.data,
+                checked.doc.updated_at,
+                fetched_at,
+            ])?;
+            Ok(true)
+        })
+    }
+}
+
+/// A row of `public.aof_tables` as the All-in or Fold view lists it,
+/// without its document: the `AofRow` of `@rail/ui/aof/document`. A jackpot
+/// grid's point as the download lists it (`kv` [`KV_GRID_INDEX`]), or a
+/// kept document's facts ([`Reader::aof_view_rows`]).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AofListedRow {
+    pub id: String,
+    /// `table` or `rewards`.
+    pub kind: String,
+    pub label: String,
+    /// The row's `updated_at` (ms).
+    pub updated_at: i64,
+    /// A table set's `game.players`.
+    pub players: Option<u32>,
+    /// A table set's `source` (`solve`: our equilibrium).
+    pub source: Option<String>,
+    /// A table set's `game.stake` as served (`{"sb":0.5,"bb":1,"currency":"USD"}`).
+    pub stake: Option<serde_json::Value>,
+    /// A grid point's `jackpotGrid` (`{"base":…,"poolUsd":…}`); `None` for
+    /// every other row.
+    pub grid: Option<serde_json::Value>,
 }
 
 /// One row of `aof_table_sets`, without its document.
@@ -875,6 +964,81 @@ impl Reader {
                 .prepare_cached("SELECT data FROM aof_table_sets WHERE id = ?1")?
                 .query_row([id], |r| r.get(0))
                 .optional()?)
+        })
+    }
+
+    /// One kept document (JSON) and its `updated_at` (ms), if there is one
+    /// by that id.
+    pub fn aof_table_kept(&self, id: &str) -> Result<Option<(String, i64)>> {
+        self.with(|conn| {
+            Ok(conn
+                .prepare_cached("SELECT data, updated_at FROM aof_table_sets WHERE id = ?1")?
+                .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()?)
+        })
+    }
+
+    /// The jackpot grid's points the last download listed (`kv`
+    /// [`KV_GRID_INDEX`]); none before one, or when the list does not read.
+    pub fn aof_grid_index(&self) -> Result<Vec<AofListedRow>> {
+        self.with(|conn| {
+            Ok(kv_get(conn, KV_GRID_INDEX)?
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or_default())
+        })
+    }
+
+    /// What the All-in or Fold view lists: every kept document that is no
+    /// jackpot grid point, and the grid's points listed (their documents
+    /// kept or not), newest first, then by id (the web's order).
+    pub fn aof_view_rows(&self) -> Result<Vec<AofListedRow>> {
+        let grid = self.aof_grid_index()?;
+        let mut rows = self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT id, kind, label, updated_at, json_extract(data, '$.game.players'),
+                        json_extract(data, '$.source'), json_extract(data, '$.game.stake')
+                 FROM aof_table_sets
+                 WHERE json_extract(data, '$.jackpotGrid') IS NULL",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    let players: Option<i64> = r.get(4).ok().flatten();
+                    let source: Option<String> = r.get(5).ok().flatten();
+                    let stake: Option<String> = r.get(6).ok().flatten();
+                    Ok(AofListedRow {
+                        id: r.get(0)?,
+                        kind: r.get(1)?,
+                        label: r.get(2)?,
+                        updated_at: r.get(3)?,
+                        players: players.and_then(|n| u32::try_from(n).ok()),
+                        source,
+                        stake: stake.and_then(|text| serde_json::from_str(&text).ok()),
+                        grid: None,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows)
+        })?;
+        rows.extend(grid.into_iter().filter(|point| point.grid.is_some()));
+        rows.sort_by(|x, y| {
+            y.updated_at
+                .cmp(&x.updated_at)
+                .then_with(|| x.id.cmp(&y.id))
+        });
+        Ok(rows)
+    }
+
+    /// Every kept rewards summary (JSON), newest first, then by id.
+    pub fn aof_rewards_docs(&self) -> Result<Vec<String>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT data FROM aof_table_sets WHERE kind = 'rewards'
+                 ORDER BY updated_at DESC, id",
+            )?;
+            let rows = stmt
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows)
         })
     }
 
@@ -1014,12 +1178,15 @@ impl Reader {
     }
 
     /// The equilibrium table sets kept for a stake and table size, with
-    /// their documents, by id.
+    /// their documents, by id. A jackpot grid's point is not one: it is a
+    /// set re-solved at another AoF Jackpot pool, for the Tables tab only.
     pub fn aof_table_docs(&self, stake: &str, players: u32) -> Result<Vec<AofTableDoc>> {
         self.with(|conn| {
             let mut stmt = conn.prepare_cached(
                 "SELECT id, label, updated_at, data FROM aof_table_sets
-                 WHERE kind = 'table' AND stake = ?1 AND players = ?2 ORDER BY id",
+                 WHERE kind = 'table' AND stake = ?1 AND players = ?2
+                   AND json_extract(data, '$.jackpotGrid') IS NULL
+                 ORDER BY id",
             )?;
             let rows = stmt
                 .query_map(params![stake, players], |r| {

@@ -17,6 +17,14 @@
 //!   AoF access (at start, after a sign-in) when the kept copy is older than
 //!   [`STALE_AFTER_MS`] ([`refresh_if_stale`]): in the background, never
 //!   holding up the start. One download at a time.
+//! - **The Tables tab** (the section's first tab, `@rail/ui/aof/AofScreen`,
+//!   the web's `/admin/aof`): [`aof_view_rows`] lists what is kept (and
+//!   waits for the first download on a computer that never had one),
+//!   [`aof_view_document`] answers a document from the store, fetching a
+//!   jackpot grid point the first time it is asked for (the download only
+//!   lists the grid: a few dozen documents of ~200 KB) and keeping it, and
+//!   [`aof_view_rewards`] the rewards summaries. Offline it shows what was
+//!   kept.
 //! - **Settings**: the Ocean Rewards tier and the leaderboard's value per
 //!   point, in `settings.json` (`settings::AofSettings`).
 //! - **The pool** ([`aof_pool`], AT4): `rail_aof::pool` over the hands of one
@@ -55,10 +63,10 @@ use rail_aof::me::{FortuneWin, MeInput, MeReport, SizeRef};
 use rail_aof::pool::{EqTable, PoolReport, TableRef};
 use rail_aof::stakes::{GgStakes, HandRewards, Spread};
 use rail_store::{
-    AofFortuneRow, AofResultRow, AofStakeCount, AofTableDoc, AofTableSetRow, DownloadedDoc,
-    TablesStored,
+    AofFortuneRow, AofListedRow, AofResultRow, AofStakeCount, AofTableDoc, AofTableSetRow,
+    DownloadedDoc, TablesStored,
 };
-use rail_sync::ingest::IngestClient;
+use rail_sync::ingest::{AofGridRow, AofTableRow, AofTables, IngestClient};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
@@ -392,7 +400,7 @@ async fn fetch_and_keep<R: Runtime>(app: &AppHandle<R>) -> Result<TablesStored, 
         .ok_or_else(|| "the store is not open".to_owned())
         .and_then(|store| open(&store)?.writer().map_err(text))?;
     let client = IngestClient::new(account.config()).map_err(profile::code_of)?;
-    let rows = client
+    let AofTables { rows, grid } = client
         .aof_tables_as(account.as_ref())
         .await
         .map_err(profile::code_of)?;
@@ -404,20 +412,19 @@ async fn fetch_and_keep<R: Runtime>(app: &AppHandle<R>) -> Result<TablesStored, 
     let fetched_at = rail_store::time::now_ms();
     let docs: Vec<DownloadedDoc> = rows
         .into_iter()
-        .map(|row| DownloadedDoc {
-            updated_at: row.updated_at_ms().unwrap_or(fetched_at),
-            data: row.data.to_string(),
-            id: row.id,
-            kind: row.kind,
-            label: row.label,
-        })
+        .map(|row| downloaded(row, fetched_at))
+        .collect();
+    let grid: Vec<AofListedRow> = grid
+        .into_iter()
+        .map(|point| listed(point, fetched_at))
         .collect();
     // Checking a few MB of tables: off the async threads.
-    let done =
-        tauri::async_runtime::spawn_blocking(move || writer.aof_store_downloaded(docs, fetched_at))
-            .await
-            .map_err(|error| error.to_string())?
-            .map_err(text)?;
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        writer.aof_store_downloaded(docs, grid, fetched_at)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(text)?;
     log::info!(
         "AoF tables: {} kept, {} dropped, {} removed",
         done.stored.len(),
@@ -425,6 +432,33 @@ async fn fetch_and_keep<R: Runtime>(app: &AppHandle<R>) -> Result<TablesStored, 
         done.removed.len()
     );
     Ok(done)
+}
+
+/// A served row as the store keeps it (`updated_at` the fetch's time when
+/// it does not read).
+fn downloaded(row: AofTableRow, fetched_at: i64) -> DownloadedDoc {
+    DownloadedDoc {
+        updated_at: row.updated_at_ms().unwrap_or(fetched_at),
+        data: row.data.to_string(),
+        id: row.id,
+        kind: row.kind,
+        label: row.label,
+    }
+}
+
+/// A listed jackpot grid point as the store keeps it.
+fn listed(point: AofGridRow, fetched_at: i64) -> AofListedRow {
+    let some = |value: serde_json::Value| (!value.is_null()).then_some(value);
+    AofListedRow {
+        updated_at: point.updated_at_ms().unwrap_or(fetched_at),
+        players: point.players.as_u64().and_then(|n| u32::try_from(n).ok()),
+        source: point.source.as_str().map(str::to_owned),
+        stake: some(point.stake),
+        grid: some(point.grid),
+        id: point.id,
+        kind: point.kind,
+        label: point.label,
+    }
 }
 
 /// Fetch the tables in the background when the account has AoF access and the
@@ -466,6 +500,173 @@ pub fn refresh_if_stale<R: Runtime>(app: &AppHandle<R>) {
 #[tauri::command]
 pub async fn aof_tables_download<R: Runtime>(app: AppHandle<R>) -> Result<DownloadDto, String> {
     download(&app).await.map(DownloadDto::from)
+}
+
+// ------------------------------------------------------ the Tables tab --
+
+/// A row of the All-in or Fold view (`@rail/ui/aof/AofScreen`), without
+/// its document: the web's `aofRows` row (`AofRawRow`), camelCase.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AofViewRowDto {
+    pub id: String,
+    /// `table` or `rewards`.
+    pub kind: String,
+    pub label: String,
+    /// UTC ISO.
+    pub updated_at: String,
+    pub players: Option<u32>,
+    pub source: Option<String>,
+    /// `game.stake` as served.
+    pub stake: Option<serde_json::Value>,
+    /// A jackpot grid point's `jackpotGrid` (`{base, poolUsd}`).
+    pub grid: Option<serde_json::Value>,
+}
+
+impl From<AofListedRow> for AofViewRowDto {
+    fn from(row: AofListedRow) -> Self {
+        Self {
+            updated_at: rail_store::time::iso_from_ms(row.updated_at),
+            id: row.id,
+            kind: row.kind,
+            label: row.label,
+            players: row.players,
+            source: row.source,
+            stake: row.stake,
+            grid: row.grid,
+        }
+    }
+}
+
+/// A kept document as JSON for the window.
+fn json_of(id: &str, data: &str) -> Result<serde_json::Value, String> {
+    serde_json::from_str(data).map_err(|error| format!("{id}: {error}"))
+}
+
+/// The view's rows: our equilibria and the rewards summaries kept, and the
+/// jackpot grid's points listed, newest first (`Reader::aof_view_rows`).
+/// The first time (never downloaded) it waits for a download, so a new
+/// computer opens on the tables rather than on nothing; offline, that
+/// download's error. After that it reads only what is kept: the background
+/// refresh keeps it fresh.
+#[tauri::command]
+pub async fn aof_view_rows<R: Runtime>(
+    app: AppHandle<R>,
+    store: State<'_, StoreState>,
+    state: State<'_, AofState>,
+) -> Result<Vec<AofViewRowDto>, String> {
+    allowed(&app)?;
+    let reader = open(&store)?.reader();
+    if reader.aof_tables_fetched_at().map_err(text)?.is_none() {
+        // One running already (the start's refresh): wait for it first.
+        drop(state.download.lock().await);
+        if reader.aof_tables_fetched_at().map_err(text)?.is_none() {
+            download(&app).await?;
+        }
+    }
+    Ok(reader
+        .aof_view_rows()
+        .map_err(text)?
+        .into_iter()
+        .map(AofViewRowDto::from)
+        .collect())
+}
+
+/// One document of the view, by id; `None` when there is none to show.
+///
+/// A kept one is answered from the store. A jackpot grid's point is
+/// fetched the first time it is asked for (and again when the server lists
+/// a newer one) and kept, so the view works offline with what it saw
+/// last; offline, a point kept from before is answered as it is. The
+/// fetch does not tell the window [`CHANGED_EVENT`]: nothing the tracker
+/// shows changes, and the view would read its rows again.
+#[tauri::command]
+pub async fn aof_view_document<R: Runtime>(
+    app: AppHandle<R>,
+    store: State<'_, StoreState>,
+    id: String,
+) -> Result<Option<serde_json::Value>, String> {
+    allowed(&app)?;
+    let reader = open(&store)?.reader();
+    let kept = reader.aof_table_kept(&id).map_err(text)?;
+    let point = reader
+        .aof_grid_index()
+        .map_err(text)?
+        .into_iter()
+        .find(|point| point.id == id);
+    let Some(point) = point else {
+        return kept.map(|(data, _)| json_of(&id, &data)).transpose();
+    };
+    if let Some((data, updated_at)) = &kept
+        && *updated_at >= point.updated_at
+    {
+        return json_of(&id, data).map(Some);
+    }
+    match fetch_document(&app, &id).await {
+        Ok(Some(value)) => Ok(Some(value)),
+        // No longer served: what is kept, if anything.
+        Ok(None) => kept.map(|(data, _)| json_of(&id, &data)).transpose(),
+        Err(error) => match kept {
+            Some((data, _)) => {
+                log::info!("AoF tables: {id} not fetched ({error}); the kept copy is shown");
+                json_of(&id, &data).map(Some)
+            }
+            None => Err(error),
+        },
+    }
+}
+
+/// Fetch one document and keep it (one that does not check is still
+/// shown, as the web would, and not kept).
+async fn fetch_document<R: Runtime>(
+    app: &AppHandle<R>,
+    id: &str,
+) -> Result<Option<serde_json::Value>, String> {
+    let account = app
+        .try_state::<AccountState>()
+        .and_then(|state| state.0.clone())
+        .ok_or_else(|| UNAVAILABLE.to_owned())?;
+    let (user_id, _) = account.user().ok_or_else(|| SIGNED_OUT.to_owned())?;
+    let writer = app
+        .try_state::<StoreState>()
+        .ok_or_else(|| "the store is not open".to_owned())
+        .and_then(|store| open(&store)?.writer().map_err(text))?;
+    let client = IngestClient::new(account.config()).map_err(profile::code_of)?;
+    let Some(row) = client
+        .aof_table_as(account.as_ref(), id)
+        .await
+        .map_err(profile::code_of)?
+    else {
+        return Ok(None);
+    };
+    if account.user().map(|(id, _)| id).as_deref() != Some(user_id.as_str()) {
+        return Err(SIGNED_OUT.to_owned());
+    }
+    allowed(app)?;
+    let value = row.data.clone();
+    let fetched_at = rail_store::time::now_ms();
+    let doc = downloaded(row, fetched_at);
+    tauri::async_runtime::spawn_blocking(move || writer.aof_store_document(doc, fetched_at))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(text)?;
+    Ok(Some(value))
+}
+
+/// Every rewards summary kept, newest first.
+#[tauri::command]
+pub async fn aof_view_rewards<R: Runtime>(
+    app: AppHandle<R>,
+    store: State<'_, StoreState>,
+) -> Result<Vec<serde_json::Value>, String> {
+    allowed(&app)?;
+    let reader = open(&store)?.reader();
+    reader
+        .aof_rewards_docs()
+        .map_err(text)?
+        .iter()
+        .map(|data| json_of("rewards", data))
+        .collect()
 }
 
 // ------------------------------------------------- stakes, tiers, settings --
@@ -1544,6 +1745,49 @@ pub async fn aof_fortune_delete<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A listed jackpot grid point keeps what the view's row needs, and the
+    /// window gets it as the web's row (UTC ISO time, camelCase).
+    #[test]
+    fn a_listed_grid_point_reads_as_the_views_row() {
+        let point: AofGridRow = serde_json::from_value(serde_json::json!({
+            "id": "rail-4max-8bb-nl100-crab-jp600k",
+            "kind": "table",
+            "label": "jackpot 600k",
+            "updated_at": "2026-12-06T10:17:28.290657+00:00",
+            "players": 4,
+            "source": "solve",
+            "stake": { "sb": 0.5, "bb": 1, "currency": "USD" },
+            "grid": { "base": "rail-4max-8bb-nl100-crab", "poolUsd": 600_000 }
+        }))
+        .expect("row");
+        let row = listed(point, 1);
+        assert_eq!(
+            (row.players, row.source.as_deref(), row.updated_at),
+            (
+                Some(4),
+                Some("solve"),
+                rail_store::time::ms_from_iso("2026-12-06T10:17:28.290Z").expect("ms")
+            )
+        );
+        let dto = serde_json::to_value(AofViewRowDto::from(row)).expect("JSON");
+        assert_eq!(dto["updatedAt"], "2026-12-06T10:17:28.290Z");
+        assert_eq!(dto["grid"]["poolUsd"], 600_000);
+        assert_eq!(dto["stake"]["currency"], "USD");
+
+        // Nothing where the server said nothing; the fetch's time when the
+        // row's own does not read.
+        let bare: AofGridRow = serde_json::from_value(serde_json::json!({
+            "id": "x", "kind": "table", "label": "x", "updated_at": "yesterday",
+            "players": null, "stake": null
+        }))
+        .expect("row");
+        let row = listed(bare, 7);
+        assert_eq!(
+            (row.players, row.source, row.stake, row.grid, row.updated_at),
+            (None, None, None, None, 7)
+        );
+    }
 
     #[test]
     fn a_table_sets_tier_is_the_one_its_rakeback_names() {

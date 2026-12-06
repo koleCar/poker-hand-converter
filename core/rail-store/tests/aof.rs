@@ -747,6 +747,7 @@ fn delete_all_here_clears_the_aof_hands_and_a_server_wipe_does_not() {
                 solver_table("aof-4max-8bb-gg-high.json"),
                 1,
             )],
+            Vec::new(),
             2,
         )
         .expect("tables");
@@ -883,6 +884,7 @@ fn downloaded_tables_are_checked_and_mirrored() {
                 doc("rewards", "rewards", rewards.clone(), 3_000),
                 doc("old", "table", three.clone(), 500),
             ],
+            Vec::new(),
             10_000,
         )
         .expect("store");
@@ -945,6 +947,7 @@ fn downloaded_tables_are_checked_and_mirrored() {
                 doc("rewards", "rewards", rewards, 3_000),
                 doc("odd", "notes", "{}".to_owned(), 4_000),
             ],
+            Vec::new(),
             20_000,
         )
         .expect("store");
@@ -986,7 +989,7 @@ fn downloaded_tables_are_checked_and_mirrored() {
 
     // An empty answer keeps everything, and still counts as a download.
     let empty = writer
-        .aof_store_downloaded(Vec::new(), 30_000)
+        .aof_store_downloaded(Vec::new(), Vec::new(), 30_000)
         .expect("store");
     assert_eq!(empty, rail_store::TablesStored::default());
     assert_eq!(store.reader().aof_table_sets().expect("rows").len(), 3);
@@ -995,6 +998,168 @@ fn downloaded_tables_are_checked_and_mirrored() {
         Some(30_000)
     );
     // The writer stops once every handle on it is gone.
+    drop(writer);
+    store.close();
+}
+
+/// A jackpot grid point as the server lists it: re-solves `base` at `pool`.
+fn grid_point(id: &str, base: &str, pool: f64, updated_at: i64) -> rail_store::AofListedRow {
+    rail_store::AofListedRow {
+        id: id.to_owned(),
+        kind: "table".to_owned(),
+        label: format!("{id} label"),
+        updated_at,
+        players: Some(4),
+        source: Some("solve".to_owned()),
+        stake: Some(serde_json::json!({ "sb": 0.5, "bb": 1, "currency": "USD" })),
+        grid: Some(serde_json::json!({ "base": base, "poolUsd": pool })),
+    }
+}
+
+/// The table set `data` as one point of `base`'s jackpot grid.
+fn as_grid_point(data: &str, base: &str, pool: f64) -> String {
+    let mut doc: serde_json::Value = serde_json::from_str(data).expect("JSON");
+    doc["jackpotGrid"] = serde_json::json!({ "base": base, "poolUsd": pool });
+    doc.to_string()
+}
+
+/// (All-in or Fold section, Tables tab) The download lists the jackpot
+/// grid's points without their documents; a point's document is kept when
+/// fetched on its own and stays while the server lists it. The view lists
+/// the kept non-grid documents and every listed point, newest first; the
+/// tracker never takes a grid point for its stake's table.
+#[test]
+fn the_jackpot_grid_is_listed_and_its_documents_kept_on_demand() {
+    let path = scratch_dir("aof-grid").join("rail.db");
+    let store = Store::open(&path).expect("open");
+    let writer = store.writer().expect("writer");
+    let reader = store.reader();
+    let four = solver_table("aof-4max-8bb-gg-high-lb.json");
+    let rewards = serde_json::json!({
+        "format": "rail-aof-rewards/1",
+        "id": "rewards-nl100",
+        "table": "four",
+        "stake": { "sb": 0.5, "bb": 1, "currency": "USD" },
+        "perHand": { "items": [], "totalBb": -0.1 },
+        "horizons": []
+    })
+    .to_string();
+    assert!(reader.aof_grid_index().expect("grid").is_empty());
+
+    writer
+        .aof_store_downloaded(
+            vec![
+                doc("four", "table", four.clone(), 1_000),
+                doc("rewards", "rewards", rewards.clone(), 2_000),
+            ],
+            vec![
+                grid_point("four-jp700k", "four", 700_000.0, 3_000),
+                grid_point("four-jp600k", "four", 600_000.0, 3_000),
+            ],
+            10_000,
+        )
+        .expect("store");
+    assert_eq!(
+        reader
+            .aof_grid_index()
+            .expect("grid")
+            .iter()
+            .map(|p| p.id.as_str())
+            .collect::<Vec<_>>(),
+        ["four-jp700k", "four-jp600k"]
+    );
+    let rows = reader.aof_view_rows().expect("rows");
+    let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, ["four-jp600k", "four-jp700k", "rewards", "four"]);
+    let base = rows.iter().find(|r| r.id == "four").expect("four");
+    assert_eq!(
+        (
+            base.kind.as_str(),
+            base.players,
+            base.source.as_deref(),
+            base.grid.is_none()
+        ),
+        ("table", Some(4), Some("solve"), true)
+    );
+    let stake = base.stake.as_ref().expect("stake");
+    assert_eq!(
+        (stake["sb"].as_f64(), stake["bb"].as_f64()),
+        (Some(0.5), Some(1.0))
+    );
+    let reward_row = rows.iter().find(|r| r.id == "rewards").expect("rewards");
+    assert_eq!(
+        (reward_row.players, reward_row.source.as_deref()),
+        (None, None)
+    );
+    assert_eq!(
+        reader.aof_rewards_docs().expect("rewards"),
+        std::slice::from_ref(&rewards)
+    );
+    assert_eq!(reader.aof_table_kept("four-jp600k").expect("kept"), None);
+
+    // The tab asks for one point: fetched and kept, still listed once.
+    let point = as_grid_point(&four, "four", 600_000.0);
+    assert!(
+        writer
+            .aof_store_document(doc("four-jp600k", "table", point.clone(), 3_000), 11_000)
+            .expect("store")
+    );
+    assert_eq!(
+        reader.aof_table_kept("four-jp600k").expect("kept"),
+        Some((point.clone(), 3_000))
+    );
+    assert_eq!(reader.aof_tables_fetched_at().expect("kv"), Some(10_000));
+    let rows = reader.aof_view_rows().expect("rows");
+    assert_eq!(rows.iter().filter(|r| r.id == "four-jp600k").count(), 1);
+    assert!(
+        rows.iter()
+            .find(|r| r.id == "four-jp600k")
+            .expect("point")
+            .grid
+            .is_some()
+    );
+    // The tracker's table for the stake stays the base set.
+    let docs = reader.aof_table_docs("0.5/1 USD", 4).expect("docs");
+    assert_eq!(
+        docs.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(),
+        ["four"]
+    );
+    // A document that does not read is not kept.
+    assert!(
+        !writer
+            .aof_store_document(doc("four-jp700k", "table", "{}".to_owned(), 3_000), 11_000)
+            .expect("store")
+    );
+    assert_eq!(reader.aof_table_kept("four-jp700k").expect("kept"), None);
+
+    // The next download still lists the point: its document stays. Then
+    // one that no longer lists it removes it; an empty one keeps the list.
+    let again = writer
+        .aof_store_downloaded(
+            vec![doc("four", "table", four.clone(), 1_000)],
+            vec![grid_point("four-jp600k", "four", 600_000.0, 3_000)],
+            20_000,
+        )
+        .expect("store");
+    assert_eq!(again.removed, ["rewards"]);
+    assert!(
+        reader
+            .aof_table_kept("four-jp600k")
+            .expect("kept")
+            .is_some()
+    );
+    let gone = writer
+        .aof_store_downloaded(vec![doc("four", "table", four, 1_000)], Vec::new(), 30_000)
+        .expect("store");
+    assert_eq!(gone.removed, ["four-jp600k"]);
+    assert!(reader.aof_grid_index().expect("grid").is_empty());
+    // A grid without a single document: an odd answer, nothing changes.
+    let odd = writer
+        .aof_store_downloaded(Vec::new(), vec![grid_point("x", "four", 1.0, 1)], 40_000)
+        .expect("store");
+    assert!(odd.removed.is_empty());
+    assert!(reader.aof_grid_index().expect("grid").is_empty());
+    assert!(reader.aof_table_kept("four").expect("kept").is_some());
     drop(writer);
     store.close();
 }
@@ -1078,6 +1243,7 @@ fn the_pool_reads_its_decisions_and_keeps_its_answers() {
                 doc("four", "table", four.clone(), 5),
                 doc("three", "table", three, 6),
             ],
+            Vec::new(),
             9,
         )
         .expect("store");

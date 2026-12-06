@@ -94,8 +94,9 @@ pub use analysis::{
     PendingHand, PreflopFields, SaveOutcome, VillainCounters,
 };
 pub use aof::{
-    AofDecisionRow, AofFortuneRow, AofHandRow, AofResultRow, AofStakeCount, AofStatus, AofTableDoc,
-    AofTableSetRow, DownloadedDoc, EquityFill, PreparedAof, PreparedDecision, TablesStored,
+    AofDecisionRow, AofFortuneRow, AofHandRow, AofListedRow, AofResultRow, AofStakeCount,
+    AofStatus, AofTableDoc, AofTableSetRow, DownloadedDoc, EquityFill, PreparedAof,
+    PreparedDecision, TablesStored,
 };
 pub use background::{Activity, StatsWorker, WorkerStatus};
 pub use batch::{

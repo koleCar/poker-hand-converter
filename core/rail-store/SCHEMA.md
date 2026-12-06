@@ -1515,17 +1515,26 @@ its hand.
   per stake with `players` 0, which only grows.
 
 `aof_fortune` (AT6) holds the Fortune wins entered in the AoF screen.
-`aof_table_sets` (AT3) mirrors what an admin may read of
+`aof_table_sets` (AT3) mirrors what an account with AoF access may read of
 `public.aof_tables`: our equilibria (`kind = 'table'`, `data->>source =
-'solve'`) and every rewards summary, fetched by the app
+'solve'`, no `jackpotGrid`) and every rewards summary, fetched by the app
 (`WriterHandle::aof_store_downloaded`). Each document is checked first
 (`rail_aof::doc`); one that fails is dropped and its old copy kept. `stake`
 is the stake key (`0.5/1 USD`, `rail_aof::stakes::stake_key`; NULL for a
 chip-EV set), `players` a table set's size (3 or 4, NULL for rewards),
-`data` the document as compact JSON. Ids the server no longer serves are
-removed, unless the download served none. `kv` `aof.tables_fetched_at`
-(ms) is when it last stored; the app fetches again when that is more than
-a day old.
+`data` the document as compact JSON. Ids the server no longer serves (or,
+for a jackpot grid point, lists) are removed, unless the download served no
+document. `kv` `aof.tables_fetched_at` (ms) is when it last stored; the app
+fetches again when that is more than a day old.
+
+The jackpot grid's points (table sets re-solved at another AoF Jackpot
+pool, `data.jackpotGrid` set; the All-in or Fold section's Tables tab) are
+not downloaded with the rest: the download lists them in `kv`
+`aof.grid_index` (JSON, `AofListedRow`s: id, label, `updated_at`, players,
+source, stake, `jackpotGrid`), and a point's document is fetched when the
+tab asks for it and kept here (`WriterHandle::aof_store_document`; fetched
+again when the list names a newer one). The tracker never takes a grid
+point for a stake's table (`Reader::aof_table_docs`).
 
 | Table | Columns |
 | --- | --- |
@@ -1545,9 +1554,13 @@ a day old.
 | `Reader::aof_table_sets()` | (AT3) the kept table sets, then the rewards summaries, without their documents (`bytes` instead) |
 | `Reader::aof_table_set(id)` | (AT3) one kept document's JSON |
 | `Reader::aof_tables_fetched_at()` | (AT3) `kv` `aof.tables_fetched_at` |
+| `Reader::aof_table_kept(id)` | (Tables tab) one kept document's JSON and `updated_at` |
+| `Reader::aof_grid_index()` | (Tables tab) `kv` `aof.grid_index`: the jackpot grid's points listed |
+| `Reader::aof_view_rows()` | (Tables tab) the rows the shared view lists: kept documents that are no grid point, then the grid's points, newest first, then by id |
+| `Reader::aof_rewards_docs()` | (Tables tab) every kept rewards summary's JSON, newest first |
 | `Reader::aof_pool_decisions(stake, players)` | (AT4) every preflop decision at a stake and table size, oldest hand first, for `rail_aof::pool` |
 | `Reader::aof_data_mark(stake, players)` | (AT4) `count:played:imported`, the mark a cached answer is checked against |
-| `Reader::aof_table_docs(stake, players)` | (AT4) the kept table documents for a stake and size |
+| `Reader::aof_table_docs(stake, players)` | (AT4) the kept table documents for a stake and size, jackpot grid points left out |
 | `Reader::aof_result(kind, stake, players)` / `WriterHandle::aof_store_result` | (AT5) a cached answer, and keeping one |
 | `Reader::aof_me_hands(stake, players)` | (AT6) our hands with our decision, oldest first, for `rail_aof::me` |
 | `Reader::aof_stake_mark(stake)` | (AT6) the data mark of every size together |
