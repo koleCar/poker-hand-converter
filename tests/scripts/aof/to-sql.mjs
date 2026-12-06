@@ -110,6 +110,14 @@ export function checkTableSet(doc) {
   const problems = [];
   if (!isObject(doc)) return ["not a JSON object"];
   checkHead(doc, TABLE_FORMAT, problems);
+  if (doc.jackpotGrid !== undefined && doc.jackpotGrid !== null) {
+    const grid = doc.jackpotGrid;
+    if (!isObject(grid) || !isText(grid.base) || !KEBAB.test(grid.base) || !isNumber(grid.poolUsd) || grid.poolUsd <= 0) {
+      problems.push("jackpotGrid needs base (the id of the set it re-solves) and poolUsd (the AoF Jackpot pool, above 0)");
+    } else if (grid.base === doc.id) {
+      problems.push("jackpotGrid.base is the set itself");
+    }
+  }
   const game = doc.game;
   // The table's size decides its seats and nodes; without it the rest cannot be checked.
   let positions = null;

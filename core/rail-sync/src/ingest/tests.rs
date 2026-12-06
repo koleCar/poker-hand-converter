@@ -664,3 +664,152 @@ async fn an_unreadable_answer_is_not_an_answer() {
         Err(IngestError::Transient(_))
     ));
 }
+
+// ------------------------------------------- the AoF tables (tracker AT3) --
+
+/// The equilibria (`kind = table`, `source = solve`, no jackpot grid
+/// point) and the rewards with their documents, then the grid's points
+/// listed: three reads with the account's token; a `401` refreshes once and
+/// reads again.
+#[tokio::test]
+async fn the_aof_tables_are_read_with_the_accounts_token() {
+    let tables = r#"[{"id":"rail-4max-8bb-nl100-crab","kind":"table","label":"Rail 4-max","updated_at":"2026-12-05T22:41:00.5+00:00",
+        "data":{"format":"rail-aof/1","source":"solve","game":{"players":4}}}]"#;
+    let rewards = r#"[{"id":"rewards-nl100","kind":"rewards","label":"NL100","updated_at":"2026-12-05T22:41:01+00:00",
+        "data":{"format":"rail-aof-rewards/1","perHand":{}}}]"#;
+    let grid = r#"[{"id":"rail-4max-8bb-nl100-crab-jp600k","kind":"table","label":"Rail 4-max · jackpot 600k",
+        "updated_at":"2026-12-06T10:17:28.290657+00:00","players":4,"source":"solve",
+        "stake":{"bb":1,"sb":0.5,"currency":"USD"},"grid":{"base":"rail-4max-8bb-nl100-crab","poolUsd":600000}}]"#;
+    let (url, seen) = server(vec![
+        (401, UNAUTHORIZED.into()),
+        (200, tables.into()),
+        (200, rewards.into()),
+        (200, grid.into()),
+    ])
+    .await;
+    let account = FakeAccount::new(Some("token-1"), Ok(()));
+    let AofTables { rows, grid } = client(&url).aof_tables_as(&account).await.unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|r| (r.id.as_str(), r.kind.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("rail-4max-8bb-nl100-crab", "table"),
+            ("rewards-nl100", "rewards")
+        ]
+    );
+    assert_eq!(rows[0].data["game"]["players"], 4);
+    assert_eq!(
+        rows[0].updated_at_ms(),
+        rail_store::time::ms_from_iso("2026-12-05T22:41:00.500Z")
+    );
+    assert_eq!(grid.len(), 1);
+    assert_eq!(grid[0].id, "rail-4max-8bb-nl100-crab-jp600k");
+    assert_eq!(grid[0].grid["poolUsd"], 600_000);
+    assert_eq!(grid[0].stake["currency"], "USD");
+    assert_eq!(
+        grid[0].updated_at_ms(),
+        rail_store::time::ms_from_iso("2026-12-06T10:17:28.290Z")
+    );
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(account.refreshes.load(Ordering::SeqCst), 1);
+    assert_eq!(seen[0].1, "token-1");
+    assert!(seen[1..].iter().all(|(_, token)| token == "token-2"));
+    let decode = |path: &str| {
+        url::form_urlencoded::parse(path.split_once('?').unwrap().1.as_bytes())
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect::<Vec<_>>()
+    };
+    assert!(seen[1].0.starts_with("/rest/v1/aof_tables?"));
+    let pair = |k: &str, v: &str| (k.to_owned(), v.to_owned());
+    assert_eq!(
+        decode(&seen[1].0),
+        [
+            pair("select", AOF_TABLE_COLUMNS),
+            pair("kind", "eq.table"),
+            pair("data->>source", "eq.solve"),
+            pair("data->jackpotGrid", "is.null"),
+            pair("order", "id"),
+        ]
+    );
+    assert_eq!(
+        decode(&seen[2].0),
+        [
+            pair("select", AOF_TABLE_COLUMNS),
+            pair("kind", "eq.rewards"),
+            pair("order", "id"),
+        ]
+    );
+    assert_eq!(
+        decode(&seen[3].0),
+        [
+            pair("select", AOF_GRID_COLUMNS),
+            pair("kind", "eq.table"),
+            pair("data->>source", "eq.solve"),
+            pair("data->jackpotGrid", "not.is.null"),
+            pair("order", "id"),
+        ]
+    );
+}
+
+/// No row for anyone without AoF access (RLS): empty lists, not an error;
+/// an unreadable page is not an answer.
+#[tokio::test]
+async fn the_aof_tables_of_a_member_are_none() {
+    let (url, _) = server(vec![
+        (200, "[]".into()),
+        (200, "[]".into()),
+        (200, "[]".into()),
+        (200, r#"{"rows":[]}"#.into()),
+    ])
+    .await;
+    let account = FakeAccount::new(Some("token-1"), Ok(()));
+    let ingest = client(&url);
+    assert_eq!(
+        ingest.aof_tables_as(&account).await,
+        Ok(AofTables::default())
+    );
+    assert!(matches!(
+        ingest.aof_tables_as(&account).await,
+        Err(IngestError::Transient(_))
+    ));
+    let signed_out = FakeAccount::new(None, Ok(()));
+    assert_eq!(
+        ingest.aof_tables_as(&signed_out).await,
+        Err(IngestError::SignedOut)
+    );
+}
+
+/// One row with its document, by id (a jackpot grid's point the view asks
+/// for); none when the server serves no such row.
+#[tokio::test]
+async fn one_aof_table_is_read_by_id() {
+    let point = r#"[{"id":"rail-4max-8bb-nl100-crab-jp600k","kind":"table","label":"jp600k","updated_at":"2026-12-06T10:17:28+00:00",
+        "data":{"format":"rail-aof/1","source":"solve","jackpotGrid":{"base":"rail-4max-8bb-nl100-crab","poolUsd":600000}}}]"#;
+    let (url, seen) = server(vec![(200, point.into()), (200, "[]".into())]).await;
+    let account = FakeAccount::new(Some("token-1"), Ok(()));
+    let ingest = client(&url);
+    let row = ingest
+        .aof_table_as(&account, "rail-4max-8bb-nl100-crab-jp600k")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.data["jackpotGrid"]["poolUsd"], 600_000);
+    assert_eq!(ingest.aof_table_as(&account, "gone").await, Ok(None));
+    let seen = seen.lock().unwrap().clone();
+    let query: Vec<(String, String)> =
+        url::form_urlencoded::parse(seen[0].0.split_once('?').unwrap().1.as_bytes())
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+    assert_eq!(
+        query,
+        [
+            ("select".to_owned(), AOF_TABLE_COLUMNS.to_owned()),
+            (
+                "id".to_owned(),
+                "eq.rail-4max-8bb-nl100-crab-jp600k".to_owned()
+            ),
+            ("order".to_owned(), "id".to_owned()),
+        ]
+    );
+}

@@ -103,6 +103,9 @@ pub struct ImportStatus {
     inserted: u32,
     /// Hands the store already had.
     duplicates: u32,
+    /// GG All-in or Fold hands stored in the AoF tables (store version 35):
+    /// kept apart, so not in `inserted`.
+    aof: u32,
     /// Hands refused (in quarantine, with their reasons, as a folder's).
     refused: u32,
     /// Files no parser reads.
@@ -257,6 +260,7 @@ fn find_files(
 struct FileResult {
     inserted: u32,
     duplicates: u32,
+    aof: u32,
     refused: u32,
     unrecognized: bool,
     unchanged: bool,
@@ -293,6 +297,7 @@ fn read_file(
                 committed = true;
                 result.inserted += outcome.inserted;
                 result.duplicates += outcome.duplicates;
+                result.aof += outcome.aof_inserted;
                 result.refused += outcome.quarantined;
                 result.unrecognized |= outcome.unrecognized;
                 recheck_at
@@ -387,6 +392,7 @@ fn run<R: Runtime>(ctx: &Context<R>, reader: &FileReader, paths: &[PathBuf]) {
                     Ok(result) => {
                         status.inserted += result.inserted;
                         status.duplicates += result.duplicates;
+                        status.aof += result.aof;
                         status.refused += result.refused;
                         status.unrecognized += u32::from(result.unrecognized);
                         status.unchanged += u32::from(result.unchanged);
@@ -484,13 +490,15 @@ pub async fn manual_import_start<R: Runtime>(
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone();
             log::info!(
-                "import by hand {:?}: {} of {} files, {} new hands, {} already stored, {} refused",
+                "import by hand {:?}: {} of {} files, {} new hands, {} already stored, {} refused, \
+                 {} All-in or Fold",
                 status.phase,
                 status.files_done,
                 status.files,
                 status.inserted,
                 status.duplicates,
-                status.refused
+                status.refused,
+                status.aof
             );
             ctx.publish(false);
         })
@@ -588,6 +596,13 @@ mod tests {
         let broken = samples.join("888poker/13-invalid-hand-truncated-flop.txt");
         let refused = read_file(&reader, &broken, &stop).expect("broken read");
         assert!(refused.refused > 0, "{refused:?}");
+
+        // GG All-in or Fold hands (store version 35) are counted apart.
+        let aof = samples.join(
+            "ggpoker/36-pokercraft-cash-aof-GG20261205-1533 - AFHPurple10 - 0.25 - 0.5 - 4max.txt",
+        );
+        let kept = read_file(&reader, &aof, &stop).expect("AoF read");
+        assert_eq!((kept.inserted, kept.aof), (0, 3), "{kept:?}");
 
         drop(reader);
         drop(state);

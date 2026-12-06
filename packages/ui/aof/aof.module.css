@@ -1,6 +1,10 @@
 /* The All-in or Fold tables (/admin/aof). Tokens only; the grid in the
    charts' style (packages/ui/charts/Charts.module.css), all-in in the charts'
-   `--chart-allin`; signed results in `--profit-fg` / `--loss-fg`. */
+   `--chart-allin`; signed results in `--profit-fg` / `--loss-fg`.
+   Shared by the web's /admin/aof and the desktop app (packages/ui/aof):
+   `.state` and the segmented switches are the web's admin pages' own
+   (web/src/components/admin/admin.module.css), restated here unchanged so
+   the view looks the same wherever it is mounted. */
 
 /* One column no wider than the page: wide tables scroll inside their own box. */
 .screen {
@@ -15,6 +19,136 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+}
+
+/* A quiet line of text, or a failure with its retry (admin.module.css `.state`). */
+.state {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-8) 0;
+  color: var(--text-secondary);
+}
+
+.state p {
+  margin: 0;
+}
+
+/* The size and view switches (admin.module.css `.segmented`). */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-0-5);
+  padding: var(--space-0-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background: var(--surface-sunken);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.segment:hover {
+  color: var(--text-primary);
+}
+
+.segmentOn,
+.segmentOn:hover {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-1);
+}
+
+/* The AoF Jackpot pool and Calculate: one control, the field then the button. */
+.jackpot {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background: var(--surface-sunken);
+  padding: var(--space-0-5);
+  gap: var(--space-0-5);
+}
+
+.jackpotInput {
+  inline-size: 11ch;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.jackpotInput:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.jackpotBad {
+  border-color: var(--loss-fg);
+}
+
+.jackpotButton {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-1);
+  background: var(--accent-subtle);
+  color: var(--accent-on-subtle);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.jackpotButton:hover {
+  background: var(--accent-bg);
+}
+
+.jackpotNote {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* The rakeback tier: a select in the same frame as the jackpot field. */
+.tier {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background: var(--surface-sunken);
+  padding: var(--space-0-5);
+}
+
+.tierSelect {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.tierSelect:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
 }
 
 /* The stake the page shows, e.g. $0.50/$1. */
@@ -722,6 +856,33 @@ tr:not(.itemRow) + .itemRow > * {
 }
 
 @media (width <= 640px) {
+  /* The switches: one row that scrolls sideways, options a thumb tall
+     (admin.module.css, phone). */
+  .segmented {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-self: stretch;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .segmented::-webkit-scrollbar {
+    display: none;
+  }
+
+  .segment {
+    display: inline-flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 40px;
+    font-size: var(--font-size-base);
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+
   /* 13 cells across a phone are ~25 px: the class names only; the panel
      under the grid has the numbers. */
   .cellValue {

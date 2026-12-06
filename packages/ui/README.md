@@ -70,10 +70,11 @@ this README is the working summary.
 | `review/` | The session review: `SessionReviewScreen`, `select.ts` (each list ranked, a hand shown once), `model.ts` (`SessionReviewSource`, `DeviationSource`). |
 | `charts/` | The user's own preflop charts: `ChartsScreen`, `ChartEditor`, `ChartGrid`, `ChartCompare`; pure modules for the stored shape (`model.ts`), situation keys (`nodeKey.ts`), range text in and out (`ranges.ts`), Rail JSON (`exchange.ts`), the comparison (`compare.ts`); `source.ts` (`PreflopChartsSource`) and `sessionSource.ts` (`SessionChartsSource`, "off your own charts" in the review). |
 | `analytics/` | The Analytics screen's parts (docs/ANALYTICS.md): `model.ts` (`CheckerSource`, `AnalyticsChecker`, the grouped sums), `spot.ts` (`spotName`), `findings.ts` (a stat's gap, a breakdown row's name, a finding's headline and why-sentence in words), `view.ts` (the tabs, the figures, the All stats rows, the spot bars, the checker's filter, the drill-down's model and routes), `FiguresRow`, `AllStats`, `Streets`, `Overview`, `Drill` (one stat by spot, bet size, hand class and hand), `useChecker`. The judging itself is `model/checker.ts`. |
+| `aof/` | The All-in or Fold tables view (the web's `/admin/aof`, mountable in the desktop app): `AofScreen` (the entry: toolbar, summary, spot matrix, grid, cell panel, rewards; see its header for the mount point), `source.ts` (`AofSource`), `document.ts` (the `rail-aof/1` and `rail-aof-rewards/1` types and lenient readers, `readRow`), `model.ts` (which sets, the spots, the cells, the jackpot blend), `format.ts`. |
 | `palette/` | `CommandPalette` (the shell: field, grouped list, keys, hints) and `fuzzy.ts` (`fuzzyMatch`, `rankItems`). What it finds is the surface's. |
 | `data.tsx` | `DataSource` (`hand(id)`), `DataSourceProvider`, `useHand`. |
 | `i18n.tsx` | `UiStrings` (every word the components show), `UiStringsProvider`, `useUiStrings`. |
-| `strings/` | Data, not components: the English and Croatian dictionaries for the replayer, stats, hands, reports, players, review and charts, and the Croatian `plural`. Both surfaces spread these into their own dictionaries, so the text is identical. |
+| `strings/` | Data, not components: the English and Croatian dictionaries for the replayer, stats, hands, reports, players, review, charts and the AoF view, and the Croatian `plural`. Both surfaces spread these into their own dictionaries, so the text is identical. |
 | `model/` | The one door out: re-exports of the web's framework-free library (`phf.ts`, `replay.ts`, `cards.ts`, `stats.ts` types, `replayStrings.ts`, `checker.ts`: the Analytics checker and its catalogue). |
 | `screens/` | Two Playwright scripts, not part of the package: `screens.mjs` (before/after screenshot and cascade comparison of the web, R2.6) and `responsive.mjs` (the phone check at 375 × 812 against a local stack). |
 
@@ -93,6 +94,7 @@ nothing a source can answer and never knows where the data lives.
 | `PlayersSource` (`players/model.ts`) | `PlayersScreen` | `web/src/lib/db/playersSource.ts` | `app/src/lib/playersSource.ts` |
 | `SessionReviewSource` (`review/model.ts`) | `SessionReviewScreen` | `web/src/lib/db/sessionReview.ts` | `app/src/lib/reviewSource.ts` |
 | `PreflopChartsSource` (`charts/source.ts`) | `ChartsScreen` | `web/src/lib/db/preflopCharts.ts` | `app/src/lib/chartsSource.ts` |
+| `AofSource` (`aof/source.ts`) | `AofScreen` | `aofSource` in `web/src/lib/db/aof.ts` | not yet mounted |
 
 What a source cannot do it declares instead of faking:
 

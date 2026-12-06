@@ -208,7 +208,7 @@ fn run(mut conn: Connection, commands: &Receiver<Command>) {
     while let Some(command) = next.take() {
         match command {
             Command::Import(batch, reply, queued) => {
-                let mut hands = batch.hands.len();
+                let mut hands = batch.hands.len() + batch.aof.len();
                 let mut group: Vec<Queued> = vec![(batch, reply)];
                 // Nobody waits for any batch of the group yet.
                 let mut linger = queued;
@@ -222,7 +222,7 @@ fn run(mut conn: Connection, commands: &Receiver<Command>) {
                     };
                     match received {
                         Some(Command::Import(batch, reply, queued)) => {
-                            hands += batch.hands.len();
+                            hands += batch.hands.len() + batch.aof.len();
                             group.push((batch, reply));
                             linger &= queued;
                         }
@@ -313,11 +313,15 @@ fn to_i64(value: u64, what: &'static str) -> Result<i64> {
 ///    newly inserted hand enters `outbox`, and its seat rows, EV row (or EV
 ///    queue entry) and rollup increments are written (R2.3, `stats`; a
 ///    duplicate adds nothing);
-/// 4. refusals go to `quarantine` (one row per file and fingerprint,
+/// 4. each All-in or Fold hand (store version 35) goes to `aof_hands` and
+///    `aof_decisions` unless its `hand_key` is stored there already - not to
+///    `hands`, `outbox` or the statistics, and without a look at
+///    `deleted_hands` (an AF hand moved out of `hands` left its key there);
+/// 5. refusals go to `quarantine` (one row per file and fingerprint,
 ///    refreshed on a re-read);
-/// 5. a registry record is inserted, or its `count` bumped.
+/// 6. a registry record is inserted, or its `count` bumped.
 ///
-/// Because all five happen in one transaction, a crash leaves either the
+/// Because all six happen in one transaction, a crash leaves either the
 /// old offset and none of this batch's rows, or the new offset and all of
 /// them. Along with them the folder counters of version 4 move
 /// (`files.hands`, `source_days`; `quarantine` and `source_totals` by
@@ -456,6 +460,14 @@ fn apply_import_into(
                  ON CONFLICT (source_id, day) DO UPDATE SET hands = hands + excluded.hands",
             )?
             .execute(params![source_id, now, outcome.inserted])?;
+        }
+    }
+
+    for hand in &batch.aof {
+        if crate::aof::insert(tx, hand, Some(file_id), now)? {
+            outcome.aof_inserted += 1;
+        } else {
+            outcome.aof_duplicates += 1;
         }
     }
 

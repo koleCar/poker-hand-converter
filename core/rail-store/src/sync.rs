@@ -236,13 +236,15 @@ impl Reader {
         })
     }
 
-    /// Which of `keys` the store holds.
+    /// Which of `keys` the store holds. A GG All-in or Fold key counts as
+    /// held (store version 35): it never goes to `hands`, so the pull does
+    /// not fetch it.
     pub fn hands_present(&self, keys: &[String]) -> Result<HashSet<String>> {
         self.with(|conn| {
             let mut stmt = conn.prepare_cached("SELECT 1 FROM hands WHERE hand_key = ?1")?;
             let mut present = HashSet::new();
             for key in keys {
-                if stmt.exists([key])? {
+                if crate::aof::is_aof_key(key) || stmt.exists([key])? {
                     present.insert(key.clone());
                 }
             }
@@ -444,6 +446,13 @@ impl WriterHandle {
             let mut outcome = PulledOutcome::default();
             let mut stats = crate::stats::Pending::new(tx)?;
             for hand in &hands {
+                // (Store version 35) A GG All-in or Fold hand the server
+                // still serves (uploaded before the split, or on the web)
+                // stays out of `hands`: the AoF tracker is local only.
+                if crate::aof::is_aof_key(&hand.hand_key) {
+                    outcome.present += 1;
+                    continue;
+                }
                 match owed
                     .query_row([&hand.hand_key], |row| row.get::<_, i64>(0))
                     .optional()?

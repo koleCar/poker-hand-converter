@@ -8,7 +8,8 @@
  *   prefix match, R2.7a) and **players** by the start of their name (the
  *   store's prefix search, most hands together first, R2.7c) - asked of the
  *   store as the reader types (debounced);
- * - **screens** (each with its Cmd/Ctrl + 1-9 shortcut), the **reports'**
+ * - **screens** (the first nine with their Cmd/Ctrl + 1-9 shortcut; an
+ *   AoF one only with AoF access, `aofRoutes.ts`), the **reports'**
  *   breakdowns (`#/reports/<tab>`, R2.7b), **saved filters** of Hands and
  *   Reports (applied to their screen), the **Settings sections**
  *   (`#/settings/<section>`; the refused hands and the HUD at the tables,
@@ -30,6 +31,7 @@ import { rankItems } from "@rail/ui/palette/fuzzy";
 
 import { useT, type Dict } from "../i18n";
 import { openFeedback } from "./Feedback";
+import { routeAllowed } from "../lib/aofRoutes";
 import { screenOffered } from "../lib/duringPlay";
 import { adoptSettings, getAppearance, setAppearance } from "../lib/appearance";
 import { inApp, ipc, type Density, type HandRow, type PlayerRow, type SavedFilter, type Theme } from "../lib/ipc";
@@ -49,6 +51,8 @@ const SEARCH_DEBOUNCE_MS = 120;
 /** Recent choices kept. */
 const RECENT_MAX = 5;
 const RECENT_KEY = "rail.palette.recent";
+/** Cmd/Ctrl + 1-9: the first nine screens. */
+const DIGIT_SHORTCUTS = 9;
 
 /** The Settings sections the palette opens (`#/settings/<section>`; ids in `Settings.tsx`). */
 export const SETTINGS_SECTIONS = ["account", "folders", "statistics", "appearance", "startup", "rng", "about"] as const;
@@ -103,9 +107,10 @@ function remember(entry: Recent): void {
 /**
  * Mounted once by the app: listens for Cmd/Ctrl + K (and + 1-9) and opens the
  * palette. (A10, R3.10) While a poker table is open (`tablesOpen`), a screen
- * that helps with play is not listed and its shortcut does nothing.
+ * that helps with play is not listed and its shortcut does nothing; (AoF
+ * tracker) nor is an AoF screen without AoF access (`aof`).
  */
-export function Palette({ tablesOpen }: { tablesOpen: boolean }) {
+export function Palette({ tablesOpen, aof }: { tablesOpen: boolean; aof: boolean | null }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -118,7 +123,7 @@ export function Palette({ tablesOpen }: { tablesOpen: boolean }) {
       }
       const digit = Number(key);
       const screen = Number.isInteger(digit) && digit >= 1 ? SCREENS[digit - 1] : undefined;
-      if (screen && screenOffered(screen, tablesOpen)) {
+      if (screen && screenOffered(screen, tablesOpen) && routeAllowed(screen, aof)) {
         event.preventDefault();
         setOpen(false);
         go(screen);
@@ -131,8 +136,8 @@ export function Palette({ tablesOpen }: { tablesOpen: boolean }) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener(OPEN_EVENT, onOpen);
     };
-  }, [tablesOpen]);
-  return open ? <PaletteDialog tablesOpen={tablesOpen} onClose={() => setOpen(false)} /> : null;
+  }, [tablesOpen, aof]);
+  return open ? <PaletteDialog tablesOpen={tablesOpen} aof={aof} onClose={() => setOpen(false)} /> : null;
 }
 
 /** What the app looks like when the palette opens: which commands make sense now. */
@@ -184,20 +189,22 @@ const words = (text: string): string[] => text.split(" ").filter((word) => word 
 /**
  * Every item that does not need the store: screens, reports, settings, saved
  * filters, commands. (A10) While a table is open, a screen that helps with
- * play is left out (its shortcut keeps its number: the others do not move).
+ * play is left out (its shortcut keeps its number: the others do not move);
+ * (AoF tracker) so is an AoF screen without AoF access. Only the
+ * first nine screens have a Cmd/Ctrl + digit shortcut.
  */
-function localItems(t: Dict, context: Context, tablesOpen: boolean): PaletteItem[] {
+function localItems(t: Dict, context: Context, tablesOpen: boolean, aof: boolean | null): PaletteItem[] {
   const p = t.palette;
   const appearance = getAppearance();
   const items: PaletteItem[] = SCREENS.flatMap((screen, index) =>
-    screenOffered(screen, tablesOpen)
+    screenOffered(screen, tablesOpen) && routeAllowed(screen, aof)
       ? [
           {
             id: `screen:${screen}`,
             label: p.screen(t.nav[screen]),
             group: p.screens,
             keywords: [t.screens[screen].lead, ...words(p.goTo)],
-            shortcut: [MOD_KEY, String(index + 1)],
+            ...(index < DIGIT_SHORTCUTS ? { shortcut: [MOD_KEY, String(index + 1)] } : {}),
           },
         ]
       : [],
@@ -274,7 +281,7 @@ function recentItem(t: Dict, recent: Recent, local: readonly PaletteItem[]): Pal
   return { id: recent.id, label, group: p.recent, ...(recent.detail === undefined ? {} : { detail: recent.detail }) };
 }
 
-function PaletteDialog({ onClose, tablesOpen }: { onClose: () => void; tablesOpen: boolean }) {
+function PaletteDialog({ onClose, tablesOpen, aof }: { onClose: () => void; tablesOpen: boolean; aof: boolean | null }) {
   const t = useT();
   const p = t.palette;
   const context = useContextOnOpen();
@@ -307,7 +314,7 @@ function PaletteDialog({ onClose, tablesOpen }: { onClose: () => void; tablesOpe
     };
   }, [trimmed]);
 
-  const local = useMemo(() => localItems(t, context, tablesOpen), [t, context, tablesOpen]);
+  const local = useMemo(() => localItems(t, context, tablesOpen, aof), [t, context, tablesOpen, aof]);
   const busy = inApp && trimmed !== "" && (hands.query !== trimmed || players.query !== trimmed);
 
   const items = useMemo<PaletteItem[]>(() => {

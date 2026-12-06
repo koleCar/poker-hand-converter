@@ -67,6 +67,10 @@ export interface AdminUserDetail {
     banReason: string | null;
     shadowbanned: boolean;
     digest: string;
+    /** An admin approved All-in or Fold for the account (`20271206120000_aof_access.sql`). */
+    aofAccess: boolean;
+    /** The rule now: no ban in force, and an admin or Pro right now and approved. */
+    aofAllowed: boolean;
   } | null;
   hands: {
     total: number;
@@ -191,4 +195,13 @@ export function adminSetPlan(id: string, plan: "free" | "pro", until: string | n
 /** Rename an account (set_username's checks, past "chosen once"). */
 export function adminSetUsername(id: string, username: string): Promise<string> {
   return rpc<string>("admin_set_username", { p_id: id, p_username: username });
+}
+
+/**
+ * Approve (or withdraw) All-in or Fold for an account
+ * (`20271206120000_aof_access.sql`). It counts while the account has Pro;
+ * admins have it anyway. Logged in `moderation_actions`.
+ */
+export function adminSetAofAccess(id: string, allowed: boolean): Promise<boolean> {
+  return rpc<boolean>("admin_set_aof_access", { p_id: id, p_allowed: allowed });
 }

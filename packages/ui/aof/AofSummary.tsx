@@ -8,8 +8,8 @@
  * hover.
  */
 
-import type { AofTableSet } from "../../../lib/db/aof";
-import { useDict } from "../../../lib/i18n/client";
+import type { AofTableSet } from "./document";
+import { useUiStrings } from "../i18n";
 import { useAofFormat } from "./format";
 import { Signed } from "./Signed";
 import styles from "./aof.module.css";
@@ -39,7 +39,7 @@ const anyNonZero = (figure: Readonly<Record<string, number>> | null | undefined)
   !!figure && Object.values(figure).some((value) => value !== 0);
 
 export function AofSummary({ set }: { set: AofTableSet }) {
-  const t = useDict().admin.aof;
+  const t = useUiStrings().aof;
   const fmt = useAofFormat();
   const columns: Column[] = [
     ...set.positions.map((position) => ({

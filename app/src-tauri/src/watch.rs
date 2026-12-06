@@ -222,10 +222,12 @@ fn on_event(dirty: &AtomicBool, event: &WatchEvent) {
             inserted,
             duplicates,
             quarantined,
+            aof,
             ..
         } => {
             log::debug!(
-                "imported {}: {inserted} new, {duplicates} known, {quarantined} refused",
+                "imported {}: {inserted} new, {duplicates} known, {quarantined} refused, \
+                 {aof} All-in or Fold",
                 path.display()
             );
             dirty.store(true, Ordering::Relaxed);

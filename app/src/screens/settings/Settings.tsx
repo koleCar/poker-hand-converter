@@ -5,7 +5,9 @@ import { useT } from "../../i18n";
 import { inApp, ipc } from "../../lib/ipc";
 import { useRouteParam } from "../../lib/router";
 import { useAccount } from "../../lib/useAccount";
+import { useAofAccess } from "../../lib/useAofAccess";
 import { Account } from "./Account";
+import { AofSettings } from "./AofSettings";
 import { CustomStats } from "./CustomStats";
 import { DangerZone } from "./DangerZone";
 import { Folders } from "./Folders";
@@ -65,9 +67,10 @@ function About() {
 
 /**
  * Settings, top to bottom: the account (plan, sync), the hand-history
- * folders, the user's own statistics, appearance and startup, the RNG, the
- * version and the danger zone. Each group is a small label over a card of
- * rows: the information on the left, the action on the right.
+ * folders, the user's own statistics, appearance and startup, the RNG,
+ * (with AoF access, AoF tracker) All-in or Fold, the version and the danger
+ * zone. Each group is a small label over a card of rows: the information on
+ * the left, the action on the right.
  */
 export function Settings() {
   const t = useT();
@@ -75,6 +78,7 @@ export function Settings() {
   const section = useRouteParam();
   const account = useAccount();
   const configured = account.account !== null && account.account.state !== "notConfigured";
+  const aof = useAofAccess();
 
   // Opened on a section (the palette's "Settings: Folders"): bring it into
   // view and put focus there, so the keyboard continues from it.
@@ -109,6 +113,11 @@ export function Settings() {
           <Group id="rng" label={g.rng}>
             <Rng />
           </Group>
+          {aof === true && (
+            <Group id="aof" label={g.aof}>
+              <AofSettings />
+            </Group>
+          )}
           <Group id="about" label={g.about}>
             <About />
           </Group>

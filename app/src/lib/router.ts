@@ -5,10 +5,15 @@
  * from the Tauri asset protocol. A screen may take one parameter after its
  * name: the Hands screen's open hand (`#/hands/<hand key>`, R2.7a), the
  * analysis' view (`#/analysis/stats`, `.../hand/<hand key>`, R5.4).
+ *
+ * (AoF tracker) `aof`, the All-in or Fold tracker, is for accounts with AoF
+ * access only (`aofRoutes.ts`): the sidebar and the palette offer it to them alone, and
+ * the shell shows the default screen in its place for anyone else. It sits
+ * before Settings, past the Cmd/Ctrl + 1-9 shortcuts, so theirs do not move.
  */
 import { useSyncExternalStore } from "react";
 
-export const SCREENS = ["live", "hands", "reports", "players", "analysis", "solver", "trainer", "hud", "tables", "import", "settings"] as const;
+export const SCREENS = ["live", "hands", "reports", "players", "analysis", "solver", "trainer", "hud", "tables", "import", "aof", "settings"] as const;
 
 export type Screen = (typeof SCREENS)[number];
 

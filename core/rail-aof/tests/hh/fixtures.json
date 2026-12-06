@@ -1,0 +1,959 @@
+{
+ "format": "rail-aof-hh-golden/1",
+ "hands": [
+  {
+   "id": "AF1398688155",
+   "time": "2026-12-05T14:37:33",
+   "stake": {
+    "sb": 100,
+    "bb": 200
+   },
+   "table": "AFHSilver5",
+   "buttonSeat": 4,
+   "seats": [
+    {
+     "seat": 1,
+     "name": "Player1",
+     "position": "SB",
+     "stack": 859,
+     "class": null
+    },
+    {
+     "seat": 2,
+     "name": "Hero",
+     "position": "BB",
+     "stack": 1600,
+     "class": "QJo"
+    },
+    {
+     "seat": 3,
+     "name": "Player3",
+     "position": "CO",
+     "stack": 1600,
+     "class": "32s"
+    },
+    {
+     "seat": 4,
+     "name": "Player2",
+     "position": "BTN",
+     "stack": 1600,
+     "class": null
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 1600,
+   "heroNet": 1700,
+   "showdown": true,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Player3",
+     "position": "CO",
+     "node": "",
+     "act": "J",
+     "class": "32s",
+     "eff": 1600,
+     "onTree": false
+    },
+    {
+     "name": "Player2",
+     "position": "BTN",
+     "node": "J",
+     "act": "F",
+     "class": null,
+     "eff": 1600,
+     "onTree": false
+    },
+    {
+     "name": "Player1",
+     "position": "SB",
+     "node": "JF",
+     "act": "F",
+     "class": null,
+     "eff": 859,
+     "onTree": false
+    },
+    {
+     "name": "Hero",
+     "position": "BB",
+     "node": "JFF",
+     "act": "J",
+     "class": "QJo",
+     "eff": 1600,
+     "onTree": true
+    }
+   ]
+  },
+  {
+   "id": "AF1398688164",
+   "time": "2026-12-05T14:37:53",
+   "stake": {
+    "sb": 100,
+    "bb": 200
+   },
+   "table": "AFHSilver5",
+   "buttonSeat": 1,
+   "seats": [
+    {
+     "seat": 1,
+     "name": "Player1",
+     "position": "BTN",
+     "stack": 729,
+     "class": "AJs"
+    },
+    {
+     "seat": 2,
+     "name": "Hero",
+     "position": "SB",
+     "stack": 1600,
+     "class": "82s"
+    },
+    {
+     "seat": 3,
+     "name": "Player3",
+     "position": "BB",
+     "stack": 1600,
+     "class": "K6s"
+    },
+    {
+     "seat": 4,
+     "name": "Player2",
+     "position": "CO",
+     "stack": 1600,
+     "class": null
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 100,
+   "heroNet": -100,
+   "showdown": true,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Player2",
+     "position": "CO",
+     "node": "",
+     "act": "F",
+     "class": null,
+     "eff": 1600,
+     "onTree": false
+    },
+    {
+     "name": "Player1",
+     "position": "BTN",
+     "node": "F",
+     "act": "J",
+     "class": "AJs",
+     "eff": 729,
+     "onTree": false
+    },
+    {
+     "name": "Hero",
+     "position": "SB",
+     "node": "FJ",
+     "act": "F",
+     "class": "82s",
+     "eff": 1600,
+     "onTree": false
+    },
+    {
+     "name": "Player3",
+     "position": "BB",
+     "node": "FJF",
+     "act": "J",
+     "class": "K6s",
+     "eff": 729,
+     "onTree": false
+    }
+   ]
+  },
+  {
+   "id": "AF1398688174",
+   "time": "2026-12-05T14:38:12",
+   "stake": {
+    "sb": 100,
+    "bb": 200
+   },
+   "table": "AFHSilver5",
+   "buttonSeat": 2,
+   "seats": [
+    {
+     "seat": 1,
+     "name": "Player1",
+     "position": "CO",
+     "stack": 1528,
+     "class": "K5s"
+    },
+    {
+     "seat": 2,
+     "name": "Hero",
+     "position": "BTN",
+     "stack": 1600,
+     "class": "Q2s"
+    },
+    {
+     "seat": 3,
+     "name": "Player3",
+     "position": "SB",
+     "stack": 1600,
+     "class": "JTo"
+    },
+    {
+     "seat": 4,
+     "name": "Player2",
+     "position": "BB",
+     "stack": 1600,
+     "class": null
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 0,
+   "heroNet": 0,
+   "showdown": true,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Player1",
+     "position": "CO",
+     "node": "",
+     "act": "J",
+     "class": "K5s",
+     "eff": 1528,
+     "onTree": true
+    },
+    {
+     "name": "Hero",
+     "position": "BTN",
+     "node": "J",
+     "act": "F",
+     "class": "Q2s",
+     "eff": 1600,
+     "onTree": true
+    },
+    {
+     "name": "Player3",
+     "position": "SB",
+     "node": "JF",
+     "act": "J",
+     "class": "JTo",
+     "eff": 1600,
+     "onTree": true
+    },
+    {
+     "name": "Player2",
+     "position": "BB",
+     "node": "JFJ",
+     "act": "F",
+     "class": null,
+     "eff": 1600,
+     "onTree": true
+    }
+   ]
+  },
+  {
+   "id": "AF1398688203",
+   "time": "2026-12-05T14:39:09",
+   "stake": {
+    "sb": 100,
+    "bb": 200
+   },
+   "table": "AFHSilver5",
+   "buttonSeat": 1,
+   "seats": [
+    {
+     "seat": 1,
+     "name": "Player1",
+     "position": "BTN",
+     "stack": 1600,
+     "class": "A3o"
+    },
+    {
+     "seat": 2,
+     "name": "Hero",
+     "position": "SB",
+     "stack": 1600,
+     "class": "77"
+    },
+    {
+     "seat": 4,
+     "name": "Player2",
+     "position": "BB",
+     "stack": 1600,
+     "class": "T8s"
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 1600,
+   "heroNet": 3200,
+   "showdown": true,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Player1",
+     "position": "BTN",
+     "node": "",
+     "act": "J",
+     "class": "A3o",
+     "eff": 1600,
+     "onTree": true
+    },
+    {
+     "name": "Hero",
+     "position": "SB",
+     "node": "J",
+     "act": "J",
+     "class": "77",
+     "eff": 1600,
+     "onTree": true
+    },
+    {
+     "name": "Player2",
+     "position": "BB",
+     "node": "JJ",
+     "act": "J",
+     "class": "T8s",
+     "eff": 1600,
+     "onTree": true
+    }
+   ]
+  },
+  {
+   "id": "AF1398802372",
+   "time": "2026-12-05T16:34:38",
+   "stake": {
+    "sb": 25,
+    "bb": 50
+   },
+   "table": "AFHPurple37",
+   "buttonSeat": 1,
+   "seats": [
+    {
+     "seat": 1,
+     "name": "Player3",
+     "position": "BTN",
+     "stack": 400,
+     "class": "Q9s"
+    },
+    {
+     "seat": 2,
+     "name": "Player1",
+     "position": "SB",
+     "stack": 1193,
+     "class": "K8s"
+    },
+    {
+     "seat": 3,
+     "name": "Hero",
+     "position": "BB",
+     "stack": 400,
+     "class": "JTo"
+    },
+    {
+     "seat": 4,
+     "name": "Player2",
+     "position": "CO",
+     "stack": 400,
+     "class": null
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 50,
+   "heroNet": -50,
+   "showdown": true,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Player2",
+     "position": "CO",
+     "node": "",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player3",
+     "position": "BTN",
+     "node": "F",
+     "act": "J",
+     "class": "Q9s",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player1",
+     "position": "SB",
+     "node": "FJ",
+     "act": "J",
+     "class": "K8s",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Hero",
+     "position": "BB",
+     "node": "FJJ",
+     "act": "F",
+     "class": "JTo",
+     "eff": 400,
+     "onTree": true
+    }
+   ]
+  },
+  {
+   "id": "AF1398802403",
+   "time": "2026-12-05T16:35:35",
+   "stake": {
+    "sb": 25,
+    "bb": 50
+   },
+   "table": "AFHPurple37",
+   "buttonSeat": 3,
+   "seats": [
+    {
+     "seat": 1,
+     "name": "Player3",
+     "position": "BB",
+     "stack": 400,
+     "class": "AQo"
+    },
+    {
+     "seat": 2,
+     "name": "Player1",
+     "position": "CO",
+     "stack": 400,
+     "class": null
+    },
+    {
+     "seat": 3,
+     "name": "Hero",
+     "position": "BTN",
+     "stack": 400,
+     "class": "AA"
+    },
+    {
+     "seat": 4,
+     "name": "Player2",
+     "position": "SB",
+     "stack": 400,
+     "class": "T8s"
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 400,
+   "heroNet": 800,
+   "showdown": true,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Player1",
+     "position": "CO",
+     "node": "",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Hero",
+     "position": "BTN",
+     "node": "F",
+     "act": "J",
+     "class": "AA",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player2",
+     "position": "SB",
+     "node": "FJ",
+     "act": "J",
+     "class": "T8s",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player3",
+     "position": "BB",
+     "node": "FJJ",
+     "act": "J",
+     "class": "AQo",
+     "eff": 400,
+     "onTree": true
+    }
+   ]
+  },
+  {
+   "id": "AF1398802416",
+   "time": "2026-12-05T16:35:57",
+   "stake": {
+    "sb": 25,
+    "bb": 50
+   },
+   "table": "AFHPurple37",
+   "buttonSeat": 4,
+   "seats": [
+    {
+     "seat": 1,
+     "name": "Player3",
+     "position": "SB",
+     "stack": 400,
+     "class": "AQo"
+    },
+    {
+     "seat": 2,
+     "name": "Player1",
+     "position": "BB",
+     "stack": 400,
+     "class": null
+    },
+    {
+     "seat": 3,
+     "name": "Hero",
+     "position": "CO",
+     "stack": 400,
+     "class": "Q5o"
+    },
+    {
+     "seat": 4,
+     "name": "Player2",
+     "position": "BTN",
+     "stack": 400,
+     "class": "AQo"
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 0,
+   "heroNet": 0,
+   "showdown": true,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Hero",
+     "position": "CO",
+     "node": "",
+     "act": "F",
+     "class": "Q5o",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player2",
+     "position": "BTN",
+     "node": "F",
+     "act": "J",
+     "class": "AQo",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player3",
+     "position": "SB",
+     "node": "FJ",
+     "act": "J",
+     "class": "AQo",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player1",
+     "position": "BB",
+     "node": "FJJ",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    }
+   ]
+  },
+  {
+   "id": "AF1398802655",
+   "time": "2026-12-05T16:42:36",
+   "stake": {
+    "sb": 25,
+    "bb": 50
+   },
+   "table": "AFHPurple37",
+   "buttonSeat": 4,
+   "seats": [
+    {
+     "seat": 2,
+     "name": "Player1",
+     "position": "SB",
+     "stack": 400,
+     "class": null
+    },
+    {
+     "seat": 3,
+     "name": "Hero",
+     "position": "BB",
+     "stack": 400,
+     "class": "K9s"
+    },
+    {
+     "seat": 4,
+     "name": "Player2",
+     "position": "BTN",
+     "stack": 400,
+     "class": null
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 25,
+   "heroNet": 25,
+   "showdown": false,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Player2",
+     "position": "BTN",
+     "node": "",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player1",
+     "position": "SB",
+     "node": "F",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    }
+   ]
+  },
+  {
+   "id": "AF1398802668",
+   "time": "2026-12-05T16:42:50",
+   "stake": {
+    "sb": 25,
+    "bb": 50
+   },
+   "table": "AFHPurple37",
+   "buttonSeat": 2,
+   "seats": [
+    {
+     "seat": 2,
+     "name": "Player1",
+     "position": "BTN",
+     "stack": 400,
+     "class": null
+    },
+    {
+     "seat": 3,
+     "name": "Hero",
+     "position": "SB",
+     "stack": 400,
+     "class": "Q5s"
+    },
+    {
+     "seat": 4,
+     "name": "Player2",
+     "position": "BB",
+     "stack": 400,
+     "class": "T6s"
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 400,
+   "heroNet": -400,
+   "showdown": true,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Player1",
+     "position": "BTN",
+     "node": "",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Hero",
+     "position": "SB",
+     "node": "F",
+     "act": "J",
+     "class": "Q5s",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player2",
+     "position": "BB",
+     "node": "FJ",
+     "act": "J",
+     "class": "T6s",
+     "eff": 400,
+     "onTree": true
+    }
+   ]
+  },
+  {
+   "id": "AF1398812758",
+   "time": "2026-12-05T16:35:15",
+   "stake": {
+    "sb": 25,
+    "bb": 50
+   },
+   "table": "AFHPurple10",
+   "buttonSeat": 3,
+   "seats": [
+    {
+     "seat": 1,
+     "name": "Player1",
+     "position": "BB",
+     "stack": 400,
+     "class": null
+    },
+    {
+     "seat": 2,
+     "name": "Player2",
+     "position": "CO",
+     "stack": 400,
+     "class": null
+    },
+    {
+     "seat": 3,
+     "name": "Hero",
+     "position": "BTN",
+     "stack": 400,
+     "class": "76s"
+    },
+    {
+     "seat": 4,
+     "name": "Player3",
+     "position": "SB",
+     "stack": 400,
+     "class": "96s"
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 400,
+   "heroNet": 450,
+   "showdown": true,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Player2",
+     "position": "CO",
+     "node": "",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Hero",
+     "position": "BTN",
+     "node": "F",
+     "act": "J",
+     "class": "76s",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player3",
+     "position": "SB",
+     "node": "FJ",
+     "act": "J",
+     "class": "96s",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player1",
+     "position": "BB",
+     "node": "FJJ",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    }
+   ]
+  },
+  {
+   "id": "AF1398813044",
+   "time": "2026-12-05T16:40:24",
+   "stake": {
+    "sb": 25,
+    "bb": 50
+   },
+   "table": "AFHPurple10",
+   "buttonSeat": 3,
+   "seats": [
+    {
+     "seat": 1,
+     "name": "Player1",
+     "position": "BB",
+     "stack": 400,
+     "class": null
+    },
+    {
+     "seat": 2,
+     "name": "Player2",
+     "position": "CO",
+     "stack": 400,
+     "class": null
+    },
+    {
+     "seat": 3,
+     "name": "Hero",
+     "position": "BTN",
+     "stack": 400,
+     "class": "T6s"
+    },
+    {
+     "seat": 4,
+     "name": "Player3",
+     "position": "SB",
+     "stack": 400,
+     "class": null
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 0,
+   "heroNet": 0,
+   "showdown": false,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Player2",
+     "position": "CO",
+     "node": "",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Hero",
+     "position": "BTN",
+     "node": "F",
+     "act": "F",
+     "class": "T6s",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player3",
+     "position": "SB",
+     "node": "FF",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    }
+   ]
+  },
+  {
+   "id": "AF1398813201",
+   "time": "2026-12-05T16:43:16",
+   "stake": {
+    "sb": 25,
+    "bb": 50
+   },
+   "table": "AFHPurple10",
+   "buttonSeat": 4,
+   "seats": [
+    {
+     "seat": 1,
+     "name": "Player1",
+     "position": "SB",
+     "stack": 400,
+     "class": "76o"
+    },
+    {
+     "seat": 2,
+     "name": "Player2",
+     "position": "BB",
+     "stack": 400,
+     "class": "Q9o"
+    },
+    {
+     "seat": 3,
+     "name": "Hero",
+     "position": "CO",
+     "stack": 400,
+     "class": "92o"
+    },
+    {
+     "seat": 4,
+     "name": "Player3",
+     "position": "BTN",
+     "stack": 400,
+     "class": null
+    }
+   ],
+   "hero": "Hero",
+   "heroPut": 0,
+   "heroNet": 0,
+   "showdown": true,
+   "jackpot": [],
+   "irregular": false,
+   "blindsOk": true,
+   "decisions": [
+    {
+     "name": "Hero",
+     "position": "CO",
+     "node": "",
+     "act": "F",
+     "class": "92o",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player3",
+     "position": "BTN",
+     "node": "F",
+     "act": "F",
+     "class": null,
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player1",
+     "position": "SB",
+     "node": "FF",
+     "act": "J",
+     "class": "76o",
+     "eff": 400,
+     "onTree": true
+    },
+    {
+     "name": "Player2",
+     "position": "BB",
+     "node": "FFJ",
+     "act": "J",
+     "class": "Q9o",
+     "eff": 400,
+     "onTree": true
+    }
+   ]
+  }
+ ]
+}

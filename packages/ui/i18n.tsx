@@ -31,6 +31,7 @@ import type { feedbackUiEn } from "./strings/feedback.en";
 import type { potKindsUiEn } from "./strings/potKinds.en";
 import type { analyticsUiEn } from "./strings/analytics.en";
 import type { handAnalysisUiEn } from "./strings/handAnalysis.en";
+import type { aofUiEn } from "./strings/aof.en";
 import type { AnalysisWords } from "./model/analysis";
 
 /** The replayer's strings: `strings/replayer.en.ts` is the English. */
@@ -347,6 +348,12 @@ export type HandAnalysisWords = typeof handAnalysisUiEn;
  */
 export type HandAnalysisStrings = HandAnalysisWords & { words: AnalysisWords };
 
+/**
+ * The All-in or Fold view's (`aof/`, the web's `/admin/aof`, mountable in the
+ * desktop app): `strings/aof.{en,hr}.ts` are the two languages.
+ */
+export type AofStrings = typeof aofUiEn;
+
 /** The feedback dialog's strings: `strings/feedback.en.ts` is the English. */
 export type FeedbackStrings = typeof feedbackUiEn;
 
@@ -376,6 +383,7 @@ export interface UiStrings {
   potKinds: PotKindsStrings;
   analytics: AnalyticsStrings;
   handAnalysis: HandAnalysisStrings;
+  aof: AofStrings;
 }
 
 const UiStringsContext = createContext<UiStrings | null>(null);

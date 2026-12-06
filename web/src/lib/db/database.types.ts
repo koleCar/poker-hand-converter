@@ -4290,6 +4290,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          aof_access: boolean
           ban_reason: string | null
           banned_until: string | null
           billing_customer_id: string | null
@@ -4312,6 +4313,7 @@ export type Database = {
           username_lower: string | null
         }
         Insert: {
+          aof_access?: boolean
           ban_reason?: string | null
           banned_until?: string | null
           billing_customer_id?: string | null
@@ -4334,6 +4336,7 @@ export type Database = {
           username_lower?: string | null
         }
         Update: {
+          aof_access?: boolean
           ban_reason?: string | null
           banned_until?: string | null
           billing_customer_id?: string | null
@@ -5275,6 +5278,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      admin_set_aof_access: {
+        Args: { p_allowed: boolean; p_id: string; p_reason?: string }
+        Returns: boolean
+      }
       admin_set_board_moderator: {
         Args: { p_board: string; p_on: boolean; p_username: string }
         Returns: boolean
@@ -5630,6 +5637,13 @@ export type Database = {
         }[]
       }
       analytics_rows_save: { Args: { p_hands: Json }; Returns: Json }
+      aof_access_of: {
+        Args: { p_owner: string }
+        Returns: {
+          allowed: boolean
+          valid_until: string
+        }[]
+      }
       begin_account_deletion: { Args: { p_confirm: string }; Returns: Json }
       billing_account: {
         Args: { p_owner: string }
@@ -5639,6 +5653,14 @@ export type Database = {
           plan: string
           plan_status: string
           subscription_id: string
+        }[]
+      }
+      billing_account_plan_state: {
+        Args: { p_owner: string }
+        Returns: {
+          plan: string
+          reason: string
+          valid_until: string
         }[]
       }
       billing_apply_subscription: {
@@ -6225,6 +6247,7 @@ export type Database = {
         }[]
       }
       hands_store_text: { Args: { p_rows: Json }; Returns: Json }
+      has_aof_access: { Args: never; Returns: boolean }
       has_entitlement: {
         Args: { p_feature: string; p_owner: string }
         Returns: boolean

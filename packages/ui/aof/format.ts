@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import type { AofStake } from "../../../lib/db/aof";
-import { INTL_LOCALE } from "../../../lib/i18n/dictionaries";
-import { useLocale } from "../../../lib/i18n/client";
+import type { AofStake } from "./document";
+import { useUiStrings } from "../i18n";
 
 /** A value as shown at `digits` decimals; -0 and what rounds to zero read as 0. */
 export function rounded(value: number, digits: number): number {
@@ -21,12 +20,12 @@ export function toneOf(value: number, digits: number): Tone {
 }
 
 /**
- * The page's numbers in the reader's language: amounts in bb and rates in
+ * The view's numbers in the reader's language (`UiStrings.intlLocale`): amounts in bb and rates in
  * bb/100 (signed, two decimals), totals over many hands (one decimal), shares
  * as percents, counts of hands.
  */
 export function useAofFormat() {
-  const locale = INTL_LOCALE[useLocale()];
+  const locale = useUiStrings().intlLocale;
   return useMemo(() => {
     const signed = (digits: number) =>
       new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: "exceptZero" });
@@ -52,6 +51,12 @@ export function useAofFormat() {
       share: (value: number) => share.format(value),
       /** A cell's share, whole percents: "37%". */
       shareShort: (value: number) => shareShort.format(value),
+      /** A whole amount of money, e.g. a jackpot pool: "$650,000" (no currency: the number). */
+      money: (value: number, currency: string | null) =>
+        new Intl.NumberFormat(locale, {
+          ...(currency ? { style: "currency", currency, currencyDisplay: "narrowSymbol" } : {}),
+          maximumFractionDigits: 0,
+        }).format(value),
       /** A stake's blinds, cents only where there are any: "$0.50/$1". */
       stake: (stake: AofStake) => {
         const blind = (value: number) =>
