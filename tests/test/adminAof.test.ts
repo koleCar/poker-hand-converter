@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readRow, readTableSet, type AofHand, type AofNode, type AofRow, type AofStake, type AofTableSet } from "@rail/ui/aof/document";
-import { blendSets, bracket, jackpotGrid, optimalSets, parseJackpot } from "@rail/ui/aof/model";
+import { AOF_TIERS, aofTier, blendSets, bracket, jackpotGrid, optimalSets, parseJackpot, withRakeback } from "@rail/ui/aof/model";
 
 const nl50: AofStake = { sb: 0.25, bb: 0.5, currency: "USD" };
 const nl100: AofStake = { sb: 0.5, bb: 1, currency: "USD" };
@@ -117,6 +117,7 @@ describe("jackpot grid", () => {
       rake: false,
       fees: null,
       rakeback: true,
+      rakebackPct: null,
       bonuses: [],
       summary: { evBb: { CO: ev, BTN: ev, SB: ev, BB: ev }, rakeBb: 0, bonusBb: null, rakebackBb: null },
       nodes: new Map([["", node]]),
@@ -184,5 +185,68 @@ describe("reading rows and documents (packages/ui/aof/document.ts)", () => {
     expect(set?.nodes.get("")?.hands[0]).toEqual({ freq: 1, evJ: 2, evF: 0, bonusJ: null });
     expect(set?.nodes.get("")?.hands[14]).toBeNull();
     expect(readTableSet({ format: "rail-aof-rewards/1", id: "t" })).toBeNull();
+  });
+});
+
+describe("rakeback tier (withRakeback)", () => {
+  const rakeBb = 0.05;
+  const crab = 0.275;
+  const node: AofNode = { id: "", actor: "CO", reach: 1, hands: [{ freq: 1, evJ: 1.5, evF: -0.5, bonusJ: 0.1 }, null] };
+  const stored: AofTableSet = {
+    id: "rail-4max-8bb-nl100-crab",
+    label: "x",
+    positions: ["CO", "BTN", "SB", "BB"],
+    rake: false,
+    fees: { rakeBb, jackpotBb: 0.08, fortuneBb: 0.02 },
+    rakeback: true,
+    rakebackPct: crab,
+    bonuses: [],
+    summary: {
+      evBb: { CO: 0.17, BTN: 0.22, SB: -0.12, BB: -0.37 },
+      rakeBb: 0,
+      bonusBb: { CO: 0.1, BTN: 0.1, SB: 0.1, BB: 0.1 },
+      rakebackBb: { CO: crab * rakeBb, BTN: crab * rakeBb, SB: crab * rakeBb, BB: crab * rakeBb },
+    },
+    nodes: new Map([["", node]]),
+  };
+  const turtle = AOF_TIERS.find((tier) => tier.id === "turtle")?.pct ?? NaN;
+
+  it("has GG's eight tiers at GEMs ÷ 900, Fish to Shark", () => {
+    expect(AOF_TIERS.map((tier) => tier.id)).toEqual(["fish", "shrimp", "crab", "turtle", "octopus", "dolphin", "whale", "shark"]);
+    expect(AOF_TIERS.map((tier) => Math.round(tier.pct * 1000) / 10)).toEqual([16.7, 22.2, 27.8, 33.3, 38.9, 44.4, 50, 55.6]);
+    expect(aofTier("turtle")).toBe("turtle");
+    expect(aofTier("kraken")).toBeNull();
+    expect(aofTier(null)).toBeNull();
+  });
+
+  it("moves each seat by the change in rakeback on the rake fee, Crab stored to Turtle", () => {
+    const shifted = withRakeback(stored, turtle);
+    for (const seat of stored.positions) {
+      expect(shifted.summary?.evBb[seat]).toBeCloseTo((stored.summary?.evBb[seat] ?? NaN) + (turtle - crab) * rakeBb, 12);
+      expect(shifted.summary?.rakebackBb?.[seat]).toBeCloseTo(turtle * rakeBb, 12);
+    }
+    expect(shifted.summary?.bonusBb).toBe(stored.summary?.bonusBb);
+    expect(shifted.rakebackPct).toBe(turtle);
+  });
+
+  it("never touches a range or an EV", () => {
+    const shifted = withRakeback(stored, turtle);
+    expect(shifted.nodes).toBe(stored.nodes);
+    expect(shifted.nodes.get("")?.hands[0]).toEqual({ freq: 1, evJ: 1.5, evF: -0.5, bonusJ: 0.1 });
+    expect(shifted.fees).toBe(stored.fees);
+  });
+
+  it("goes back to the stored figures at the stored rate, and uses the rate where no rakeback is listed", () => {
+    const back = withRakeback(withRakeback(stored, turtle), crab);
+    for (const seat of stored.positions) expect(back.summary?.evBb[seat]).toBeCloseTo(stored.summary?.evBb[seat] ?? NaN, 12);
+    const unlisted = withRakeback({ ...stored, summary: stored.summary && { ...stored.summary, rakebackBb: null } }, turtle);
+    expect(unlisted.summary?.evBb.CO).toBeCloseTo(0.17 + (turtle - crab) * rakeBb, 12);
+  });
+
+  it("leaves a set without fees on the rake as it is", () => {
+    const noFees = { ...stored, fees: null };
+    expect(withRakeback(noFees, turtle)).toBe(noFees);
+    const noRake = { ...stored, fees: { rakeBb: 0, jackpotBb: 0.08, fortuneBb: 0.02 } };
+    expect(withRakeback(noRake, turtle)).toBe(noRake);
   });
 });

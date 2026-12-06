@@ -117,6 +117,8 @@ export interface AofTableSet {
   rake: boolean;
   fees: AofFees | null;
   rakeback: boolean;
+  /** The rakeback the set was solved with (`game.rakebackPct`, 0..1); null when the document has none. */
+  rakebackPct: number | null;
   bonuses: ReadonlyArray<{ id: string; label: string }>;
   summary: AofSummary | null;
   nodes: ReadonlyMap<string, AofNode>;
@@ -339,6 +341,7 @@ export function readTableSet(json: unknown): AofTableSet | null {
       ? { rakeBb: num(fees.rakeBb) ?? 0, jackpotBb: num(fees.jackpotBb) ?? 0, fortuneBb: num(fees.fortuneBb) ?? 0 }
       : null,
     rakeback: rakeback !== null && rakeback > 0,
+    rakebackPct: rakeback,
     bonuses,
     summary:
       summary && evBb

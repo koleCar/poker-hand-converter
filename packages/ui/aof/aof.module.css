@@ -124,6 +124,33 @@
   font-size: var(--font-size-sm);
 }
 
+/* The rakeback tier: a select in the same frame as the jackpot field. */
+.tier {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background: var(--surface-sunken);
+  padding: var(--space-0-5);
+}
+
+.tierSelect {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.tierSelect:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
 /* The stake the page shows, e.g. $0.50/$1. */
 .level {
   color: var(--text-primary);

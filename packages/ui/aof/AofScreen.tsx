@@ -15,13 +15,14 @@
  *     (`strings/aof.{en,hr}.ts`, spread in by both surfaces' builders);
  *   - the page around it: the view is one column as wide as its parent, and
  *     listens to the window's keys while mounted.
- * `storagePrefix` names where this browser keeps the jackpot entered
- * (`<prefix>.jackpot`, default `rail.admin.aof`).
+ * `storagePrefix` names where this browser keeps the jackpot entered and
+ * the rakeback tier picked (`<prefix>.jackpot`, `<prefix>.tier`; default
+ * `rail.admin.aof`).
  *
  * What it draws:
  *
  * ```
- * $0.50/$1   [4-max | 3-handed]   [Strategy | EV all-in | All-in − fold]   ?
+ * $0.50/$1   [4-max | 3-handed]   [Jackpot $][Calculate]   [Crab 27.8% ▾]   [Strategy | EV all-in | All-in − fold]   ?
  * bb/100   CO  BTN  SB  BB  Avg  Fees  Bonus  Rakeback  (the table set's summary)
  * CO   [open]                                                    (the spots: a row
  * BTN  [open] [vs CO]                                             per seat to act, a
@@ -45,6 +46,12 @@
  * outside the grid takes its nearest end and says so. The pool is kept in
  * this browser.
  *
+ * The rakeback tier (Ocean Rewards, Fish to Shark; Crab until one is picked,
+ * kept in this browser) works the summary out with that tier's rakeback
+ * (`withRakeback`, after the jackpot blend). Rakeback is paid on the rake
+ * part of GG's fixed fees, the same on every action, so the ranges and EVs
+ * never change with it; it shows only where the set has fees on the rake.
+ *
  * The rows come from the source (on the web `aof_tables` under its RLS): no
  * rows means the caller is no admin ("Admins only"), as does a refusal
  * (`AofSource.isDenied`). A table set's document loads
@@ -64,7 +71,10 @@ import { AofRewards } from "./AofRewards";
 import { AofSummary } from "./AofSummary";
 import { useAofFormat } from "./format";
 import {
+  AOF_DEFAULT_TIER,
+  AOF_TIERS,
   AOF_VIEWS,
+  aofTier,
   blendSets,
   bracket,
   cellValues,
@@ -79,7 +89,9 @@ import {
   spotInRow,
   spotOrder,
   spotParts,
+  type AofTierId,
   type AofView,
+  withRakeback,
 } from "./model";
 import { AofSpotMatrix } from "./AofSpotMatrix";
 import styles from "./aof.module.css";
@@ -90,21 +102,25 @@ type SetLoad = { status: "loading" } | { status: "ready"; set: AofTableSet | nul
 /** Where the web has always kept the jackpot entered: `rail.admin.aof.jackpot`. */
 export const AOF_STORAGE_PREFIX = "rail.admin.aof";
 
-function storedJackpot(key: string): number | null {
+function stored(key: string): string | null {
   try {
-    const value = Number(window.localStorage.getItem(key));
-    return Number.isFinite(value) && value > 0 ? value : null;
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function storeJackpot(key: string, value: number | null) {
+function storedJackpot(key: string): number | null {
+  const value = Number(stored(key));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function store(key: string, value: string | null) {
   try {
     if (value === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, String(value));
+    else window.localStorage.setItem(key, value);
   } catch {
-    // Private mode: the pool lasts until the page closes.
+    // Private mode: the pool and the tier last until the page closes.
   }
 }
 
@@ -141,7 +157,7 @@ export function AofScreen({ source, storagePrefix = AOF_STORAGE_PREFIX }: AofScr
   if (load.status === "loading") return <RailLoader label={t.loading} />;
   // RLS returns nothing to anyone but an admin.
   if (load.rows.length === 0) return <AofNote>{t.denied}</AofNote>;
-  return <AofBody source={source} rows={load.rows} jackpotKey={`${storagePrefix}.jackpot`} />;
+  return <AofBody source={source} rows={load.rows} storagePrefix={storagePrefix} />;
 }
 
 /**
@@ -181,7 +197,9 @@ function useTableSets(source: AofSource, ids: ReadonlyArray<string | null>) {
   };
 }
 
-function AofBody({ source, rows, jackpotKey }: { source: AofSource; rows: AofRow[]; jackpotKey: string }) {
+function AofBody({ source, rows, storagePrefix }: { source: AofSource; rows: AofRow[]; storagePrefix: string }) {
+  const jackpotKey = `${storagePrefix}.jackpot`;
+  const tierKey = `${storagePrefix}.tier`;
   const t = useUiStrings().aof;
   const fmt = useAofFormat();
   const sets = optimalSets(rows);
@@ -196,6 +214,8 @@ function AofBody({ source, rows, jackpotKey }: { source: AofSource; rows: AofRow
   const [jackpot, setJackpot] = useState<number | null>(() => storedJackpot(jackpotKey));
   const [jackpotText, setJackpotText] = useState(() => (jackpot === null ? "" : String(jackpot)));
   const [jackpotBad, setJackpotBad] = useState(false);
+  const [tier, setTier] = useState<AofTierId>(() => aofTier(stored(tierKey)) ?? AOF_DEFAULT_TIER);
+  const tierPct = AOF_TIERS.find((entry) => entry.id === tier)?.pct ?? null;
   const row = sets.find((entry) => entry.id === setId) ?? null;
   const currency = row?.stake?.currency ?? null;
   const grid = jackpotGrid(rows, setId);
@@ -220,7 +240,9 @@ function AofBody({ source, rows, jackpotKey }: { source: AofSource; rows: AofRow
     fit && jackpot !== null && lowSet && highSet
       ? blendSets(lowSet, highSet, fit.weight, t.jackpot.label(fmt.money(jackpot, currency)))
       : null;
-  const setA = fit ? blended : loadBase?.status === "ready" ? loadBase.set : null;
+  const solved = fit ? blended : loadBase?.status === "ready" ? loadBase.set : null;
+  // The summary at the tier's rakeback; the ranges and EVs are the solve's.
+  const setA = solved && tierPct !== null ? withRakeback(solved, tierPct) : solved;
   const failedId = fit ? (loadLow?.status === "error" ? fit.low.id : fit.high.id) : setId;
 
   const calculate = () => {
@@ -231,7 +253,7 @@ function AofBody({ source, rows, jackpotKey }: { source: AofSource; rows: AofRow
     }
     setJackpotBad(false);
     setJackpot(value);
-    storeJackpot(jackpotKey, value);
+    store(jackpotKey, value === null ? null : String(value));
     if (value !== null) setJackpotText(fmt.money(value, currency));
   };
 
@@ -354,6 +376,26 @@ function AofBody({ source, rows, jackpotKey }: { source: AofSource; rows: AofRow
                 {t.jackpot.calculate}
               </button>
             </form>
+          ) : null}
+          {(setA?.fees?.rakeBb ?? 0) > 0 ? (
+            <label className={styles.tier} title={t.tier.title}>
+              <select
+                className={styles.tierSelect}
+                value={tier}
+                aria-label={t.tier.field}
+                onChange={(event) => {
+                  const next = aofTier(event.target.value) ?? AOF_DEFAULT_TIER;
+                  setTier(next);
+                  store(tierKey, next);
+                }}
+              >
+                {AOF_TIERS.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {t.tier.option(t.tier.names[entry.id], fmt.share(entry.pct))}
+                  </option>
+                ))}
+              </select>
+            </label>
           ) : null}
           <div className={styles.segmented} role="group" aria-label={t.view}>
             {AOF_VIEWS.map((option) => (

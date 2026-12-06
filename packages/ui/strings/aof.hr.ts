@@ -23,6 +23,22 @@ export const aofUiHr: AofStrings = {
     invalid: "Upiši jackpot kao broj, npr. 650000 ili 650k.",
     clamped: (low: string, high: string, shown: string) => `Solvano od ${low} do ${high}: prikazano za ${shown}.`,
   },
+  /** GG's tier names stay English. */
+  tier: {
+    field: "Rakeback rang",
+    title: "Ocean Rewards rang: rakeback na rake dio fiksnih naknada. Mijenja win rate i Rakeback u sažetku, nikad rangeve ni EV.",
+    option: (tier, pct) => `${tier} ${pct}`,
+    names: {
+      fish: "Fish",
+      shrimp: "Shrimp",
+      crab: "Crab",
+      turtle: "Turtle",
+      octopus: "Octopus",
+      dolphin: "Dolphin",
+      whale: "Whale",
+      shark: "Shark",
+    },
+  },
   view: "Prikaži",
   views: { strategy: "Strategija", ev: "EV all-ina", diff: "All-in − fold" },
   matrix: "Situacije: igrač na potezu i tko je prije njega all-in",

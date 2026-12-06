@@ -32,6 +32,23 @@ export const aofUiEn = {
     /** A pool outside the grid: the nearest end is shown. */
     clamped: (low: string, high: string, shown: string) => `Solved from ${low} to ${high}: showing ${shown}.`,
   },
+  /** The Ocean Rewards tier: the rakeback the summary is worked out with. */
+  tier: {
+    field: "Rakeback tier",
+    title: "Ocean Rewards tier: rakeback on the rake part of the fixed fees. It changes the win rates and Rakeback in the summary, never the ranges or EVs.",
+    /** An option: the tier's name and its rakeback, already formatted ("Crab 27.8%"). */
+    option: (tier: string, pct: string) => `${tier} ${pct}`,
+    names: {
+      fish: "Fish",
+      shrimp: "Shrimp",
+      crab: "Crab",
+      turtle: "Turtle",
+      octopus: "Octopus",
+      dolphin: "Dolphin",
+      whale: "Whale",
+      shark: "Shark",
+    },
+  },
   view: "Show",
   views: { strategy: "Strategy", ev: "EV all-in", diff: "All-in − fold" },
   /** The spot matrix's name for screen readers. */

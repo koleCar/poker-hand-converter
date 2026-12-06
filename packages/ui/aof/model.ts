@@ -308,3 +308,62 @@ export function blendSets(low: AofTableSet, high: AofTableSet, weight: number, l
   }
   return { ...low, label, summary: lerpSummary(low.summary, high.summary, w), nodes };
 }
+
+/* ------------------------------------------------------- rakeback tiers */
+
+/** GG's Ocean Rewards tiers, Fish to Shark. */
+export type AofTierId = "fish" | "shrimp" | "crab" | "turtle" | "octopus" | "dolphin" | "whale" | "shark";
+
+/**
+ * Each tier's effective rakeback: the GEMs it pays per $1 of rake, at 900
+ * GEMs per $1 in the Gem Store's $100 package (Fish 150 → 16.7%, Shark 500
+ * → 55.6%).
+ */
+export const AOF_TIERS: ReadonlyArray<{ id: AofTierId; pct: number }> = [
+  { id: "fish", pct: 150 / 900 },
+  { id: "shrimp", pct: 200 / 900 },
+  { id: "crab", pct: 250 / 900 },
+  { id: "turtle", pct: 300 / 900 },
+  { id: "octopus", pct: 350 / 900 },
+  { id: "dolphin", pct: 400 / 900 },
+  { id: "whale", pct: 450 / 900 },
+  { id: "shark", pct: 500 / 900 },
+];
+
+/** The tier shown until the reader picks one (the stored sets were solved at Crab, `rakebackPct` 0.275). */
+export const AOF_DEFAULT_TIER: AofTierId = "crab";
+
+/** A tier id as stored, or null when it is not one. */
+export function aofTier(id: string | null): AofTierId | null {
+  return AOF_TIERS.find((tier) => tier.id === id)?.id ?? null;
+}
+
+/**
+ * `set` with the rakeback at `pct` (0..1) instead of what it was solved
+ * with. GG's AoF takes no pot rake: every player pays fixed fees per hand
+ * dealt, and rakeback is paid on their rake part (`fees.rakeBb`) only, the
+ * same on every action. So it never changes a range or a node's EVs (they
+ * leave the fixed fees and rakeback out, docs/AOF-DATA.md); only the
+ * summary: each seat's rakeback becomes `pct × fees.rakeBb` and its win rate
+ * moves by the difference (the average follows). The nodes are `set`'s own.
+ * A set without fees on the rake, or without a summary, is returned as it is.
+ */
+export function withRakeback(set: AofTableSet, pct: number): AofTableSet {
+  const rakeBb = set.fees?.rakeBb ?? 0;
+  if (!set.summary || !(rakeBb > 0)) return set;
+  const stored = set.summary.rakebackBb;
+  const solved = (set.rakebackPct ?? 0) * rakeBb;
+  const rakeback = pct * rakeBb;
+  const evBb: Record<string, number> = {};
+  const rakebackBb: Record<string, number> = {};
+  for (const seat of set.positions) {
+    evBb[seat] = (set.summary.evBb[seat] ?? 0) + rakeback - (stored?.[seat] ?? solved);
+    rakebackBb[seat] = rakeback;
+  }
+  return {
+    ...set,
+    rakeback: pct > 0,
+    rakebackPct: pct,
+    summary: { ...set.summary, evBb, rakebackBb },
+  };
+}
