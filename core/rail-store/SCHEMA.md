@@ -1490,7 +1490,18 @@ its hand.
 
 ### `aof_table_sets`, `aof_results`, `aof_fortune`
 
-Empty in this version; for the later steps (AT3-AT6).
+`aof_results` and `aof_fortune` are empty in this version; for the later
+steps (AT4-AT6). `aof_table_sets` (AT3) mirrors what an admin may read of
+`public.aof_tables`: our equilibria (`kind = 'table'`, `data->>source =
+'solve'`) and every rewards summary, fetched by the app
+(`WriterHandle::aof_store_downloaded`). Each document is checked first
+(`rail_aof::doc`); one that fails is dropped and its old copy kept. `stake`
+is the stake key (`0.5/1 USD`, `rail_aof::stakes::stake_key`; NULL for a
+chip-EV set), `players` a table set's size (3 or 4, NULL for rewards),
+`data` the document as compact JSON. Ids the server no longer serves are
+removed, unless the download served none. `kv` `aof.tables_fetched_at`
+(ms) is when it last stored; the app fetches again when that is more than
+a day old.
 
 | Table | Columns |
 | --- | --- |
@@ -1506,3 +1517,7 @@ Empty in this version; for the later steps (AT3-AT6).
 | `Reader::aof_hands(limit)` | the newest hands, without their PHF |
 | `Reader::aof_decisions(hand_key)` | a hand's decisions in order |
 | `Reader::aof_phf(hand_key)` | a hand's PHF JSON (the replayer's) |
+| `Reader::aof_stake_counts()` | (AT3) hands per stake and players dealt in, the biggest blind first |
+| `Reader::aof_table_sets()` | (AT3) the kept table sets, then the rewards summaries, without their documents (`bytes` instead) |
+| `Reader::aof_table_set(id)` | (AT3) one kept document's JSON |
+| `Reader::aof_tables_fetched_at()` | (AT3) `kv` `aof.tables_fetched_at` |

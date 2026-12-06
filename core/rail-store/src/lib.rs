@@ -93,7 +93,10 @@ pub use analysis::{
     AnalysisCounts, ChartSetRow, DecisionRowIn, HandAnalysisIn, MonthCounts, PendingCursor,
     PendingHand, PreflopFields, SaveOutcome, VillainCounters,
 };
-pub use aof::{AofDecisionRow, AofHandRow, AofStatus, PreparedAof, PreparedDecision};
+pub use aof::{
+    AofDecisionRow, AofHandRow, AofStakeCount, AofStatus, AofTableSetRow, DownloadedDoc,
+    PreparedAof, PreparedDecision, TablesStored,
+};
 pub use background::{Activity, StatsWorker, WorkerStatus};
 pub use batch::{
     EvPlan, FileState, ImportBatch, ImportOutcome, ListFacts, PreparedHand, PreparedSeat,

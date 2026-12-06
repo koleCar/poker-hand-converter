@@ -94,6 +94,7 @@ export const hr: Dict = {
     hud: "HUD",
     tables: "Stolovi",
     import: "Uvoz",
+    aof: "AoF",
     settings: "Postavke",
     search: "Traži…",
     collapse: "Sažmi izbornik",
@@ -184,10 +185,43 @@ export const hr: Dict = {
       /** Not shown: the command palette's keywords. */
       lead: "Uvezi povijest ruku iz datoteka ili mape, jednokratno.",
     },
+    aof: {
+      title: "All-in or Fold",
+      /** Not shown: the command palette's keywords. */
+      lead: "GG All-in or Fold: pool protiv ravnoteže, kako se prilagoditi, tvoja igra. Samo za admine.",
+    },
     settings: {
       title: "Postavke",
       lead: "Mape, sobe, račun i izgled.",
     },
+  },
+
+  aof: {
+    unavailable: "All-in or Fold tracker radi samo u aplikaciji Rail.",
+    loading: "Učitavanje…",
+    notAdmin: "Samo za admine.",
+    failed: (reason) => `All-in or Fold tracker se nije učitao: ${reason}`,
+    hands: "Ruke",
+    handsLine: (count, decisions, onTree) =>
+      `${ruku(count)} · ${n(decisions)} ${plural(decisions, "odluka", "odluke", "odluka")}, ${n(onTree)} na stablu od 8 bb`,
+    noHands: "Još nema All-in or Fold ruku. Pri uvozu se drže odvojeno od Ruku.",
+    stake: "Stake",
+    tableSize: "Stol",
+    handed: (players) => `${players} igrača`,
+    count: "Ruke",
+    moveLabel: "Starije AoF ruke",
+    moved: (date) => `Premještene iz Ruku ${date}`,
+    moving: "Još nisu: premješta ih pozadinski prolaz",
+    tables: "Tablice ravnoteže",
+    noTables: "Još nema spremljenih tablica.",
+    kinds: { table: "Tablica", rewards: "Nagrade" },
+    noStake: "Bez stakea",
+    fetchedAt: (date) => `Preuzeto ${date}`,
+    neverFetched: "Nikad preuzeto",
+    download: "Preuzmi sad",
+    downloading: "Preuzimanje…",
+    downloadFailed: (reason) => `Tablice nisu preuzete: ${reason}`,
+    dropped: (ids) => `Nije spremljeno (ne čita se kao tablica): ${ids}`,
   },
 
   manualImport: {
@@ -590,6 +624,15 @@ export const hr: Dict = {
       rng: "RNG",
       about: "O aplikaciji",
       danger: "Opasna zona",
+      aof: "All-in or Fold",
+    },
+    aof: {
+      tier: "Ocean Rewards razina",
+      tierHint: "Rakeback na rake dio GG-ove fiksne naknade.",
+      tierOption: (label, share) => `${label} · ${pct(share)} rakebacka`,
+      leaderboard: "Leaderboard, bb po bodu",
+      leaderboardHint: (max) => `Jedan bod po all-in showdownu. Od 0 do ${n(max)}.`,
+      invalid: (max) => `Broj od 0 do ${n(max)}.`,
     },
     version: (version) => `Verzija ${version}`,
     danger: {

@@ -78,6 +78,7 @@ export const en = {
     hud: "HUD",
     tables: "Tables",
     import: "Import",
+    aof: "AoF",
     settings: "Settings",
     search: "Search…",
     collapse: "Collapse sidebar",
@@ -170,10 +171,48 @@ export const en = {
       /** Not shown: the command palette's keywords. */
       lead: "Import hand histories from files or a folder, once.",
     },
+    aof: {
+      title: "All-in or Fold",
+      /** Not shown: the command palette's keywords. */
+      lead: "GG All-in or Fold: the pool against the equilibrium, how to adjust, your own play. Admins only.",
+    },
     settings: {
       title: "Settings",
       lead: "Folders, rooms, account and appearance.",
     },
+  },
+
+  /**
+   * (AoF tracker) The All-in or Fold screen, admins only. For now a shell:
+   * the hands kept per stake and table size, the equilibrium tables
+   * downloaded, whether the older AF hands have left Hands.
+   */
+  aof: {
+    unavailable: "The All-in or Fold tracker is only available inside the Rail app.",
+    loading: "Loading…",
+    notAdmin: "Admins only.",
+    failed: (reason: string) => `Could not read the All-in or Fold tracker: ${reason}`,
+    hands: "Hands",
+    handsLine: (count: number, decisions: number, onTree: number) =>
+      `${hands(count)} · ${n(decisions)} decisions, ${n(onTree)} on the 8 bb tree`,
+    noHands: "No All-in or Fold hands yet. They are kept apart from Hands as they are imported.",
+    stake: "Stake",
+    tableSize: "Table",
+    handed: (players: number) => `${players}-handed`,
+    count: "Hands",
+    moveLabel: "Older AoF hands",
+    moved: (date: string) => `Moved out of Hands on ${date}`,
+    moving: "Not yet: the background pass moves them",
+    tables: "Equilibrium tables",
+    noTables: "No tables kept yet.",
+    kinds: { table: "Table", rewards: "Rewards" },
+    noStake: "No stake",
+    fetchedAt: (date: string) => `Fetched ${date}`,
+    neverFetched: "Never fetched",
+    download: "Fetch now",
+    downloading: "Fetching…",
+    downloadFailed: (reason: string) => `The tables were not fetched: ${reason}`,
+    dropped: (ids: string) => `Not kept (did not read as a table): ${ids}`,
   },
 
   /** The Import screen: files or a folder picked by hand, read once. */
@@ -602,6 +641,16 @@ export const en = {
       rng: "RNG",
       about: "About",
       danger: "Danger zone",
+      aof: "All-in or Fold",
+    },
+    /** (AoF tracker, admins only) What the tracker counts beside the chips. */
+    aof: {
+      tier: "Ocean Rewards tier",
+      tierHint: "Rakeback on the rake part of GG's fixed fee.",
+      tierOption: (label: string, share: number) => `${label} · ${pct(share)} rakeback`,
+      leaderboard: "Leaderboard, bb per point",
+      leaderboardHint: (max: number) => `One point per all-in showdown. From 0 to ${n(max)}.`,
+      invalid: (max: number) => `A number from 0 to ${n(max)}.`,
     },
     /** The app's version, under everything. */
     version: (version: string) => `Version ${version}`,

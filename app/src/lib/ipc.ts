@@ -32,6 +32,8 @@ export interface Settings {
   firstRunDone: boolean;
   /** Settings, Updates: look for a newer Rail by itself (`updates.rs`). */
   checkForUpdates: boolean;
+  /** (AoF tracker) Read and saved through `aof_settings` / `aof_set_settings` (admins only). */
+  aof: AofSettings;
 }
 
 /** `updates::Stage`: which update step failed. */
@@ -429,6 +431,119 @@ export type WebPage = "your-data" | "delete-account" | "privacy";
 export interface AccountProfile {
   username: string;
   provisional: boolean;
+  /** `member`, `moderator` or `admin` (AoF tracker: the admin gate); `null` from an older server. */
+  role: string | null;
+  /** Set only while a ban lasts (ISO time). */
+  bannedUntil: string | null;
+}
+
+/** (AoF tracker) The answer of every `aof_*` command to anyone but an admin. */
+export const AOF_NOT_ADMIN = "notAdmin";
+
+/** (AoF tracker) A download of the tables (`aof::DownloadInfo`). */
+export interface AofDownloadInfo {
+  running: boolean;
+  /** When the last one ended (Unix ms), and why it failed if it did. */
+  endedAtMs: number | null;
+  error: string | null;
+}
+
+/** (AoF tracker) The AoF hands of one stake and table size (`aof::StakeHandsDto`). */
+export interface AofStakeHands {
+  /** The stake key, `0.5/1 USD` (`rail_aof::stakes::stake_key`). */
+  stake: string;
+  /** GG's stake, `nl100` / `$0.50/$1`, when the blinds are one of them. */
+  stakeId: string | null;
+  stakeLabel: string | null;
+  currency: string;
+  /** Cents. */
+  smallBlind: number;
+  bigBlind: number;
+  /** Players dealt in (2-4). */
+  players: number;
+  hands: number;
+}
+
+/** (AoF tracker) A kept table set or rewards summary, without its document (`aof::TableSetDto`). */
+export interface AofTableSet {
+  id: string;
+  kind: "table" | "rewards";
+  label: string;
+  /** The stake key; `null` without a stake. */
+  stake: string | null;
+  /** A table set's size (3 or 4); `null` for rewards. */
+  players: number | null;
+  bytes: number;
+  updatedAt: number;
+  fetchedAt: number;
+}
+
+/** (AoF tracker) What the AoF screen's shell shows (`aof_status`). */
+export interface AofStatus {
+  hands: number;
+  decisions: number;
+  onTree: number;
+  /** When the AF hands an older build kept in Hands were moved out (ms); `null` until then. */
+  movedAt: number | null;
+  stakes: AofStakeHands[];
+  tableSets: AofTableSet[];
+  /** When the tables were last stored (ms), if ever. */
+  tablesFetchedAt: number | null;
+  download: AofDownloadInfo;
+}
+
+/** (AoF tracker) What a download did (`aof_tables_download`). */
+export interface AofDownload {
+  stored: string[];
+  dropped: { id: string; error: string }[];
+  removed: string[];
+}
+
+/** (AoF tracker) A figure with its low and high estimate (`rail_aof::stakes::Spread`). */
+export interface AofSpread {
+  low: number;
+  high: number;
+  mid: number;
+}
+
+/** (AoF tracker) One of GG's stakes as the tracker counts it, amounts in bb (`aof::StakeDto`). */
+export interface AofStakeConfig {
+  id: string;
+  key: string;
+  label: string;
+  sb: number;
+  bb: number;
+  stackBb: number;
+  feeBb: number;
+  rakeBb: number;
+  jackpotFeeBb: number;
+  fortuneFeeBb: number;
+  fortunePerAllInBb: AofSpread;
+  jackpotPayoutBb: number;
+  leaderboardDefaultBbPerPoint: number;
+}
+
+/** (AoF tracker) An Ocean Rewards tier; rakeback is a share of the fee's rake part. */
+export interface AofTier {
+  id: string;
+  label: string;
+  rakebackShare: number;
+}
+
+/** (AoF tracker) GG's stakes and tiers (`aof_config`). */
+export interface AofConfig {
+  asOf: string;
+  stakes: AofStakeConfig[];
+  tiers: AofTier[];
+  defaultTier: string;
+  defaultLeaderboardBbPerPoint: number;
+  maxLeaderboardBbPerPoint: number;
+}
+
+/** (AoF tracker) Settings: the Ocean Rewards tier and the leaderboard's value (`settings::AofSettings`). */
+export interface AofSettings {
+  tier: string;
+  leaderboardBbPerPoint: number;
 }
 
 /** `rail_sync::auth::AccountStatus`: the desktop account (R1.7). */
@@ -1893,6 +2008,17 @@ export const ipc = {
    * sentence (taken, not available, already chosen, ...).
    */
   accountSetUsername: (username: string) => invoke<string>("account_set_username", { username }),
+  /** (AoF tracker) Whether the account signed in now is an admin (the kept profile, no network). */
+  accountAdmin: () => invoke<boolean>("account_admin"),
+  /** (AoF tracker) Admins only (else `notAdmin`): the shell's counts and the tables kept. */
+  aofStatus: () => invoke<AofStatus>("aof_status"),
+  /** Fetch the equilibrium tables now. Errors: `notAdmin`, `signedOut`, `unreachable`, ... */
+  aofTablesDownload: () => invoke<AofDownload>("aof_tables_download"),
+  /** GG's stakes (fees, Fortune, Jackpot, leaderboard) and Ocean Rewards tiers. */
+  aofConfig: () => invoke<AofConfig>("aof_config"),
+  aofSettings: () => invoke<AofSettings>("aof_settings"),
+  aofSetSettings: (tier: string, leaderboardBbPerPoint: number) =>
+    invoke<AofSettings>("aof_set_settings", { tier, leaderboardBbPerPoint }),
   /** Sync with the web (R1.9). `null`: sync is off in this build. */
   syncStatus: () => invoke<SyncStatus | null>("sync_status"),
   syncNow: () => invoke<SyncStatus>("sync_now"),
@@ -2280,6 +2406,16 @@ export function onSyncChanged(onChange: () => void): () => void {
 /** Call `onChange` whenever the account's status changed (R1.7). */
 export function onAccountChanged(onChange: () => void): () => void {
   return onAppEvent("account-changed", onChange);
+}
+
+/** (AoF tracker) Call `onChange` whenever whether the account is an admin may have changed. */
+export function onProfileChanged(onChange: () => void): () => void {
+  return onAppEvent("profile-changed", onChange);
+}
+
+/** (AoF tracker) Call `onChange` when a download of the tables starts or ends. */
+export function onAofChanged(onChange: () => void): () => void {
+  return onAppEvent("aof-changed", onChange);
 }
 
 /** (R6.4) Call `onChange` whenever what the plan allows changed. */

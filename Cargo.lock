@@ -3742,6 +3742,7 @@ dependencies = [
  "keyring",
  "log",
  "open",
+ "rail-aof",
  "rail-config",
  "rail-core",
  "rail-hud",

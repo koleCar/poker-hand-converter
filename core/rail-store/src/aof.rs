@@ -20,6 +20,16 @@
 //!   (through [`crate::delete`]: statistics taken back exactly, the
 //!   account's copy owed its deletion) in one transaction. When none is left
 //!   `kv` `aof.moved_at` is set and the step is skipped from then on.
+//! - **The equilibrium tables** (`aof_table_sets`, AT3): the documents of
+//!   `public.aof_tables` the app downloads with the admin's token
+//!   ([`WriterHandle::aof_store_downloaded`]). Each is checked with
+//!   [`rail_aof::doc`] before it is kept (one that fails is dropped and
+//!   logged, and a copy kept from before stays); the store then holds what
+//!   the server serves: an id the server no longer serves goes. `stake` is
+//!   the stake key ([`rail_aof::stakes::stake_key`], `0.5/1 USD`), `players`
+//!   a table set's `game.players` (none for rewards), `data` the document as
+//!   served (compact JSON). `kv` `aof.tables_fetched_at` is when the last
+//!   download was stored.
 
 use rail_aof::hh::{self, AofHand};
 use rail_core::phf::PhfHand;
@@ -33,6 +43,9 @@ use crate::writer::WriterHandle;
 
 /// `kv`: when the move of the AF hands out of `hands` finished (ms).
 pub const KV_MOVED_AT: &str = "aof.moved_at";
+
+/// `kv`: when the last download of the equilibrium tables was stored (ms).
+pub const KV_TABLES_FETCHED_AT: &str = "aof.tables_fetched_at";
 
 /// Hands moved out of `hands` per transaction (the delete path's page: the
 /// app deletes a selection 500 a call).
@@ -484,6 +497,266 @@ impl Reader {
                 )
             })
             .transpose()
+        })
+    }
+}
+
+// ------------------------------------------------- the equilibrium tables --
+
+/// One document as `public.aof_tables` served it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadedDoc {
+    pub id: String,
+    /// `table` or `rewards`.
+    pub kind: String,
+    pub label: String,
+    /// The document, JSON.
+    pub data: String,
+    /// The row's `updated_at` (ms).
+    pub updated_at: i64,
+}
+
+/// A document checked and ready for `aof_table_sets`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CheckedDoc {
+    doc: DownloadedDoc,
+    stake: Option<String>,
+    players: Option<u32>,
+}
+
+/// Check one document ([`rail_aof::doc`]); why not, else.
+fn check_doc(doc: DownloadedDoc) -> std::result::Result<CheckedDoc, (String, String)> {
+    let facts = match doc.kind.as_str() {
+        "table" => rail_aof::doc::check_table_set(&doc.data)
+            .map(|facts| (facts.stake, Some(facts.players))),
+        "rewards" => rail_aof::doc::check_rewards(&doc.data).map(|facts| (facts.stake, None)),
+        other => Err(format!("kind {other:?}: not table or rewards")),
+    };
+    let facts = if doc.id.trim().is_empty() {
+        Err("no id".to_owned())
+    } else {
+        facts
+    };
+    match facts {
+        Ok((stake, players)) => Ok(CheckedDoc {
+            doc,
+            stake,
+            players,
+        }),
+        Err(why) => Err((doc.id, why)),
+    }
+}
+
+/// What [`WriterHandle::aof_store_downloaded`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TablesStored {
+    /// Ids stored (new or replaced), in the order served.
+    pub stored: Vec<String>,
+    /// Ids dropped, with why (a copy kept from before stays).
+    pub dropped: Vec<(String, String)>,
+    /// Ids no longer served, removed.
+    pub removed: Vec<String>,
+}
+
+impl WriterHandle {
+    /// Keep a download of `public.aof_tables`: every document checked first
+    /// (on this thread), the ones that pass stored over their old copies,
+    /// the ids the server no longer serves removed, and `kv`
+    /// [`KV_TABLES_FETCHED_AT`] set to `fetched_at`, in one transaction. A
+    /// download of nothing at all removes nothing (it is more likely a
+    /// server answering oddly than every table withdrawn).
+    pub fn aof_store_downloaded(
+        &self,
+        docs: Vec<DownloadedDoc>,
+        fetched_at: i64,
+    ) -> Result<TablesStored> {
+        let served: Vec<String> = docs.iter().map(|doc| doc.id.clone()).collect();
+        let mut checked = Vec::new();
+        let mut dropped = Vec::new();
+        for doc in docs {
+            match check_doc(doc) {
+                Ok(doc) => checked.push(doc),
+                Err((id, why)) => {
+                    log::warn!("AoF tables: {id} dropped: {why}");
+                    dropped.push((id, why));
+                }
+            }
+        }
+        let (stored, removed) = self.write(move |tx| {
+            let mut stored = Vec::new();
+            {
+                let mut upsert = tx.prepare_cached(
+                    "INSERT INTO aof_table_sets (id, kind, label, stake, players, data, updated_at,
+                                                 fetched_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                     ON CONFLICT (id) DO UPDATE SET
+                       kind = excluded.kind, label = excluded.label, stake = excluded.stake,
+                       players = excluded.players, data = excluded.data,
+                       updated_at = excluded.updated_at, fetched_at = excluded.fetched_at",
+                )?;
+                for c in &checked {
+                    upsert.execute(params![
+                        c.doc.id,
+                        c.doc.kind,
+                        c.doc.label,
+                        c.stake,
+                        c.players,
+                        c.doc.data,
+                        c.doc.updated_at,
+                        fetched_at,
+                    ])?;
+                    stored.push(c.doc.id.clone());
+                }
+            }
+            let mut removed = Vec::new();
+            if !served.is_empty() {
+                let held: Vec<String> = tx
+                    .prepare_cached("SELECT id FROM aof_table_sets ORDER BY id")?
+                    .query_map([], |row| row.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
+                let mut delete = tx.prepare_cached("DELETE FROM aof_table_sets WHERE id = ?1")?;
+                for id in held {
+                    if !served.contains(&id) {
+                        delete.execute([&id])?;
+                        removed.push(id);
+                    }
+                }
+            }
+            kv_set(tx, KV_TABLES_FETCHED_AT, &fetched_at.to_string())?;
+            Ok((stored, removed))
+        })?;
+        if !removed.is_empty() {
+            log::info!("AoF tables: {} no longer served, removed", removed.len());
+        }
+        Ok(TablesStored {
+            stored,
+            dropped,
+            removed,
+        })
+    }
+}
+
+/// One row of `aof_table_sets`, without its document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AofTableSetRow {
+    pub id: String,
+    /// `table` or `rewards`.
+    pub kind: String,
+    pub label: String,
+    /// The stake key (`0.5/1 USD`); `None` for a document without a stake.
+    pub stake: Option<String>,
+    /// A table set's size (3 or 4); `None` for rewards.
+    pub players: Option<u32>,
+    /// The document's size in bytes.
+    pub bytes: u64,
+    pub updated_at: i64,
+    pub fetched_at: i64,
+}
+
+/// The AoF hands of one stake and table size (players dealt in).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AofStakeCount {
+    /// The stake key (`0.5/1 USD`).
+    pub stake: String,
+    pub currency: String,
+    pub small_blind: i64,
+    pub big_blind: i64,
+    pub players: u32,
+    pub hands: u64,
+}
+
+impl Reader {
+    /// The equilibrium tables kept, without their documents: table sets
+    /// first, then by stake, the larger table size first, then id.
+    pub fn aof_table_sets(&self) -> Result<Vec<AofTableSetRow>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT id, kind, label, stake, players, length(CAST(data AS BLOB)), updated_at,
+                        fetched_at
+                 FROM aof_table_sets
+                 ORDER BY kind = 'rewards', stake, players DESC, id",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, Option<String>>(3)?,
+                        r.get::<_, Option<u32>>(4)?,
+                        r.get::<_, i64>(5)?,
+                        r.get::<_, i64>(6)?,
+                        r.get::<_, i64>(7)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            rows.into_iter()
+                .map(
+                    |(id, kind, label, stake, players, bytes, updated_at, fetched_at)| {
+                        Ok(AofTableSetRow {
+                            id,
+                            kind,
+                            label,
+                            stake,
+                            players,
+                            bytes: count(bytes)?,
+                            updated_at,
+                            fetched_at,
+                        })
+                    },
+                )
+                .collect()
+        })
+    }
+
+    /// One kept document (JSON), if there is one by that id.
+    pub fn aof_table_set(&self, id: &str) -> Result<Option<String>> {
+        self.with(|conn| {
+            Ok(conn
+                .prepare_cached("SELECT data FROM aof_table_sets WHERE id = ?1")?
+                .query_row([id], |r| r.get(0))
+                .optional()?)
+        })
+    }
+
+    /// When the last download of the tables was stored (ms), if ever.
+    pub fn aof_tables_fetched_at(&self) -> Result<Option<i64>> {
+        self.with(|conn| Ok(kv_get(conn, KV_TABLES_FETCHED_AT)?.and_then(|text| text.parse().ok())))
+    }
+
+    /// The AoF hands per stake and table size: the highest stake first, the
+    /// larger table first.
+    pub fn aof_stake_counts(&self) -> Result<Vec<AofStakeCount>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT currency, small_blind, big_blind, players, count(*)
+                 FROM aof_hands
+                 GROUP BY currency, big_blind, small_blind, players
+                 ORDER BY big_blind DESC, small_blind DESC, currency, players DESC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, u32>(3)?,
+                        r.get::<_, i64>(4)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            rows.into_iter()
+                .map(|(currency, small_blind, big_blind, players, hands)| {
+                    Ok(AofStakeCount {
+                        stake: rail_aof::stakes::stake_key(small_blind, big_blind, &currency),
+                        currency,
+                        small_blind,
+                        big_blind,
+                        players,
+                        hands: count(hands)?,
+                    })
+                })
+                .collect()
         })
     }
 }

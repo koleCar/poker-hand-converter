@@ -21,7 +21,7 @@ import {
 } from "../../app/src/lib/duringPlay.js";
 
 /** The sidebar's screens (`app/src/lib/router.ts`'s `SCREENS`; that module needs React, which this harness does not install). */
-const SCREENS = ["live", "hands", "reports", "players", "analysis", "solver", "trainer", "hud", "tables", "import", "settings"] as const;
+const SCREENS = ["live", "hands", "reports", "players", "analysis", "solver", "trainer", "hud", "tables", "import", "aof", "settings"] as const;
 
 const APP_SRC = join(__dirname, "../../app/src");
 
@@ -42,14 +42,21 @@ describe("A10: no help during play", () => {
     expect(hiddenDuringPlay(null, true)).toBe(false);
   });
 
-  it("classifies every route: (R5.4) the analysis is analysis, the Solver and the Trainer a solver, the rest give no help", () => {
+  it("classifies every route: (R5.4) the analysis is analysis, the Solver and the Trainer a solver, (AoF) the AoF tracker charts, the rest give no help", () => {
     expect(Object.keys(SCREEN_HELP).sort()).toEqual(
-      ["analysis", "hands", "hud", "import", "live", "players", "refused", "reports", "settings", "setup", "solver", "tables", "trainer"].sort(),
+      ["analysis", "aof", "hands", "hud", "import", "live", "players", "refused", "reports", "settings", "setup", "solver", "tables", "trainer"].sort(),
     );
-    for (const route of Object.keys(SCREEN_HELP) as (keyof typeof SCREEN_HELP)[]) {
-      const help = route === "analysis" || route === "solver" || route === "trainer";
+    const kinds: Partial<Record<keyof typeof SCREEN_HELP, string>> = {
+      analysis: "analysis",
+      solver: "solver",
       // The Trainer shows the reference's strategy for a hand: the Solver's kind of help.
-      expect(SCREEN_HELP[route], route).toBe(help ? (route === "trainer" ? "solver" : route) : null);
+      trainer: "solver",
+      // The All-in or Fold equilibrium charts: GG forbids charts during play.
+      aof: "charts",
+    };
+    for (const route of Object.keys(SCREEN_HELP) as (keyof typeof SCREEN_HELP)[]) {
+      const help = kinds[route] !== undefined;
+      expect(SCREEN_HELP[route], route).toBe(kinds[route] ?? null);
       expect(screenHiddenDuringPlay(route, true), route).toBe(help);
       expect(screenHiddenDuringPlay(route, false), route).toBe(false);
     }
@@ -101,7 +108,7 @@ describe("A10: no help during play", () => {
     expect(readFileSync(join(APP_SRC, "lib/router.ts"), "utf8")).toContain(
       `export const SCREENS = ${JSON.stringify(SCREENS).replaceAll(",", ", ")} as const;`,
     );
-    const helps = (route: string) => route === "analysis" || route === "solver" || route === "trainer";
+    const helps = (route: string) => route === "analysis" || route === "solver" || route === "trainer" || route === "aof";
     for (const route of Object.keys(SCREEN_HELP) as (keyof typeof SCREEN_HELP)[]) {
       expect(screenOffered(route, true), route).toBe(!helps(route));
       expect(screenOffered(route, false), route).toBe(true);
@@ -118,7 +125,8 @@ describe("A10: no help during play", () => {
 
   it("(R3.10) the sidebar, the palette's list and its shortcuts all ask the gate", () => {
     const sidebar = readFileSync(join(APP_SRC, "components/Sidebar.tsx"), "utf8");
-    expect(sidebar).toMatch(/offeredScreens\(SCREENS, tablesOpen\)\.map/);
+    // (AoF tracker) Then the admin-only screens for an admin alone.
+    expect(sidebar).toMatch(/allowedScreens\(offeredScreens\(SCREENS, tablesOpen\), admin\)\.map/);
     expect(sidebar).not.toMatch(/\{SCREENS\.map/);
     const palette = readFileSync(join(APP_SRC, "components/Palette.tsx"), "utf8");
     // The list of screens and the Cmd/Ctrl + digit shortcut.

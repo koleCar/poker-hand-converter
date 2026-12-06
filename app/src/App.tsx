@@ -9,9 +9,11 @@ import { useLocale } from "./i18n";
 import { Sidebar } from "./components/Sidebar";
 import { StateMessage } from "./components/StateMessage";
 import { useT } from "./i18n";
+import { routeAllowed } from "./lib/adminRoutes";
 import { screenHiddenDuringPlay } from "./lib/duringPlay";
 import { onOpenPlayer } from "./lib/ipc";
-import { go, REFUSED, SETUP, useRoute, type Route } from "./lib/router";
+import { DEFAULT_SCREEN, go, REFUSED, SETUP, useRoute, type Route } from "./lib/router";
+import { useAdmin } from "./lib/useAdmin";
 import { FirstRun } from "./screens/FirstRun";
 import { Hands } from "./screens/Hands";
 import { Hud } from "./screens/Hud";
@@ -62,6 +64,18 @@ function TrainerScreen() {
   );
 }
 
+// (AoF tracker) The All-in or Fold tracker, for admins only, loads when first opened too.
+const Aof = lazy(() => import("./screens/Aof").then((m) => ({ default: m.Aof })));
+
+function AofScreen() {
+  const t = useT();
+  return (
+    <Suspense fallback={<StateMessage kind="loading">{t.aof.loading}</StateMessage>}>
+      <Aof />
+    </Suspense>
+  );
+}
+
 const SCREEN_COMPONENTS: Record<Route, () => JSX.Element> = {
   live: Live,
   hands: Hands,
@@ -73,13 +87,18 @@ const SCREEN_COMPONENTS: Record<Route, () => JSX.Element> = {
   hud: Hud,
   tables: Tables,
   import: Import,
+  aof: AofScreen,
   settings: Settings,
   [SETUP]: FirstRun,
   [REFUSED]: Refused,
 };
 
 export function App() {
-  const route = useRoute();
+  const asked = useRoute();
+  // (AoF tracker) An admin-only route opened by anyone else (or before the
+  // kept answer is read) shows the default screen in its place.
+  const admin = useAdmin();
+  const route = routeAllowed(asked, admin) ? asked : DEFAULT_SCREEN;
   const locale = useLocale();
   const t = useT();
   // A10: while a poker table is open, a screen that helps with play is not shown.
@@ -107,7 +126,7 @@ export function App() {
     <div className={styles.shell}>
       {/* The first-run screen and the refused hands belong to Settings (where they are reached). */}
       {/* A10 (R3.10): the sidebar and the palette leave out a screen that helps with play while a table is open. */}
-      <Sidebar current={route === SETUP || route === REFUSED ? "settings" : route} tablesOpen={tablesOpen} />
+      <Sidebar current={route === SETUP || route === REFUSED ? "settings" : route} tablesOpen={tablesOpen} admin={admin} />
       {/* Another screen (a click, Cmd/Ctrl + 1-9, the palette) fades in on a
           fresh <main> at its top (`.rail-fade`, opacity only, skipped under
           reduced motion); one that reads first shows its loader. */}
@@ -120,7 +139,7 @@ export function App() {
           (lock ?? <Current key={locale} />)
         )}
       </main>
-      <Palette tablesOpen={tablesOpen} />
+      <Palette tablesOpen={tablesOpen} admin={admin} />
       <FeedbackHost />
     </div>
   );

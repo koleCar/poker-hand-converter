@@ -59,9 +59,31 @@ pub enum Locale {
     Hr,
 }
 
+/// (AoF tracker) What the All-in or Fold tracker counts beside the chips
+/// (docs/AOF-TRACKER.md §7): the user's Ocean Rewards tier (its rakeback)
+/// and what a leaderboard point is worth. Settings shows them to admins
+/// only (`aof.rs`); a file without them gets the defaults.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AofSettings {
+    /// A tier id of `rail_aof::stakes` (`fish` … `shark`).
+    pub tier: String,
+    /// bb per leaderboard point (one point per all-in showdown).
+    pub leaderboard_bb_per_point: f64,
+}
+
+impl Default for AofSettings {
+    fn default() -> Self {
+        Self {
+            tier: rail_aof::stakes::DEFAULT_TIER.to_owned(),
+            leaderboard_bb_per_point: rail_aof::stakes::LEADERBOARD_DEFAULT_BB_PER_POINT,
+        }
+    }
+}
+
 /// The settings document. Every field has a default, so a file missing a
 /// field (an older version, or one edited by hand) still loads.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub version: u32,
@@ -83,6 +105,9 @@ pub struct Settings {
     /// downloading and installing are always the user's click. On by
     /// default, so a file from before it checks too.
     pub check_for_updates: bool,
+    /// (AoF tracker) The tier and the leaderboard's value; the defaults
+    /// (Crab, 0.02 bb a point) in a file from before it.
+    pub aof: AofSettings,
 }
 
 impl Default for Settings {
@@ -95,6 +120,7 @@ impl Default for Settings {
             start_at_login: false,
             first_run_done: false,
             check_for_updates: true,
+            aof: AofSettings::default(),
         }
     }
 }
@@ -347,9 +373,34 @@ mod tests {
                 "locale": "en",
                 "startAtLogin": false,
                 "firstRunDone": false,
-                "checkForUpdates": true
+                "checkForUpdates": true,
+                "aof": { "tier": "crab", "leaderboardBbPerPoint": 0.02 }
             })
         );
+    }
+
+    /// (AoF tracker) The tier and the leaderboard's value round-trip, and a
+    /// file from before them (or with half of them) gets the defaults.
+    #[test]
+    fn the_aof_settings_round_trip_and_default() {
+        let dir = TempDir::new();
+        write_atomic(&dir.file(), br#"{"version":1,"theme":"dark"}"#).expect("write");
+        let (mut store, _) = Store::load(dir.file());
+        assert_eq!(store.get().aof, AofSettings::default());
+        assert_eq!(store.get().aof.tier, "crab");
+        store
+            .update(|s| {
+                s.aof.tier = "turtle".to_owned();
+                s.aof.leaderboard_bb_per_point = 0.035;
+            })
+            .expect("save");
+        let again = Store::load(dir.file()).0;
+        assert_eq!(again.get().aof.tier, "turtle");
+        assert_eq!(again.get().aof.leaderboard_bb_per_point, 0.035);
+        write_atomic(&dir.file(), br#"{"version":1,"aof":{"tier":"shark"}}"#).expect("write");
+        let half = Store::load(dir.file()).0;
+        assert_eq!(half.get().aof.tier, "shark");
+        assert_eq!(half.get().aof.leaderboard_bb_per_point, 0.02);
     }
 
     #[test]

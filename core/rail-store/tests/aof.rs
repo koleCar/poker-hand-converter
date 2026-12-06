@@ -514,3 +514,190 @@ fn the_pull_leaves_af_hands_alone() {
     assert_tracking_empty(&conn);
     store.close();
 }
+
+/// A committed solver table (`core/rail-aof/out`, chip EV: no owner data).
+fn solver_table(name: &str) -> String {
+    std::fs::read_to_string(common::repo_root().join("core/rail-aof/out").join(name))
+        .expect("solver table")
+}
+
+fn doc(id: &str, kind: &str, data: String, updated_at: i64) -> rail_store::DownloadedDoc {
+    rail_store::DownloadedDoc {
+        id: id.to_owned(),
+        kind: kind.to_owned(),
+        label: format!("{id} label"),
+        data,
+        updated_at,
+    }
+}
+
+/// (AT3) A download of `public.aof_tables` is kept checked: good documents
+/// stored with their stake key and table size, a broken one dropped (the
+/// copy kept from before stays), an id no longer served removed, and the
+/// fetch time kept. An empty download removes nothing.
+#[test]
+fn downloaded_tables_are_checked_and_mirrored() {
+    let path = scratch_dir("aof-tables").join("rail.db");
+    let store = Store::open(&path).expect("open");
+    let writer = store.writer().expect("writer");
+    assert_eq!(store.reader().aof_tables_fetched_at().expect("kv"), None);
+
+    let four = solver_table("aof-4max-8bb-gg-high.json");
+    let three = solver_table("aof-3max-8bb-plain.json");
+    let rewards = serde_json::json!({
+        "format": "rail-aof-rewards/1",
+        "id": "rewards-nl100",
+        "table": "rail-4max-8bb-gg-high",
+        "stake": { "sb": 0.5, "bb": 1, "currency": "USD" },
+        "perHand": { "items": [], "totalBb": -0.1 },
+        "horizons": []
+    })
+    .to_string();
+    let first = writer
+        .aof_store_downloaded(
+            vec![
+                doc("four", "table", four.clone(), 1_000),
+                doc("three", "table", three.clone(), 2_000),
+                doc("rewards", "rewards", rewards.clone(), 3_000),
+                doc("old", "table", three.clone(), 500),
+            ],
+            10_000,
+        )
+        .expect("store");
+    assert_eq!(first.stored, ["four", "three", "rewards", "old"]);
+    assert!(first.dropped.is_empty() && first.removed.is_empty());
+    assert_eq!(
+        store.reader().aof_tables_fetched_at().expect("kv"),
+        Some(10_000)
+    );
+    let rows = store.reader().aof_table_sets().expect("rows");
+    let summary: Vec<(&str, &str, Option<&str>, Option<u32>)> = rows
+        .iter()
+        .map(|r| {
+            (
+                r.id.as_str(),
+                r.kind.as_str(),
+                r.stake.as_deref(),
+                r.players,
+            )
+        })
+        .collect();
+    // Table sets first; a set without a stake (chip EV) sorts first.
+    assert_eq!(
+        summary,
+        [
+            ("old", "table", None, Some(3)),
+            ("three", "table", None, Some(3)),
+            ("four", "table", Some("0.5/1 USD"), Some(4)),
+            ("rewards", "rewards", Some("0.5/1 USD"), None),
+        ]
+    );
+    let four_row = rows.iter().find(|r| r.id == "four").expect("four");
+    assert_eq!(
+        (
+            four_row.updated_at,
+            four_row.fetched_at,
+            four_row.label.as_str()
+        ),
+        (1_000, 10_000, "four label")
+    );
+    assert_eq!(four_row.bytes, u64::try_from(four.len()).expect("bytes"));
+    assert_eq!(
+        store
+            .reader()
+            .aof_table_set("four")
+            .expect("data")
+            .as_deref(),
+        Some(four.as_str())
+    );
+
+    // The next download: `three` is broken now, `old` is gone from the
+    // server, a document of another kind is refused.
+    let mut broken: serde_json::Value = serde_json::from_str(&three).expect("JSON");
+    broken["nodes"][0]["hands"]["AA"]["ev"] = serde_json::Value::Null;
+    let second = writer
+        .aof_store_downloaded(
+            vec![
+                doc("four", "table", four.clone(), 4_000),
+                doc("three", "table", broken.to_string(), 4_000),
+                doc("rewards", "rewards", rewards, 3_000),
+                doc("odd", "notes", "{}".to_owned(), 4_000),
+            ],
+            20_000,
+        )
+        .expect("store");
+    assert_eq!(second.stored, ["four", "rewards"]);
+    assert_eq!(
+        second
+            .dropped
+            .iter()
+            .map(|(id, _)| id.as_str())
+            .collect::<Vec<_>>(),
+        ["three", "odd"]
+    );
+    assert_eq!(second.removed, ["old"]);
+    let ids: Vec<String> = store
+        .reader()
+        .aof_table_sets()
+        .expect("rows")
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
+    assert_eq!(ids, ["three", "four", "rewards"]);
+    // The broken one's earlier copy stays as it was.
+    assert_eq!(
+        store
+            .reader()
+            .aof_table_set("three")
+            .expect("data")
+            .as_deref(),
+        Some(three.as_str())
+    );
+    let four_row = store
+        .reader()
+        .aof_table_sets()
+        .expect("rows")
+        .into_iter()
+        .find(|r| r.id == "four")
+        .expect("four");
+    assert_eq!((four_row.updated_at, four_row.fetched_at), (4_000, 20_000));
+
+    // An empty answer keeps everything, and still counts as a download.
+    let empty = writer
+        .aof_store_downloaded(Vec::new(), 30_000)
+        .expect("store");
+    assert_eq!(empty, rail_store::TablesStored::default());
+    assert_eq!(store.reader().aof_table_sets().expect("rows").len(), 3);
+    assert_eq!(
+        store.reader().aof_tables_fetched_at().expect("kv"),
+        Some(30_000)
+    );
+    // The writer stops once every handle on it is gone.
+    drop(writer);
+    store.close();
+}
+
+/// (AT3) The shell's hands per stake and table size, by stake key.
+#[test]
+fn aof_hands_count_per_stake_and_table_size() {
+    let path = scratch_dir("aof-stakes").join("rail.db");
+    let store = Store::open(&path).expect("open");
+    for (file, _) in AOF_FILES {
+        import_file(&store, &corpus_file(file), &options(None)).expect("import");
+    }
+    let counts = store.reader().aof_stake_counts().expect("counts");
+    let total: u64 = counts.iter().map(|c| c.hands).sum();
+    assert_eq!(total, store.reader().aof_status().expect("status").hands);
+    // $1/$2 first, then $0.25/$0.50; each size once per stake.
+    let stakes: Vec<&str> = counts.iter().map(|c| c.stake.as_str()).collect();
+    assert_eq!(stakes.first().copied(), Some("1/2 USD"));
+    assert_eq!(stakes.last().copied(), Some("0.25/0.5 USD"));
+    for c in &counts {
+        assert!((2..=4).contains(&c.players), "{c:?}");
+        assert_eq!(
+            c.stake,
+            rail_aof::stakes::stake_key(c.small_blind, c.big_blind, &c.currency)
+        );
+    }
+    store.close();
+}

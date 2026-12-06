@@ -761,6 +761,7 @@ fn is_uuid(text: &str) -> bool {
         })
 }
 
+mod aof;
 mod delete;
 mod hud;
 mod marks;
@@ -770,6 +771,7 @@ mod pull;
 mod share;
 mod trainer;
 
+pub use aof::{AOF_TABLE_COLUMNS, AofTableRow};
 pub use delete::{DELETE_KEYS_PER_CALL, KeysDeleted, Tombstone, WipeStep};
 pub use hud::{HUD_ROWS_PER_PAGE, HUD_ROWS_PER_PUT, PutOutcome};
 pub use marks::{

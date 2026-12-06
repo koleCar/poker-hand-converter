@@ -8,6 +8,11 @@
 //!   which comes back as [`SetUsernameError::Refused`].
 //!
 //! The name is what other people see instead of the email.
+//!
+//! (AoF tracker AT3) The profile also says whether the account is an admin
+//! (`role = 'admin'`, not banned: what the server's `is_admin()` checks): the
+//! app shows the admin-only All-in or Fold screen and runs its commands
+//! only then ([`AccountProfile::is_admin`]).
 
 use serde::Deserialize;
 
@@ -21,6 +26,21 @@ pub struct AccountProfile {
     pub username: String,
     /// Still the name handed out at signup: the account can choose its own.
     pub provisional: bool,
+    /// `profiles.role`: `member`, `moderator` or `admin`. Absent from a
+    /// server older than the field: not an admin.
+    #[serde(default)]
+    pub role: Option<String>,
+    /// Set only while a ban lasts (ISO time).
+    #[serde(default)]
+    pub banned_until: Option<String>,
+}
+
+impl AccountProfile {
+    /// An admin, as the server's `is_admin()` has it: `role = 'admin'` and
+    /// no ban in force.
+    pub fn is_admin(&self) -> bool {
+        self.role.as_deref() == Some("admin") && self.banned_until.is_none()
+    }
 }
 
 /// Why `set_username` did not set the name.
@@ -143,18 +163,41 @@ mod tests {
 
     #[test]
     fn reads_the_profile_the_app_shows() {
-        let bytes =
-            br#"{"id":"x","username":"river_rat","provisional":false,"role":"member","karma":3}"#;
+        let bytes = br#"{"id":"x","username":"river_rat","provisional":false,"role":"member","karma":3,"bannedUntil":null}"#;
         let profile: Option<AccountProfile> = serde_json::from_slice(bytes).unwrap();
         assert_eq!(
             profile,
             Some(AccountProfile {
                 username: "river_rat".into(),
-                provisional: false
+                provisional: false,
+                role: Some("member".into()),
+                banned_until: None,
             })
         );
+        assert!(!profile.unwrap().is_admin());
         let none: Option<AccountProfile> = serde_json::from_slice(b"null").unwrap();
         assert_eq!(none, None);
+    }
+
+    /// (AT3) Only `role = 'admin'` without a ban in force is an admin; a
+    /// server that sends no role (older) makes nobody one.
+    #[test]
+    fn an_admin_is_role_admin_and_not_banned() {
+        let read = |json: &str| serde_json::from_str::<AccountProfile>(json).unwrap();
+        assert!(read(r#"{"username":"a","provisional":false,"role":"admin"}"#).is_admin());
+        assert!(
+            read(r#"{"username":"a","provisional":false,"role":"admin","bannedUntil":null}"#)
+                .is_admin()
+        );
+        assert!(
+            !read(
+                r#"{"username":"a","provisional":false,"role":"admin","bannedUntil":"2099-01-01T00:00:00+00:00"}"#
+            )
+            .is_admin()
+        );
+        assert!(!read(r#"{"username":"a","provisional":false,"role":"moderator"}"#).is_admin());
+        assert!(!read(r#"{"username":"a","provisional":false,"role":"Admin"}"#).is_admin());
+        assert!(!read(r#"{"username":"a","provisional":false}"#).is_admin());
     }
 
     #[test]

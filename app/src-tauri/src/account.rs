@@ -239,6 +239,8 @@ fn changed<R: Runtime>(app: &AppHandle<R>) {
     }
     // (R6.4) And the plan: another account, or none, has another one.
     crate::entitlements::check_soon(app);
+    // (AoF tracker) And whether it is an admin.
+    crate::profile::check_soon(app);
 }
 
 /// The tray's account line.
