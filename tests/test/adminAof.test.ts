@@ -1,13 +1,15 @@
 /**
  * `/admin/aof` shows only the optimal range for the level we play
- * (`optimalSets`, web/src/components/admin/aof/model.ts): our equilibrium
+ * (`optimalSets`, packages/ui/aof/model.ts): our equilibrium
  * (`source` "solve") at the stake of the newest one, one table set per size.
+ * The view and its documents live in the shared package (`packages/ui/aof/`)
+ * so the desktop app can mount the same view.
  */
 
 import { describe, expect, it } from "vitest";
 
-import type { AofHand, AofNode, AofRow, AofStake, AofTableSet } from "../../web/src/lib/db/aof";
-import { blendSets, bracket, jackpotGrid, optimalSets, parseJackpot } from "../../web/src/components/admin/aof/model";
+import { readRow, readTableSet, type AofHand, type AofNode, type AofRow, type AofStake, type AofTableSet } from "@rail/ui/aof/document";
+import { blendSets, bracket, jackpotGrid, optimalSets, parseJackpot } from "@rail/ui/aof/model";
 
 const nl50: AofStake = { sb: 0.25, bb: 0.5, currency: "USD" };
 const nl100: AofStake = { sb: 0.5, bb: 1, currency: "USD" };
@@ -136,5 +138,51 @@ describe("jackpot grid", () => {
   it("takes the low point as it is at weight 0", () => {
     const low = set(0, -1.2, 1.0, -0.02);
     expect(blendSets(low, set(1, 0, 0, 0), 0, "J").nodes).toBe(low.nodes);
+  });
+});
+
+describe("reading rows and documents (packages/ui/aof/document.ts)", () => {
+  it("reads a query's row, the document fields only for a table set", () => {
+    const raw = {
+      id: "rail-4max-8bb-nl100-crab-jp650k",
+      kind: "table",
+      label: "4-max",
+      updated_at: "2026-12-06T12:00:00Z",
+      players: 4,
+      source: "solve",
+      stake: { sb: 0.5, bb: 1, currency: "USD" },
+      grid: { base: "rail-4max-8bb-nl100-crab", poolUsd: 650000 },
+    };
+    expect(readRow(raw)).toEqual({
+      id: raw.id,
+      kind: "table",
+      label: "4-max",
+      players: 4,
+      source: "solve",
+      stake: nl100,
+      grid: { base: "rail-4max-8bb-nl100-crab", poolUsd: 650000 },
+      updatedAt: raw.updated_at,
+    });
+    expect(readRow({ ...raw, kind: "rewards" })).toMatchObject({ kind: "rewards", players: null, source: null, stake: null, grid: null });
+    expect(readRow({ ...raw, kind: "other" })).toBeNull();
+    expect(readRow({ ...raw, stake: { sb: 0.5, bb: 0 }, grid: { base: "x", poolUsd: -1 } })).toMatchObject({ stake: null, grid: null });
+  });
+
+  it("reads a table set leniently: unknown spots and broken hands drop out", () => {
+    const set = readTableSet({
+      format: "rail-aof/1",
+      id: "t",
+      game: { players: 3 },
+      nodes: [
+        { id: "", hands: { AA: { freq: 1.2, ev: { J: 2, F: 0 } }, KK: { freq: 1 } } },
+        { id: "JJJ", hands: {} },
+      ],
+    });
+    expect(set?.positions).toEqual(["BTN", "SB", "BB"]);
+    expect([...(set?.nodes.keys() ?? [])]).toEqual([""]);
+    expect(set?.nodes.get("")?.actor).toBe("BTN");
+    expect(set?.nodes.get("")?.hands[0]).toEqual({ freq: 1, evJ: 2, evF: 0, bonusJ: null });
+    expect(set?.nodes.get("")?.hands[14]).toBeNull();
+    expect(readTableSet({ format: "rail-aof-rewards/1", id: "t" })).toBeNull();
   });
 });

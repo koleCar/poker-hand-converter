@@ -7,9 +7,9 @@
  * the actor expects there).
  */
 
-import { CLASS_NAMES } from "@rail/ui/charts/model";
-import type { AofHand, AofNode } from "../../../lib/db/aof";
-import { useDict } from "../../../lib/i18n/client";
+import { CLASS_NAMES } from "../charts/model";
+import type { AofHand, AofNode } from "./document";
+import { useUiStrings } from "../i18n";
 import { useAofFormat } from "./format";
 import { jamShare, spotEv } from "./model";
 import { Signed } from "./Signed";
@@ -34,7 +34,7 @@ export function AofCellPanel({
   spot: string;
   node: AofNode;
 }) {
-  const t = useDict().admin.aof;
+  const t = useUiStrings().aof;
   const fmt = useAofFormat();
   const hand = cls === null ? null : node.hands[cls];
   const pick = (read: (hand: AofHand) => number | null) => (hand ? read(hand) : null);

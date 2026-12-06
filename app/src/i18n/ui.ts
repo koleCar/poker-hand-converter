@@ -1,6 +1,8 @@
 import type { UiStrings } from "@rail/ui/i18n";
 import { analyticsUiEn } from "@rail/ui/strings/analytics.en";
 import { analyticsUiHr } from "@rail/ui/strings/analytics.hr";
+import { aofUiEn } from "@rail/ui/strings/aof.en";
+import { aofUiHr } from "@rail/ui/strings/aof.hr";
 import { chartsUiEn } from "@rail/ui/strings/charts.en";
 import { chartsUiHr } from "@rail/ui/strings/charts.hr";
 import { feedbackUiEn } from "@rail/ui/strings/feedback.en";
@@ -69,6 +71,8 @@ function uiStrings(
     analytics,
     // One hand's analysis: the package's words and the web's analysis sheet's (`analysis/sheetWords.ts`).
     handAnalysis,
+    // All-in or Fold (the web's /admin/aof, `@rail/ui/aof/AofScreen`): the package's words.
+    aof: locale === "hr" ? aofUiHr : aofUiEn,
   };
 }
 

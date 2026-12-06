@@ -1,10 +1,10 @@
 /**
- * What the AoF page draws, computed from the documents (`lib/db/aof.ts`):
+ * What the AoF view draws, computed from the documents (`document.ts`):
  * which table sets it shows, the spots' names and shares, and each grid
  * cell's value and colour for the chosen view.
  */
 
-import { CLASS_COUNT, combosOf } from "@rail/ui/charts/model";
+import { CLASS_COUNT, combosOf } from "../charts/model";
 import {
   aofNodeIds,
   type AofHand,
@@ -14,7 +14,7 @@ import {
   type AofSummary,
   type AofTableSet,
   type PerSeat,
-} from "../../../lib/db/aof";
+} from "./document";
 import { rounded } from "./format";
 
 const sameStake = (x: AofStake | null, y: AofStake | null) =>

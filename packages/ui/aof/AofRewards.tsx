@@ -19,18 +19,17 @@
  */
 
 import { useEffect, useState } from "react";
-import { RailLoader } from "@rail/ui/loader/RailLoader";
+import { RailLoader } from "../loader/RailLoader";
 import {
-  aofRewardsDocuments,
   readRewards,
   type AofHorizon,
   type AofRewards as Rewards,
   type AofStats,
   type AofTier,
-} from "../../../lib/db/aof";
-import { isAdminRefusal } from "../../../lib/db/admin";
-import { useDict } from "../../../lib/i18n/client";
-import { AdminError } from "../AdminShell";
+} from "./document";
+import { useUiStrings } from "../i18n";
+import { AofError, failure } from "./AofState";
+import type { AofSource } from "./source";
 import { useAofFormat } from "./format";
 import { Signed } from "./Signed";
 import styles from "./aof.module.css";
@@ -39,29 +38,29 @@ type Load = { status: "loading" } | { status: "ready"; docs: Rewards[] } | { sta
 
 const middle = (range: readonly [number, number]) => (range[0] + range[1]) / 2;
 
-export function AofRewards({ tables }: { tables: readonly string[] }) {
-  const t = useDict().admin;
+export function AofRewards({ source, tables }: { source: AofSource; tables: readonly string[] }) {
+  const t = useUiStrings().aof;
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [tierId, setTierId] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
-    aofRewardsDocuments()
+    source
+      .rewardsDocuments()
       .then((docs) => {
         if (current) setLoad({ status: "ready", docs: docs.flatMap((doc) => readRewards(doc) ?? []) });
       })
       .catch((error: unknown) => {
-        if (!current) return;
-        setLoad({ status: "error", denied: isAdminRefusal(error), reason: error instanceof Error ? error.message : String(error) });
+        if (current) setLoad(failure(error, source));
       });
     return () => {
       current = false;
     };
-  }, [attempt]);
+  }, [source, attempt]);
 
   if (load.status === "error") {
-    return <AdminError denied={load.denied} reason={load.reason} onRetry={() => setAttempt((a) => a + 1)} />;
+    return <AofError denied={load.denied} reason={load.reason} onRetry={() => setAttempt((a) => a + 1)} />;
   }
   if (load.status === "loading") return <RailLoader label={t.loading} />;
   // Newest first, as they came.
@@ -88,7 +87,7 @@ export function AofRewards({ tables }: { tables: readonly string[] }) {
 
 /** The tiers to pick from, each with the hands a year at this stake that reach it. */
 function Tiers({ tiers, picked, onPick }: { tiers: readonly AofTier[]; picked: string; onPick: (id: string) => void }) {
-  const r = useDict().admin.aof.rewards;
+  const r = useUiStrings().aof.rewards;
   const fmt = useAofFormat();
   return (
     <div className={styles.spotGroup} role="group" aria-label={r.tiers}>
@@ -117,7 +116,7 @@ function Tiers({ tiers, picked, onPick }: { tiers: readonly AofTier[]; picked: s
  * document does not know yet is a dash.
  */
 function Rates({ doc, tier }: { doc: Rewards; tier: AofTier | null }) {
-  const r = useDict().admin.aof.rewards;
+  const r = useUiStrings().aof.rewards;
   const fmt = useAofFormat();
   const range = (pair: readonly [number, number] | null) =>
     pair ? r.range(fmt.bb(pair[0] * 100), fmt.bb(pair[1] * 100)) : undefined;
@@ -177,7 +176,7 @@ function Rates({ doc, tier }: { doc: Rewards; tier: AofTier | null }) {
  * rakeback. Rewards the document does not know yet are left out.
  */
 function Horizon({ doc, horizon, tier }: { doc: Rewards; horizon: AofHorizon; tier: AofTier | null }) {
-  const r = useDict().admin.aof.rewards;
+  const r = useUiStrings().aof.rewards;
   const fmt = useAofFormat();
   const stat = (value: number) => <Signed value={value} digits={1} text={fmt.total} />;
   const own = tier ? (horizon.tiers.get(tier.id) ?? null) : null;

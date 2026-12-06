@@ -1,7 +1,24 @@
 "use client";
 
 /**
- * `/admin/aof`: All-in or Fold tables (docs/AOF-DATA.md), admins only.
+ * The All-in or Fold tables view (docs/AOF-DATA.md): the web's `/admin/aof`,
+ * and the desktop app's once it mounts it.
+ *
+ * MOUNT POINT. `<AofScreen source={…} />` is the whole view: the toolbar
+ * (stake, size switch, jackpot field + Calculate, view switch, the "?" sheet
+ * of keys), the summary, the spot matrix, the grid, the cell panel and the
+ * rewards. A surface supplies three things:
+ *   - `source`: an `AofSource` (`source.ts`), its own client for the rows and
+ *     documents of `aof_tables` (the web's is `aofSource`,
+ *     `web/src/lib/db/aof.ts`; pass a stable object, not one per render);
+ *   - the words: `UiStrings.aof` under its `UiStringsProvider`
+ *     (`strings/aof.{en,hr}.ts`, spread in by both surfaces' builders);
+ *   - the page around it: the view is one column as wide as its parent, and
+ *     listens to the window's keys while mounted.
+ * `storagePrefix` names where this browser keeps the jackpot entered
+ * (`<prefix>.jackpot`, default `rail.admin.aof`).
+ *
+ * What it draws:
  *
  * ```
  * $0.50/$1   [4-max | 3-handed]   [Strategy | EV all-in | All-in − fold]   ?
@@ -28,18 +45,19 @@
  * outside the grid takes its nearest end and says so. The pool is kept in
  * this browser.
  *
- * The rows come from `aof_tables` under its RLS: no rows means the caller is
- * no admin ("Admins only"), as does a refusal. A table set's document loads
+ * The rows come from the source (on the web `aof_tables` under its RLS): no
+ * rows means the caller is no admin ("Admins only"), as does a refusal
+ * (`AofSource.isDenied`). A table set's document loads
  * when it is picked, and stays loaded.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RailLoader } from "@rail/ui/loader/RailLoader";
-import { CLASS_NAMES } from "@rail/ui/charts/model";
-import { aofDocument, aofRows, readTableSet, type AofNode, type AofRow, type AofTableSet } from "../../../lib/db/aof";
-import { isAdminRefusal } from "../../../lib/db/admin";
-import { useDict } from "../../../lib/i18n/client";
-import { AdminError } from "../AdminShell";
+import { RailLoader } from "../loader/RailLoader";
+import { CLASS_NAMES } from "../charts/model";
+import { useUiStrings, type AofStrings } from "../i18n";
+import { readTableSet, type AofNode, type AofRow, type AofTableSet } from "./document";
+import type { AofSource } from "./source";
+import { AofError, AofNote, failure } from "./AofState";
 import { AofCellPanel } from "./AofCellPanel";
 import { AofGrid, type AofGridCell } from "./AofGrid";
 import { AofRewards } from "./AofRewards";
@@ -64,72 +82,73 @@ import {
   type AofView,
 } from "./model";
 import { AofSpotMatrix } from "./AofSpotMatrix";
-import adminStyles from "../admin.module.css";
 import styles from "./aof.module.css";
 
 type RowsLoad = { status: "loading" } | { status: "ready"; rows: AofRow[] } | { status: "error"; denied: boolean; reason: string };
 type SetLoad = { status: "loading" } | { status: "ready"; set: AofTableSet | null } | { status: "error"; denied: boolean; reason: string };
 
-/** Where this browser keeps the jackpot entered. */
-const JACKPOT_KEY = "rail.admin.aof.jackpot";
+/** Where the web has always kept the jackpot entered: `rail.admin.aof.jackpot`. */
+export const AOF_STORAGE_PREFIX = "rail.admin.aof";
 
-function storedJackpot(): number | null {
+function storedJackpot(key: string): number | null {
   try {
-    const value = Number(window.localStorage.getItem(JACKPOT_KEY));
+    const value = Number(window.localStorage.getItem(key));
     return Number.isFinite(value) && value > 0 ? value : null;
   } catch {
     return null;
   }
 }
 
-function storeJackpot(value: number | null) {
+function storeJackpot(key: string, value: number | null) {
   try {
-    if (value === null) window.localStorage.removeItem(JACKPOT_KEY);
-    else window.localStorage.setItem(JACKPOT_KEY, String(value));
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, String(value));
   } catch {
     // Private mode: the pool lasts until the page closes.
   }
 }
 
-const failure = (error: unknown) => ({
-  status: "error" as const,
-  denied: isAdminRefusal(error),
-  reason: error instanceof Error ? error.message : String(error),
-});
+export interface AofScreenProps {
+  /** The surface's rows and documents (`source.ts`); a stable object. */
+  source: AofSource;
+  /** Where this browser keeps the jackpot (`<prefix>.jackpot`); default `rail.admin.aof`. */
+  storagePrefix?: string;
+}
 
-export function AofScreen() {
-  const t = useDict().admin;
+export function AofScreen({ source, storagePrefix = AOF_STORAGE_PREFIX }: AofScreenProps) {
+  const t = useUiStrings().aof;
   const [load, setLoad] = useState<RowsLoad>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
-    aofRows()
+    source
+      .rows()
       .then((rows) => {
         if (current) setLoad({ status: "ready", rows });
       })
       .catch((error: unknown) => {
-        if (current) setLoad(failure(error));
+        if (current) setLoad(failure(error, source));
       });
     return () => {
       current = false;
     };
-  }, [attempt]);
+  }, [source, attempt]);
 
   if (load.status === "error") {
-    return <AdminError denied={load.denied} reason={load.reason} onRetry={() => setAttempt((a) => a + 1)} />;
+    return <AofError denied={load.denied} reason={load.reason} onRetry={() => setAttempt((a) => a + 1)} />;
   }
   if (load.status === "loading") return <RailLoader label={t.loading} />;
   // RLS returns nothing to anyone but an admin.
-  if (load.rows.length === 0) return <p className={adminStyles.state}>{t.denied}</p>;
-  return <AofBody rows={load.rows} />;
+  if (load.rows.length === 0) return <AofNote>{t.denied}</AofNote>;
+  return <AofBody source={source} rows={load.rows} jackpotKey={`${storagePrefix}.jackpot`} />;
 }
 
 /**
  * The documents of the table sets in `ids`, each fetched once and kept;
  * `retry` fetches a failed one again.
  */
-function useTableSets(ids: ReadonlyArray<string | null>) {
+function useTableSets(source: AofSource, ids: ReadonlyArray<string | null>) {
   const [loads, setLoads] = useState<ReadonlyMap<string, SetLoad>>(() => new Map());
   const [again, setAgain] = useState(0);
   const asked = useRef(new Set<string>());
@@ -139,15 +158,15 @@ function useTableSets(ids: ReadonlyArray<string | null>) {
     for (const id of wanted.split("\n")) {
       if (!id || asked.current.has(id)) continue;
       asked.current.add(id);
-      aofDocument(id).then(
+      source.document(id).then(
         (json) => setLoads((prev) => new Map(prev).set(id, { status: "ready", set: readTableSet(json) })),
         (error: unknown) => {
           asked.current.delete(id);
-          setLoads((prev) => new Map(prev).set(id, failure(error)));
+          setLoads((prev) => new Map(prev).set(id, failure(error, source)));
         },
       );
     }
-  }, [wanted, again]);
+  }, [source, wanted, again]);
 
   return {
     get: (id: string | null): SetLoad | null => (id === null ? null : (loads.get(id) ?? { status: "loading" })),
@@ -162,9 +181,8 @@ function useTableSets(ids: ReadonlyArray<string | null>) {
   };
 }
 
-function AofBody({ rows }: { rows: AofRow[] }) {
-  const admin = useDict().admin;
-  const t = admin.aof;
+function AofBody({ source, rows, jackpotKey }: { source: AofSource; rows: AofRow[]; jackpotKey: string }) {
+  const t = useUiStrings().aof;
   const fmt = useAofFormat();
   const sets = optimalSets(rows);
   const [setId, setSetId] = useState<string | null>(sets[0]?.id ?? null);
@@ -175,14 +193,14 @@ function AofBody({ rows }: { rows: AofRow[] }) {
   const [nudge, setNudge] = useState(0);
   const [sheet, setSheet] = useState(false);
   // AofBody mounts only once the rows have loaded in the browser, so localStorage is there.
-  const [jackpot, setJackpot] = useState<number | null>(storedJackpot);
+  const [jackpot, setJackpot] = useState<number | null>(() => storedJackpot(jackpotKey));
   const [jackpotText, setJackpotText] = useState(() => (jackpot === null ? "" : String(jackpot)));
   const [jackpotBad, setJackpotBad] = useState(false);
   const row = sets.find((entry) => entry.id === setId) ?? null;
   const currency = row?.stake?.currency ?? null;
   const grid = jackpotGrid(rows, setId);
   const fit = jackpot !== null ? bracket(grid, jackpot) : null;
-  const docs = useTableSets([setId, fit?.low.id ?? null, fit?.high.id ?? null]);
+  const docs = useTableSets(source, [setId, fit?.low.id ?? null, fit?.high.id ?? null]);
   const loadBase = docs.get(setId);
   const loadLow = fit ? docs.get(fit.low.id) : null;
   const loadHigh = fit ? docs.get(fit.high.id) : null;
@@ -213,7 +231,7 @@ function AofBody({ rows }: { rows: AofRow[] }) {
     }
     setJackpotBad(false);
     setJackpot(value);
-    storeJackpot(value);
+    storeJackpot(jackpotKey, value);
     if (value !== null) setJackpotText(fmt.money(value, currency));
   };
 
@@ -295,12 +313,12 @@ function AofBody({ rows }: { rows: AofRow[] }) {
             </span>
           ) : null}
           {sets.length > 1 ? (
-            <div className={adminStyles.segmented} role="group" aria-label={t.sizes}>
+            <div className={styles.segmented} role="group" aria-label={t.sizes}>
               {sets.map((entry) => (
                 <button
                   key={entry.id}
                   type="button"
-                  className={entry.id === setId ? `${adminStyles.segment} ${adminStyles.segmentOn}` : adminStyles.segment}
+                  className={entry.id === setId ? `${styles.segment} ${styles.segmentOn}` : styles.segment}
                   aria-pressed={entry.id === setId}
                   title={entry.label}
                   onClick={() => pickSet(entry.id)}
@@ -337,12 +355,12 @@ function AofBody({ rows }: { rows: AofRow[] }) {
               </button>
             </form>
           ) : null}
-          <div className={adminStyles.segmented} role="group" aria-label={t.view}>
+          <div className={styles.segmented} role="group" aria-label={t.view}>
             {AOF_VIEWS.map((option) => (
               <button
                 key={option}
                 type="button"
-                className={option === view ? `${adminStyles.segment} ${adminStyles.segmentOn}` : adminStyles.segment}
+                className={option === view ? `${styles.segment} ${styles.segmentOn}` : styles.segment}
                 aria-pressed={option === view}
                 onClick={() => setView(option)}
               >
@@ -353,7 +371,7 @@ function AofBody({ rows }: { rows: AofRow[] }) {
           {setA ? <ShortcutSheet positions={setA.positions} open={sheet} onOpen={setSheet} /> : null}
         </div>
       ) : (
-        <p className={adminStyles.state}>{t.noOptimal}</p>
+        <AofNote>{t.noOptimal}</AofNote>
       )}
       {jackpotBad ? <p className={styles.jackpotNote}>{t.jackpot.invalid}</p> : null}
       {fit?.clamped && jackpot !== null ? (
@@ -367,11 +385,11 @@ function AofBody({ rows }: { rows: AofRow[] }) {
       ) : null}
 
       {loadA === null ? null : loadA.status === "error" && failedId ? (
-        <AdminError denied={loadA.denied} reason={loadA.reason} onRetry={() => docs.retry(failedId)} />
+        <AofError denied={loadA.denied} reason={loadA.reason} onRetry={() => docs.retry(failedId)} />
       ) : loadA.status === "loading" ? (
-        <RailLoader label={admin.loading} />
+        <RailLoader label={t.loading} />
       ) : setA === null ? (
-        <p className={adminStyles.state}>{t.unreadable}</p>
+        <AofNote>{t.unreadable}</AofNote>
       ) : (
         <TableSetView
           set={setA}
@@ -387,7 +405,7 @@ function AofBody({ rows }: { rows: AofRow[] }) {
         />
       )}
 
-      {sets.length > 0 ? <AofRewards tables={sets.map((entry) => entry.id)} /> : null}
+      {sets.length > 0 ? <AofRewards source={source} tables={sets.map((entry) => entry.id)} /> : null}
     </div>
   );
 }
@@ -402,7 +420,7 @@ function ShortcutSheet({
   open: boolean;
   onOpen: (open: boolean) => void;
 }) {
-  const t = useDict().admin.aof.keys;
+  const t = useUiStrings().aof.keys;
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -481,7 +499,7 @@ function TableSetView({
   hovered: number | null;
   onHover: (cls: number | null) => void;
 }) {
-  const t = useDict().admin.aof;
+  const t = useUiStrings().aof;
   const fmt = useAofFormat();
   const node = set.nodes.get(spot) ?? null;
   const spotName = (id: string) => {
@@ -507,7 +525,7 @@ function TableSetView({
           <AofCellPanel cls={hovered ?? selected} spot={spotName(spot)} node={node} />
         </div>
       ) : (
-        <p className={adminStyles.state}>{t.missingSpot}</p>
+        <AofNote>{t.missingSpot}</AofNote>
       )}
     </>
   );
@@ -522,7 +540,7 @@ function gridCells(
   view: AofView,
   node: AofNode,
   fmt: ReturnType<typeof useAofFormat>,
-  t: ReturnType<typeof useDict>["admin"]["aof"],
+  t: AofStrings,
 ): AofGridCell[] {
   const values = cellValues(view, node);
   // Full strength at the grid's largest value, but never for a tiny one:

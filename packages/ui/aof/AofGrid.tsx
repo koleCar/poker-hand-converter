@@ -12,7 +12,7 @@
  */
 
 import { useRef, useState, type KeyboardEvent } from "react";
-import { CLASS_NAMES } from "@rail/ui/charts/model";
+import { CLASS_NAMES } from "../charts/model";
 import styles from "./aof.module.css";
 
 export interface AofGridCell {
