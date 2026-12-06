@@ -1230,8 +1230,15 @@ button.tok {
 }
 
 /* A long spot name wraps rather than losing its last seat. */
+.poolCols > .nm,
 .adjustCols > .nm {
   white-space: normal;
+}
+
+/* Its second line starts under the name, not under the dot (7px + gap). */
+.poolCols > .nm {
+  padding-left: calc(7px + var(--space-2));
+  text-indent: calc(-7px - var(--space-2));
 }
 
 .worstCols {
