@@ -1,0 +1,227 @@
+{
+ "format": "rail-aof-me-golden/1",
+ "tables": {
+  "3": "rail-3max-8bb-gg-high-lb",
+  "4": "rail-4max-8bb-gg-high-lb"
+ },
+ "samples": 1000000,
+ "decisions": [
+  {
+   "hand": "AF1398688155",
+   "players": 4,
+   "node": "JFF",
+   "class": "QJo",
+   "action": "J",
+   "off": false,
+   "freq": 1,
+   "evJ": -0.3515,
+   "evF": -1,
+   "actionFreq": 1,
+   "mismatch": false,
+   "evLoss": 0
+  },
+  {
+   "hand": "AF1398688164",
+   "players": 4,
+   "node": "FJ",
+   "class": "82s",
+   "action": "F",
+   "off": true,
+   "freq": 0,
+   "evJ": -2.1344,
+   "evF": -0.5,
+   "actionFreq": 1,
+   "mismatch": false,
+   "evLoss": 0
+  },
+  {
+   "hand": "AF1398688174",
+   "players": 4,
+   "node": "J",
+   "class": "Q2s",
+   "action": "F",
+   "off": false,
+   "freq": 0,
+   "evJ": -1.3341,
+   "evF": 0,
+   "actionFreq": 1,
+   "mismatch": false,
+   "evLoss": 0
+  },
+  {
+   "hand": "AF1398688203",
+   "players": 3,
+   "node": "J",
+   "class": "77",
+   "action": "J",
+   "off": false,
+   "freq": 1,
+   "evJ": 1.7099,
+   "evF": -0.5,
+   "actionFreq": 1,
+   "mismatch": false,
+   "evLoss": 0
+  },
+  {
+   "hand": "AF1398802372",
+   "players": 4,
+   "node": "FJJ",
+   "class": "JTo",
+   "action": "F",
+   "off": false,
+   "freq": 0.9987,
+   "evJ": -0.7102,
+   "evF": -1,
+   "actionFreq": 0.0013,
+   "mismatch": true,
+   "evLoss": 0.2898
+  },
+  {
+   "hand": "AF1398812758",
+   "players": 4,
+   "node": "F",
+   "class": "76s",
+   "action": "J",
+   "off": false,
+   "freq": 1,
+   "evJ": 0.7646,
+   "evF": 0,
+   "actionFreq": 1,
+   "mismatch": false,
+   "evLoss": 0
+  },
+  {
+   "hand": "AF1398802403",
+   "players": 4,
+   "node": "F",
+   "class": "AA",
+   "action": "J",
+   "off": false,
+   "freq": 1,
+   "evJ": 4.3631,
+   "evF": 0,
+   "actionFreq": 1,
+   "mismatch": false,
+   "evLoss": 0
+  },
+  {
+   "hand": "AF1398802416",
+   "players": 4,
+   "node": "",
+   "class": "Q5o",
+   "action": "F",
+   "off": false,
+   "freq": 0,
+   "evJ": -0.6778,
+   "evF": 0,
+   "actionFreq": 1,
+   "mismatch": false,
+   "evLoss": 0
+  },
+  {
+   "hand": "AF1398813044",
+   "players": 4,
+   "node": "F",
+   "class": "T6s",
+   "action": "F",
+   "off": false,
+   "freq": 0.9918,
+   "evJ": 0.0602,
+   "evF": 0,
+   "actionFreq": 0.0082,
+   "mismatch": true,
+   "evLoss": 0.0602
+  },
+  {
+   "hand": "AF1398802668",
+   "players": 3,
+   "node": "F",
+   "class": "Q5s",
+   "action": "J",
+   "off": false,
+   "freq": 1,
+   "evJ": -0.0462,
+   "evF": -0.5,
+   "actionFreq": 1,
+   "mismatch": false,
+   "evLoss": 0
+  },
+  {
+   "hand": "AF1398813201",
+   "players": 4,
+   "node": "",
+   "class": "92o",
+   "action": "F",
+   "off": false,
+   "freq": 0,
+   "evJ": -1.3202,
+   "evF": 0,
+   "actionFreq": 1,
+   "mismatch": false,
+   "evLoss": 0
+  }
+ ],
+ "totals": {
+  "hands": 12,
+  "decisions": 10,
+  "mismatches": 2,
+  "evLossBb": 0.35,
+  "evLossBbPer100": 2.92,
+  "offTree": 1
+ },
+ "result": {
+  "$1/$2": {
+   "hands": 4,
+   "bbUsd": 2,
+   "netBb": 24,
+   "allInEvBb": 2.21,
+   "feesBb": 0.6,
+   "jams": 0,
+   "calls": 2,
+   "allInActions": 2,
+   "showdowns": 2,
+   "jackpotHits": 0,
+   "showdownRows": [
+    {
+     "hand": "AF1398688155",
+     "net": 8.5,
+     "allInEv": 2.25
+    },
+    {
+     "hand": "AF1398688203",
+     "net": 16,
+     "allInEv": 0.47
+    }
+   ]
+  },
+  "$0.25/$0.50": {
+   "hands": 8,
+   "bbUsd": 0.5,
+   "netBb": 16.5,
+   "allInEvBb": 7.82,
+   "feesBb": 1.12,
+   "jams": 3,
+   "calls": 0,
+   "allInActions": 3,
+   "showdowns": 3,
+   "jackpotHits": 0,
+   "showdownRows": [
+    {
+     "hand": "AF1398812758",
+     "net": 9,
+     "allInEv": -2.26
+    },
+    {
+     "hand": "AF1398802403",
+     "net": 16,
+     "allInEv": 9
+    },
+    {
+     "hand": "AF1398802668",
+     "net": -8,
+     "allInEv": 1.58
+    }
+   ]
+  }
+ }
+}

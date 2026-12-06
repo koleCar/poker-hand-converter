@@ -25,21 +25,31 @@
 //!   millions of deals a run, so a background job on its own thread (one at
 //!   a time, a rayon pool of [`adjust_threads`] workers), cached in
 //!   `aof_results` under the hands' mark and the table's id and version and
-//!   computed again only when either changes. Its progress goes to the
-//!   window as [`ADJUST_EVENT`].
+//!   computed again only when either changes (and when [`ADJUST_VERSION`]
+//!   does). Its progress goes to the window as [`ADJUST_EVENT`].
+//! - **Our play and results** ([`aof_me`], AT6): `rail_aof::me` over our
+//!   hands at a stake, one size or all: decisions against the table and
+//!   against the pool (the kept adjustment's EVs, never computed here),
+//!   result with fees and rewards at Settings' tier, sessions, graph. The
+//!   all-in EVs are computed once per hand and kept (`aof_results`, kind
+//!   `me-equity`). The Fortune wins are entered by hand
+//!   ([`aof_fortune_add`], [`aof_fortune_list`], [`aof_fortune_delete`]).
 //!
-//! The window hears [`CHANGED_EVENT`] when a download starts and ends.
+//! The window hears [`CHANGED_EVENT`] when a download starts and ends, and
+//! when a Fortune win is entered or removed.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use rail_aof::adjust::{AdjustOptions, Adjustment, DEFAULT_DEALS};
+use rail_aof::adjust::{AdjustOptions, Adjustment, DEFAULT_DEALS, NodeEvs};
 use rail_aof::game::Game;
+use rail_aof::me::{FortuneWin, MeInput, MeReport, SizeRef};
 use rail_aof::pool::{EqTable, PoolReport, TableRef};
 use rail_aof::stakes::{GgStakes, HandRewards, Spread};
 use rail_store::{
-    AofResultRow, AofStakeCount, AofTableDoc, AofTableSetRow, DownloadedDoc, TablesStored,
+    AofFortuneRow, AofResultRow, AofStakeCount, AofTableDoc, AofTableSetRow, DownloadedDoc,
+    TablesStored,
 };
 use rail_sync::ingest::IngestClient;
 use serde::Serialize;
@@ -53,7 +63,8 @@ use crate::settings::AofSettings;
 /// The answer of every `aof_*` command to anyone but an admin.
 pub const NOT_ADMIN: &str = "notAdmin";
 
-/// The window event when [`aof_status`] would answer differently.
+/// The window event when [`aof_status`] would answer differently, or
+/// [`aof_me`] (a Fortune win entered or removed).
 pub const CHANGED_EVENT: &str = "aof-changed";
 
 /// A kept copy of the tables older than this is fetched again by itself.
@@ -588,6 +599,17 @@ fn table_version(doc: &AofTableDoc) -> String {
     format!("{}@{}", doc.id, doc.updated_at)
 }
 
+/// The version of the adjustment's result: a result kept under another is
+/// computed again. 2: `pool.nodeEvs` (AT6, the EVs our decisions are judged
+/// against the pool with).
+pub const ADJUST_VERSION: u32 = 2;
+
+/// The key an adjustment is kept under in `aof_results.table_version`: the
+/// table's id and version, and [`ADJUST_VERSION`].
+fn adjust_key(doc: &AofTableDoc) -> String {
+    format!("{}#{ADJUST_VERSION}", table_version(doc))
+}
+
 /// The pool at one stake and table size.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -735,7 +757,7 @@ pub async fn aof_adjust<R: Runtime>(
         let parse = |row: &AofResultRow| serde_json::from_str::<serde_json::Value>(&row.result);
         if let Some(row) = &cached
             && row.data_mark == mark
-            && row.table_version == table_version(&doc)
+            && row.table_version == adjust_key(&doc)
             && let Ok(result) = parse(row)
         {
             return Ok(AdjustAnswer::Ready {
@@ -743,6 +765,7 @@ pub async fn aof_adjust<R: Runtime>(
                 computed_at: row.computed_at,
             });
         }
+        // A result of another version still shows while the job runs.
         let previous = cached.as_ref().and_then(|row| parse(row).ok());
         let state = handle
             .try_state::<AofState>()
@@ -959,12 +982,311 @@ fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>) -> Result<(), String> {
             players,
             AofResultRow {
                 data_mark,
-                table_version: table_version(&doc),
+                table_version: adjust_key(&doc),
                 result: json,
                 computed_at: rail_store::time::now_ms(),
             },
         )
         .map_err(text)
+}
+
+// ------------------------------------------------- our play and results --
+
+/// Where our decisions' judgement against the pool comes from at one size:
+/// the adjustment's EVs ([`aof_adjust`] computes and keeps them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum PoolEvsState {
+    /// The kept adjustment is of these hands and this table.
+    #[serde(rename_all = "camelCase")]
+    Ready { computed_at: i64 },
+    /// Of this table, but hands arrived since: the judgement uses it until
+    /// [`aof_adjust`] has computed it again.
+    #[serde(rename_all = "camelCase")]
+    Stale { computed_at: i64 },
+    /// None kept for this table (or of an older version): run
+    /// [`aof_adjust`]. No judgement against the pool at this size.
+    Missing,
+    /// The stake has no table at this size.
+    NoTable,
+}
+
+/// The table and the pool's EVs one size is judged with.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeSizeDto {
+    pub players: u32,
+    pub table: Option<TableRef>,
+    pub pool: PoolEvsState,
+}
+
+/// What the all-in EVs took.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EquityDto {
+    /// Our all-in showdowns, of them read from the cache, computed now.
+    pub hands: u64,
+    pub cached: u64,
+    pub computed: u64,
+}
+
+/// The answer of [`aof_me`].
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeDto {
+    /// The stake key (`0.5/1 USD`), and GG's stake when it is one.
+    pub stake: String,
+    pub stake_id: Option<String>,
+    pub stake_label: Option<String>,
+    pub currency: String,
+    /// Settings' tier and leaderboard value the rewards are counted at.
+    pub tier: String,
+    /// The sizes judged (4 and 3 for every size; the one asked for).
+    pub sizes: Vec<MeSizeDto>,
+    pub equity: EquityDto,
+    #[serde(flatten)]
+    pub report: MeReport,
+}
+
+/// The kept adjustment's EVs against the pool at a stake and size, when it
+/// was computed against this table and version.
+fn pool_evs(
+    reader: &rail_store::Reader,
+    stake: &str,
+    players: u32,
+    doc: &AofTableDoc,
+) -> Result<(PoolEvsState, Option<Vec<NodeEvs>>), String> {
+    let Some(row) = reader
+        .aof_result(ADJUST_KIND, stake, players)
+        .map_err(text)?
+        .filter(|row| row.table_version == adjust_key(doc))
+    else {
+        return Ok((PoolEvsState::Missing, None));
+    };
+    let evs = serde_json::from_str::<serde_json::Value>(&row.result)
+        .ok()
+        .and_then(|mut result| {
+            serde_json::from_value::<Vec<NodeEvs>>(result["pool"]["nodeEvs"].take()).ok()
+        });
+    let Some(evs) = evs else {
+        return Ok((PoolEvsState::Missing, None));
+    };
+    let mark = reader.aof_data_mark(stake, players).map_err(text)?;
+    let state = if row.data_mark == mark {
+        PoolEvsState::Ready {
+            computed_at: row.computed_at,
+        }
+    } else {
+        PoolEvsState::Stale {
+            computed_at: row.computed_at,
+        }
+    };
+    Ok((state, Some(evs)))
+}
+
+/// Our play and what we made at a stake (its key), of one table size
+/// (2-4) or every size (`None`): every decision judged against our table and
+/// against the best response to the pool (where [`aof_adjust`] has kept
+/// its EVs), the result with GG's fees and rewards at Settings' tier, the
+/// sessions and the graph (`rail_aof::me`). Quick: the all-in EVs are
+/// computed once per hand and kept.
+#[tauri::command]
+pub async fn aof_me<R: Runtime>(
+    app: AppHandle<R>,
+    settings: State<'_, SettingsState>,
+    stake: String,
+    players: Option<u32>,
+) -> Result<MeDto, String> {
+    admin(&app)?;
+    if let Some(p) = players
+        && !(2..=4).contains(&p)
+    {
+        return Err(format!("{p} players: All-in or Fold deals 2 to 4"));
+    }
+    let (_, big_blind, currency) = rail_aof::stakes::parse_stake_key(&stake)
+        .ok_or_else(|| format!("{stake}: not a stake key"))?;
+    let settings = settings.get().aof;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = handle
+            .try_state::<StoreState>()
+            .ok_or_else(|| "the store is not open".to_owned())?;
+        let store = open(&store)?;
+        let reader = store.reader();
+        let mut hands = reader.aof_me_hands(&stake, players).map_err(text)?;
+        let writer = store.writer().map_err(text)?;
+        let fill = rail_store::aof::aof_fill_all_in_evs(reader, Some(&writer), &stake, &mut hands)
+            .map_err(text)?;
+        let sizes_asked: Vec<u32> = match players {
+            Some(p) if matches!(p, 3 | 4) => vec![p],
+            Some(_) => Vec::new(),
+            None => vec![4, 3],
+        };
+        let mut tables: Vec<(u32, Option<(AofTableDoc, EqTable)>)> = Vec::new();
+        for &p in &sizes_asked {
+            tables.push((p, table_for(reader, &settings, &stake, p)?));
+        }
+        let mut sizes = Vec::new();
+        let mut evs: Vec<Option<Vec<NodeEvs>>> = Vec::new();
+        for (p, table) in &tables {
+            let (state, node_evs) = match table {
+                Some((doc, _)) => pool_evs(reader, &stake, *p, doc)?,
+                None => (PoolEvsState::NoTable, None),
+            };
+            sizes.push(MeSizeDto {
+                players: *p,
+                table: table.as_ref().map(|(_, t)| TableRef {
+                    id: t.id.clone(),
+                    label: t.label.clone(),
+                }),
+                pool: state,
+            });
+            evs.push(node_evs);
+        }
+        let refs: Vec<SizeRef> = tables
+            .iter()
+            .zip(&evs)
+            .map(|((p, table), evs)| SizeRef {
+                players: *p,
+                table: table.as_ref().map(|(_, t)| t),
+                pool: evs.as_deref(),
+            })
+            .collect();
+        let rewards = hand_rewards(&settings, &stake);
+        // A Fortune win is the stake's: counted for every size together only.
+        let wins: Option<Vec<FortuneWin>> = match players {
+            Some(_) => None,
+            None => Some(
+                reader
+                    .aof_fortune(Some(&stake))
+                    .map_err(text)?
+                    .iter()
+                    .map(AofFortuneRow::win)
+                    .collect(),
+            ),
+        };
+        let report = rail_aof::me::report(&MeInput {
+            players,
+            big_blind,
+            hands: &hands,
+            sizes: &refs,
+            rewards: rewards.as_ref(),
+            fortune: wins.as_deref(),
+        });
+        let gg = GgStakes::bundled().stake_by_key(&stake);
+        Ok(MeDto {
+            stake_id: gg.map(|s| s.id.clone()),
+            stake_label: gg.map(|s| s.label.clone()),
+            stake,
+            currency,
+            tier: settings.tier.clone(),
+            sizes,
+            equity: EquityDto {
+                hands: fill.hands,
+                cached: fill.cached,
+                computed: fill.computed,
+            },
+            report,
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// A Fortune win entered by hand.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FortuneDto {
+    pub id: i64,
+    /// When it was won: ms, the time as printed (as a hand's `playedAt`); a
+    /// date alone is its midnight.
+    pub won_at: i64,
+    /// Cents of `currency`.
+    pub amount: i64,
+    pub currency: String,
+    /// The stake key.
+    pub stake: Option<String>,
+    pub note: Option<String>,
+    pub created_at: i64,
+}
+
+impl From<AofFortuneRow> for FortuneDto {
+    fn from(row: AofFortuneRow) -> Self {
+        Self {
+            id: row.id,
+            won_at: row.won_at,
+            amount: row.amount,
+            currency: row.currency,
+            stake: row.stake,
+            note: row.note,
+            created_at: row.created_at,
+        }
+    }
+}
+
+/// The Fortune wins entered, of one stake (its key) or all, newest first.
+#[tauri::command]
+pub async fn aof_fortune_list<R: Runtime>(
+    app: AppHandle<R>,
+    store: State<'_, StoreState>,
+    stake: Option<String>,
+) -> Result<Vec<FortuneDto>, String> {
+    admin(&app)?;
+    let rows = open(&store)?
+        .reader()
+        .aof_fortune(stake.as_deref())
+        .map_err(text)?;
+    Ok(rows.into_iter().map(FortuneDto::from).collect())
+}
+
+/// Enter a Fortune win: `amount` cents at a stake (its key; the win is in
+/// its currency), won at `won_at` (ms, as printed; a date alone at its
+/// midnight). Tells the window ([`CHANGED_EVENT`]).
+#[tauri::command]
+pub async fn aof_fortune_add<R: Runtime>(
+    app: AppHandle<R>,
+    store: State<'_, StoreState>,
+    won_at: i64,
+    amount: i64,
+    stake: String,
+    note: Option<String>,
+) -> Result<FortuneDto, String> {
+    admin(&app)?;
+    if rail_aof::stakes::parse_stake_key(&stake).is_none() {
+        return Err(format!("{stake}: not a stake key"));
+    }
+    if amount <= 0 {
+        return Err("a Fortune win is more than nothing".to_owned());
+    }
+    let writer = open(&store)?.writer().map_err(text)?;
+    let row = tauri::async_runtime::spawn_blocking(move || {
+        writer.aof_fortune_add(won_at, amount, &stake, note)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(text)?;
+    changed(&app);
+    Ok(FortuneDto::from(row))
+}
+
+/// Remove a Fortune win; whether there was one by that id. Tells the window
+/// ([`CHANGED_EVENT`]).
+#[tauri::command]
+pub async fn aof_fortune_delete<R: Runtime>(
+    app: AppHandle<R>,
+    store: State<'_, StoreState>,
+    id: i64,
+) -> Result<bool, String> {
+    admin(&app)?;
+    let writer = open(&store)?.writer().map_err(text)?;
+    let deleted = tauri::async_runtime::spawn_blocking(move || writer.aof_fortune_delete(id))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(text)?;
+    if deleted {
+        changed(&app);
+    }
+    Ok(deleted)
 }
 
 #[cfg(test)]

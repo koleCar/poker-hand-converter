@@ -15,6 +15,7 @@
 //! profile    strategy profiles and locks, read from `rail-aof/1` tables
 //! pool       the pool we play against: frequencies, ranges, style, type mix
 //! adjust     best responses to the pool and to one type in one seat
+//! me         our play against the table and the pool, results, sessions
 //! table      the `rail-aof/1` table set writer
 //! doc        checking downloaded table sets and rewards summaries
 //! stakes     GG's stakes: fees, Fortune, Jackpot, leaderboard, tiers' rakeback
@@ -51,6 +52,7 @@ pub mod evaluate;
 pub mod game;
 pub mod hh;
 pub mod hu;
+pub mod me;
 pub mod pool;
 pub mod profile;
 pub mod sim;

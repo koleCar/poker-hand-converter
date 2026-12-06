@@ -36,7 +36,7 @@
 //! best response, which `aof compare`'s seat swap would evaluate one by one.
 
 use rayon::ThreadPool;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::cards::{CLASSES, class_name};
 use crate::evaluate::{EvalOptions, Evaluation, Summary, evaluate};
@@ -159,6 +159,66 @@ pub struct PoolAdjust {
     /// Every spot of the table size (each its actor's), the gain as its
     /// share of the seat mean: they sum to `gainBb100`.
     pub spots: Vec<SpotChange>,
+    /// Every spot's `ev.J` and `ev.F` per class against the pool, read off
+    /// the run the best responses were picked on (so the best response
+    /// jams exactly where `j > f`): what `rail_aof::me` judges our own
+    /// decisions with.
+    pub node_evs: Vec<NodeEvs>,
+}
+
+/// One spot's EVs against the pool: the actor's expected result for the
+/// whole hand, bb (the table set's `ev`), given that he holds the class
+/// there and jams or calls (`j`) or folds (`f`). 169 each, in class order
+/// (`AA AKs AQs ...`), rounded to [`NODE_EV_DIGITS`] decimals; `None` where
+/// no deal reached the class there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NodeEvs {
+    /// The size's node id (`""`, `"FJ"`, ...).
+    pub id: String,
+    pub actor: String,
+    pub j: Vec<Option<f64>>,
+    pub f: Vec<Option<f64>>,
+}
+
+/// Decimals the pool's EVs are kept to (a ten-thousandth of a bb).
+pub const NODE_EV_DIGITS: i32 = 4;
+
+impl NodeEvs {
+    /// `(j, f)` of a class, when both are known.
+    pub fn ev(&self, class: usize) -> Option<(f64, f64)> {
+        self.j
+            .get(class)
+            .copied()
+            .flatten()
+            .zip(self.f.get(class).copied().flatten())
+    }
+}
+
+/// Every node of the evaluation's size, its EVs per class
+/// ([`Evaluation::node_ev`]: the trembling pass where the profile never
+/// reaches a class).
+fn node_evs(e: &Evaluation) -> Vec<NodeEvs> {
+    let scale = 10_f64.powi(NODE_EV_DIGITS);
+    let keep = |x: f64| x.is_finite().then(|| (x * scale).round() / scale);
+    e.layout
+        .nodes
+        .iter()
+        .map(|&(id, n)| {
+            let (j, f): (Vec<_>, Vec<_>) = (0..CLASSES)
+                .map(|c| {
+                    let (j, f, _) = e.node_ev(n, c);
+                    (keep(j), keep(f))
+                })
+                .unzip();
+            NodeEvs {
+                id: id.to_owned(),
+                actor: SEATS[NODE_ACTOR[n]].to_owned(),
+                j,
+                f,
+            }
+        })
+        .collect()
 }
 
 /// The hero in one seat with the fish in another, bb/100 while in that
@@ -374,6 +434,7 @@ pub fn adjust(
 
     // The pool: best responses picked, then everything measured on fresh deals.
     let pick = runner.run(pool, true, opts.pool_pick_deals);
+    let pool_node_evs = node_evs(&pick);
     let mut brs: Vec<Option<(Profile, Box<Kernel>)>> = vec![None; PLAYERS];
     for &seat in seats {
         let br = pick.best_response(seat);
@@ -423,6 +484,7 @@ pub fn adjust(
         gain_bb100: best_bb100 - table_bb100,
         seats: pool_seats,
         spots: pool_spots,
+        node_evs: pool_node_evs,
     };
 
     // Everyone on our table: the cross-check with the table set's summary.
@@ -593,6 +655,28 @@ mod tests {
         let spot_sum: f64 = a.pool.spots.iter().map(|s| s.gain_bb100).sum();
         assert!((spot_sum - a.pool.gain_bb100).abs() < 1e-6);
         assert_eq!(a.pool.spots.len(), 6);
+        // The pool's EVs at every spot, for every class; the best response
+        // jams where they say J is worth more (to their rounding).
+        assert_eq!(a.pool.node_evs.len(), 6);
+        for (spot, evs) in a.pool.spots.iter().zip(&a.pool.node_evs) {
+            assert_eq!(
+                (spot.id.as_str(), spot.actor),
+                (evs.id.as_str(), evs.actor.as_str())
+            );
+            assert_eq!((evs.j.len(), evs.f.len()), (CLASSES, CLASSES));
+            for (flips, jam) in [(&spot.added, true), (&spot.dropped, false)] {
+                for flip in flips {
+                    let c = crate::cards::class_index(flip.class).expect("class");
+                    let (j, f) = evs.ev(c).expect("reached");
+                    assert!(
+                        if jam { j >= f } else { f >= j },
+                        "{} {}",
+                        spot.id,
+                        flip.class
+                    );
+                }
+            }
+        }
         for t in &a.types {
             assert_eq!(t.fish_seats.len(), 3);
             let pairs: Vec<_> = t.fish_seats.iter().flat_map(|f| &f.heroes).collect();

@@ -37,8 +37,17 @@
 //!   documents ([`Reader::aof_table_docs`]), and the cached answers
 //!   (`aof_results`, [`Reader::aof_result`],
 //!   [`WriterHandle::aof_store_result`]).
+//! - **Our play and results** (AT6): our hands at a stake with our decision
+//!   for [`rail_aof::me`] ([`Reader::aof_me_hands`]), the all-in EVs of our
+//!   all-in showdowns, cached per hand in `aof_results`
+//!   ([`aof_fill_all_in_evs`]), and the Fortune wins entered by hand
+//!   (`aof_fortune`: [`Reader::aof_fortune`],
+//!   [`WriterHandle::aof_fortune_add`], [`WriterHandle::aof_fortune_delete`]).
+
+use std::collections::BTreeMap;
 
 use rail_aof::hh::{self, AofHand};
+use rail_aof::me::{FortuneWin, HeroAllInEv, MeDecision, MeHand};
 use rail_core::phf::PhfHand;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -938,6 +947,287 @@ impl WriterHandle {
                 row.computed_at
             ])?;
             Ok(())
+        })
+    }
+}
+
+// ------------------------------------------------- our play and results --
+
+/// `aof_results.kind` of the all-in EVs of our all-in showdowns (one row
+/// per stake, `players` 0: every size).
+pub const EQUITY_KIND: &str = "me-equity";
+
+/// What [`aof_fill_all_in_evs`] did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EquityFill {
+    /// All-in showdowns of ours in the hands.
+    pub hands: u64,
+    /// Of them, read from the cache, and computed now.
+    pub cached: u64,
+    pub computed: u64,
+}
+
+/// The cached all-in EVs: hand key to EV (`None`: the hand has none).
+type EquityMap = BTreeMap<String, Option<HeroAllInEv>>;
+
+impl Reader {
+    /// The AoF hands of ours (the hero dealt in) at a stake (its key), of
+    /// one table size or every size, with our decision, oldest first, for
+    /// [`rail_aof::me`]. The all-in EVs are not filled
+    /// ([`aof_fill_all_in_evs`]). Our decision is the one at the hand's
+    /// hero position, or, without one, `Hero`'s (as
+    /// [`Reader::aof_pool_decisions`] tells it).
+    pub fn aof_me_hands(&self, stake: &str, players: Option<u32>) -> Result<Vec<MeHand>> {
+        let (sb, bb, currency) = stake_parts(stake)?;
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT h.hand_key, h.played_at, h.players, h.hero_net, h.showdown,
+                        h.hero_jackpot, d.node, d.class, d.act, d.on_tree
+                 FROM aof_hands h
+                 LEFT JOIN aof_decisions d ON d.hand_key = h.hand_key
+                   AND CASE WHEN h.hero_position IS NOT NULL
+                            THEN d.position IS h.hero_position
+                            ELSE d.player = 'Hero' END
+                 WHERE h.currency = ?1 AND h.small_blind = ?2 AND h.big_blind = ?3
+                   AND (?4 IS NULL OR h.players = ?4) AND h.hero_net IS NOT NULL
+                 ORDER BY h.played_at, h.hand_key, d.ord",
+            )?;
+            let mut rows = stmt.query(params![currency, sb, bb, players])?;
+            let mut out: Vec<MeHand> = Vec::new();
+            while let Some(r) = rows.next()? {
+                let key: String = r.get(0)?;
+                // Each position acts once; a hand that broke that keeps its
+                // first decision.
+                if out.last().is_some_and(|last| last.hand_key == key) {
+                    continue;
+                }
+                let node: Option<String> = r.get(6)?;
+                let decision = match node {
+                    Some(node) => Some(MeDecision {
+                        node,
+                        class: r.get(7)?,
+                        jam: r.get::<_, String>(8)? == "J",
+                        on_tree: r.get(9)?,
+                    }),
+                    None => None,
+                };
+                out.push(MeHand {
+                    hand_key: key,
+                    played_at: r.get(1)?,
+                    players: r.get(2)?,
+                    hero_net: r.get(3)?,
+                    showdown: r.get(4)?,
+                    hero_jackpot: r.get(5)?,
+                    decision,
+                    all_in_ev: None,
+                });
+            }
+            Ok(out)
+        })
+    }
+
+    /// What the hands of a stake are now, every size together
+    /// ([`Reader::aof_data_mark`]'s `count:played:imported`).
+    pub fn aof_stake_mark(&self, stake: &str) -> Result<String> {
+        let (sb, bb, currency) = stake_parts(stake)?;
+        self.with(|conn| {
+            let (count, played, imported): (i64, Option<i64>, Option<i64>) = conn
+                .prepare_cached(
+                    "SELECT count(*), max(played_at), max(imported_at) FROM aof_hands
+                     WHERE currency = ?1 AND small_blind = ?2 AND big_blind = ?3",
+                )?
+                .query_row(params![currency, sb, bb], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })?;
+            Ok(format!(
+                "{count}:{}:{}",
+                played.unwrap_or(0),
+                imported.unwrap_or(0)
+            ))
+        })
+    }
+}
+
+/// Fill the all-in EV of each of `hands` we went all in to a showdown with:
+/// from the stake's cache (`aof_results`, [`EQUITY_KIND`], computed under
+/// [`rail_aof::me::EQUITY_VERSION`]), the rest computed from the stored
+/// PHF ([`rail_aof::me::hero_all_in_evs`], every board) and added to the
+/// cache when `writer` is given. A hand's EV never changes, so the cache
+/// only grows; its mark says what the hands were when it last grew.
+pub fn aof_fill_all_in_evs(
+    reader: &Reader,
+    writer: Option<&WriterHandle>,
+    stake: &str,
+    hands: &mut [MeHand],
+) -> Result<EquityFill> {
+    let row = reader.aof_result(EQUITY_KIND, stake, 0)?;
+    let mut map: EquityMap = row
+        .as_ref()
+        .filter(|row| row.table_version == rail_aof::me::EQUITY_VERSION)
+        .and_then(|row| serde_json::from_str(&row.result).ok())
+        .unwrap_or_default();
+    let mut fill = EquityFill::default();
+    let mut missing: Vec<usize> = Vec::new();
+    for (i, hand) in hands.iter_mut().enumerate() {
+        if !hand.all_in_showdown() {
+            continue;
+        }
+        fill.hands += 1;
+        match map.get(&hand.hand_key) {
+            Some(ev) => {
+                hand.all_in_ev = *ev;
+                fill.cached += 1;
+            }
+            None => missing.push(i),
+        }
+    }
+    if missing.is_empty() {
+        return Ok(fill);
+    }
+    // The mark before the hands are read: hands that arrive meanwhile are
+    // computed the next time.
+    let mark = reader.aof_stake_mark(stake)?;
+    let mut phfs: Vec<PhfHand> = Vec::with_capacity(missing.len());
+    let mut keys: Vec<usize> = Vec::with_capacity(missing.len());
+    for &i in &missing {
+        let key = &hands[i].hand_key;
+        let parsed = reader
+            .aof_phf(key)?
+            .map(|json| serde_json::from_str::<PhfHand>(&json));
+        match parsed {
+            Some(Ok(hand)) => {
+                phfs.push(hand);
+                keys.push(i);
+            }
+            Some(Err(error)) => {
+                log::warn!("AoF all-in EV: {key}: stored PHF: {error}");
+                map.insert(key.clone(), None);
+            }
+            None => {}
+        }
+    }
+    for (&i, ev) in keys.iter().zip(rail_aof::me::hero_all_in_evs(&phfs)) {
+        hands[i].all_in_ev = ev;
+        map.insert(hands[i].hand_key.clone(), ev);
+        fill.computed += 1;
+    }
+    if let Some(writer) = writer {
+        let result =
+            serde_json::to_string(&map).map_err(|error| Error::Corrupt(error.to_string()))?;
+        writer.aof_store_result(
+            EQUITY_KIND,
+            stake,
+            0,
+            AofResultRow {
+                data_mark: mark,
+                table_version: rail_aof::me::EQUITY_VERSION.to_owned(),
+                result,
+                computed_at: crate::time::now_ms(),
+            },
+        )?;
+    }
+    Ok(fill)
+}
+
+/// One Fortune win entered by hand (`aof_fortune`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AofFortuneRow {
+    pub id: i64,
+    /// When it was won (ms, the time as printed; a date alone is its
+    /// midnight).
+    pub won_at: i64,
+    /// Cents of `currency`.
+    pub amount: i64,
+    pub currency: String,
+    /// The stake key (`0.5/1 USD`).
+    pub stake: Option<String>,
+    pub note: Option<String>,
+    pub created_at: i64,
+}
+
+impl AofFortuneRow {
+    /// As [`rail_aof::me`] counts it.
+    pub fn win(&self) -> FortuneWin {
+        FortuneWin {
+            id: self.id,
+            won_at: self.won_at,
+            amount: self.amount,
+        }
+    }
+}
+
+impl Reader {
+    /// The Fortune wins entered, of one stake (its key) or all, newest
+    /// first.
+    pub fn aof_fortune(&self, stake: Option<&str>) -> Result<Vec<AofFortuneRow>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT id, won_at, amount, currency, stake, note, created_at FROM aof_fortune
+                 WHERE ?1 IS NULL OR stake = ?1 ORDER BY won_at DESC, id DESC",
+            )?;
+            let rows = stmt
+                .query_map([stake], |r| {
+                    Ok(AofFortuneRow {
+                        id: r.get(0)?,
+                        won_at: r.get(1)?,
+                        amount: r.get(2)?,
+                        currency: r.get(3)?,
+                        stake: r.get(4)?,
+                        note: r.get(5)?,
+                        created_at: r.get(6)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows)
+        })
+    }
+}
+
+impl WriterHandle {
+    /// Enter a Fortune win: `amount` cents at a stake (its key, whose
+    /// currency it is in), won at `won_at` (ms, as printed). The row as
+    /// stored.
+    pub fn aof_fortune_add(
+        &self,
+        won_at: i64,
+        amount: i64,
+        stake: &str,
+        note: Option<String>,
+    ) -> Result<AofFortuneRow> {
+        let (_, _, currency) = stake_parts(stake)?;
+        if amount <= 0 {
+            return Err(Error::OutOfRange("Fortune amount"));
+        }
+        let note = note
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty());
+        let created_at = crate::time::now_ms();
+        let stake = stake.to_owned();
+        self.write(move |tx| {
+            tx.prepare_cached(
+                "INSERT INTO aof_fortune (won_at, amount, currency, stake, note, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?
+            .execute(params![won_at, amount, currency, stake, note, created_at])?;
+            Ok(AofFortuneRow {
+                id: tx.last_insert_rowid(),
+                won_at,
+                amount,
+                currency,
+                stake: Some(stake),
+                note,
+                created_at,
+            })
+        })
+    }
+
+    /// Remove a Fortune win; whether there was one by that id.
+    pub fn aof_fortune_delete(&self, id: i64) -> Result<bool> {
+        self.write(move |tx| {
+            Ok(tx
+                .prepare_cached("DELETE FROM aof_fortune WHERE id = ?1")?
+                .execute([id])?
+                > 0)
         })
     }
 }
