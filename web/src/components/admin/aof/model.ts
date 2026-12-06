@@ -1,12 +1,30 @@
 /**
  * What the AoF page draws, computed from the documents (`lib/db/aof.ts`):
- * the spots' names and shares, each grid cell's value and colour for the
- * chosen view, alone or as one table set minus another.
+ * which table sets it shows, the spots' names and shares, and each grid
+ * cell's value and colour for the chosen view.
  */
 
 import { CLASS_COUNT, combosOf } from "@rail/ui/charts/model";
-import { aofNodeIds, type AofHand, type AofNode } from "../../../lib/db/aof";
+import { aofNodeIds, type AofHand, type AofNode, type AofRow, type AofStake } from "../../../lib/db/aof";
 import { rounded } from "./format";
+
+const sameStake = (x: AofStake | null, y: AofStake | null) =>
+  x === y || (x !== null && y !== null && x.sb === y.sb && x.bb === y.bb && x.currency === y.currency);
+
+/**
+ * The table sets the page shows: our equilibrium (`source` "solve") at the
+ * level we play, which is the stake of the newest one. One per table size,
+ * the newest of that size, the largest size first. `rows` come newest first.
+ */
+export function optimalSets(rows: readonly AofRow[]): AofRow[] {
+  const solved = rows.filter((row) => row.kind === "table" && row.source === "solve" && row.players !== null);
+  const level = solved[0]?.stake ?? null;
+  const bySize = new Map<number, AofRow>();
+  for (const row of solved) {
+    if (row.players !== null && !bySize.has(row.players) && sameStake(row.stake, level)) bySize.set(row.players, row);
+  }
+  return [...bySize.values()].sort((x, y) => (y.players ?? 0) - (x.players ?? 0));
+}
 
 /** What the grid shows: the all-in share, the EV of going all in, or all-in minus fold. */
 export type AofView = "strategy" | "ev" | "diff";
@@ -66,30 +84,18 @@ export function heatBackground(value: number, scale: number): string | undefined
   return `color-mix(in srgb, var(${value > 0 ? "--profit-fg" : "--loss-fg"}) ${share}%, var(--surface-raised))`;
 }
 
-export interface CellValue {
-  /** This table set's value, and the other's in a comparison. */
-  a: number | null;
-  b: number | null;
-  /** What the cell shows: `a`, or `a - b` in a comparison (null when either is missing). */
-  shown: number | null;
-}
-
-/** Every cell's value for a view: one node, or one node minus another. */
-export function cellValues(view: AofView, a: AofNode, b: AofNode | null): CellValue[] {
+/** Every cell's value for a view, in grid order; null where the node has no such class. */
+export function cellValues(view: AofView, node: AofNode): Array<number | null> {
   return Array.from({ length: CLASS_COUNT }, (_, cls) => {
-    const handA = a.hands[cls];
-    const handB = b?.hands[cls] ?? null;
-    const va = handA ? measure(view, handA) : null;
-    const vb = handB ? measure(view, handB) : null;
-    const shown = b ? (va !== null && vb !== null ? va - vb : null) : va;
-    return { a: va, b: vb, shown };
+    const hand = node.hands[cls];
+    return hand ? measure(view, hand) : null;
   });
 }
 
 /** The largest size on the grid, never below `floor` (so tiny differences stay faint). */
-export function scaleOf(values: readonly CellValue[], floor: number): number {
+export function scaleOf(values: ReadonlyArray<number | null>, floor: number): number {
   let max = floor;
-  for (const value of values) if (value.shown !== null) max = Math.max(max, Math.abs(value.shown));
+  for (const value of values) if (value !== null) max = Math.max(max, Math.abs(value));
   return max;
 }
 

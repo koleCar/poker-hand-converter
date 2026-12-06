@@ -4,19 +4,22 @@
  * `/admin/aof`: All-in or Fold tables (docs/AOF-DATA.md), admins only.
  *
  * ```
- * [table set ▾]  Compare with [nothing ▾]   [Strategy | EV all-in | All-in − fold]
- * bb/100   CO  BTN  SB  BB  Avg  Rake  Fees  Bonus  Rakeback  (the table set's summary)
+ * $0.50/$1   [4-max | 3-handed]   [Strategy | EV all-in | All-in − fold]   ?
+ * bb/100   CO  BTN  SB  BB  Avg  Fees  Bonus  Rakeback  (the table set's summary)
  * CO   [open]                                                    (the spots: a row
  * BTN  [open] [vs CO]                                             per seat to act, a
  * SB   [open] [vs CO] [vs BTN]  [vs CO + BTN]                     column per seats all
  * BB   [open] [vs CO] … [vs CO + BTN + SB]                        in before it; keys ?)
  * 13 x 13 grid of the spot                  the class pointed at or selected
- * rewards: per 100 hands, then per horizon
+ * rewards worked out with these tables: per 100 hands, then per horizon
  * ```
  *
- * A table set is one table size: 4-max (14 spots from CO) or 3-max (6 from
- * BTN). The picker groups the sets by size, and a set compares only with one
- * of its size; picking another size starts again at its first spot.
+ * Only the optimal range for the level we play (the owner, 2026-12-06): our
+ * equilibrium at the stake of the newest one, one table set per size
+ * (`optimalSets`). Best responses, GTO Wizard's sets and older stakes stay in
+ * `aof_tables` but are not offered, and nothing is compared. 4-max has 14
+ * spots from CO, 3-handed 6 from BTN; switching size starts again at its
+ * first spot.
  *
  * The rows come from `aof_tables` under its RLS: no rows means the caller is
  * no admin ("Admins only"), as does a refusal. A table set's document loads
@@ -34,15 +37,15 @@ import { AofCellPanel } from "./AofCellPanel";
 import { AofGrid, type AofGridCell } from "./AofGrid";
 import { AofRewards } from "./AofRewards";
 import { AofSummary } from "./AofSummary";
-import { rounded, useAofFormat } from "./format";
+import { useAofFormat } from "./format";
 import {
   AOF_VIEWS,
-  CELL_DIGITS,
   cellValues,
   heatBackground,
   mixBackground,
   scaleOf,
   lineStep,
+  optimalSets,
   rowSpots,
   spotInRow,
   spotOrder,
@@ -130,41 +133,27 @@ function useTableSets(ids: ReadonlyArray<string | null>) {
 function AofBody({ rows }: { rows: AofRow[] }) {
   const admin = useDict().admin;
   const t = admin.aof;
-  const tables = rows.filter((row) => row.kind === "table");
-  const hasRewards = rows.some((row) => row.kind === "rewards");
-  const [setId, setSetId] = useState<string | null>(tables[0]?.id ?? null);
-  const [vsId, setVsId] = useState<string | null>(null);
+  const fmt = useAofFormat();
+  const sets = optimalSets(rows);
+  const [setId, setSetId] = useState<string | null>(sets[0]?.id ?? null);
   const [view, setView] = useState<AofView>("strategy");
   const [spot, setSpot] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const [nudge, setNudge] = useState(0);
   const [sheet, setSheet] = useState(false);
-  const docs = useTableSets([setId, vsId]);
+  const docs = useTableSets([setId]);
   const loadA = docs.get(setId);
-  const loadB = docs.get(vsId);
   const setA = loadA?.status === "ready" ? loadA.set : null;
-  const loadedB = loadB?.status === "ready" ? loadB.set : null;
-  // Only the same seats compare spot by spot.
-  const setB = setA && loadedB && loadedB.positions.join() === setA.positions.join() ? loadedB : null;
-  const sizeOf = (id: string | null) => tables.find((row) => row.id === id)?.players ?? null;
-  const comparable = tables.filter((row) => row.id !== setId && row.players === sizeOf(setId));
-  const groups = bySize(tables);
-  const option = (row: AofRow) => (
-    <option key={row.id} value={row.id}>
-      {row.label}
-    </option>
-  );
+  const row = sets.find((entry) => entry.id === setId) ?? null;
 
   const pickSet = (next: string) => {
+    if (next === setId) return;
     // Another size has other seats and spots: start again at its first.
-    if (sizeOf(next) !== sizeOf(setId)) {
-      setSpot("");
-      setSelected(null);
-      setHovered(null);
-    }
+    setSpot("");
+    setSelected(null);
+    setHovered(null);
     setSetId(next);
-    if (next === vsId || sizeOf(vsId) !== sizeOf(next)) setVsId(null);
   };
 
   // The spot a seat's button or number key goes to: the seat's nearest spot,
@@ -228,38 +217,28 @@ function AofBody({ rows }: { rows: AofRow[] }) {
 
   return (
     <div className={styles.screen}>
-      {tables.length > 0 ? (
+      {sets.length > 0 ? (
         <div className={styles.toolbar}>
-          <select
-            className={`${adminStyles.input} ${styles.select}`}
-            aria-label={t.set}
-            value={setId ?? ""}
-            onChange={(event) => pickSet(event.target.value)}
-          >
-            {groups.length > 1
-              ? groups.map((group) =>
-                  group.players === null ? (
-                    group.rows.map(option)
-                  ) : (
-                    <optgroup key={group.players} label={t.size(group.players)}>
-                      {group.rows.map(option)}
-                    </optgroup>
-                  ),
-                )
-              : tables.map(option)}
-          </select>
-          {comparable.length > 0 ? (
-            <label className={styles.pick}>
-              <span>{t.compareWith}</span>
-              <select
-                className={`${adminStyles.input} ${styles.select}`}
-                value={vsId ?? ""}
-                onChange={(event) => setVsId(event.target.value || null)}
-              >
-                <option value="">{t.noCompare}</option>
-                {comparable.map(option)}
-              </select>
-            </label>
+          {row?.stake ? (
+            <span className={styles.level} title={row.label}>
+              {fmt.stake(row.stake)}
+            </span>
+          ) : null}
+          {sets.length > 1 ? (
+            <div className={adminStyles.segmented} role="group" aria-label={t.sizes}>
+              {sets.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className={entry.id === setId ? `${adminStyles.segment} ${adminStyles.segmentOn}` : adminStyles.segment}
+                  aria-pressed={entry.id === setId}
+                  title={entry.label}
+                  onClick={() => pickSet(entry.id)}
+                >
+                  {entry.players === null ? entry.label : t.size(entry.players)}
+                </button>
+              ))}
+            </div>
           ) : null}
           <div className={adminStyles.segmented} role="group" aria-label={t.view}>
             {AOF_VIEWS.map((option) => (
@@ -276,11 +255,9 @@ function AofBody({ rows }: { rows: AofRow[] }) {
           </div>
           {setA ? <ShortcutSheet positions={setA.positions} open={sheet} onOpen={setSheet} /> : null}
         </div>
-      ) : null}
-
-      {loadB?.status === "error" && vsId ? (
-        <AdminError denied={loadB.denied} reason={loadB.reason} onRetry={() => docs.retry(vsId)} />
-      ) : null}
+      ) : (
+        <p className={adminStyles.state}>{t.noOptimal}</p>
+      )}
 
       {loadA === null ? null : loadA.status === "error" && setId ? (
         <AdminError denied={loadA.denied} reason={loadA.reason} onRetry={() => docs.retry(setId)} />
@@ -290,8 +267,7 @@ function AofBody({ rows }: { rows: AofRow[] }) {
         <p className={adminStyles.state}>{t.unreadable}</p>
       ) : (
         <TableSetView
-          a={setA}
-          b={setB}
+          set={setA}
           view={view}
           spot={spot}
           onSpot={setSpot}
@@ -304,7 +280,7 @@ function AofBody({ rows }: { rows: AofRow[] }) {
         />
       )}
 
-      {hasRewards ? <AofRewards tableId={setId} /> : null}
+      {sets.length > 0 ? <AofRewards tables={sets.map((entry) => entry.id)} /> : null}
     </div>
   );
 }
@@ -375,18 +351,8 @@ function ShortcutSheet({
   );
 }
 
-/** The table sets by size, largest first (newest first within a size); an unknown size last. */
-function bySize(tables: readonly AofRow[]): Array<{ players: number | null; rows: AofRow[] }> {
-  const groups = new Map<number | null, AofRow[]>();
-  for (const row of tables) groups.set(row.players, [...(groups.get(row.players) ?? []), row]);
-  return [...groups.entries()]
-    .map(([players, rows]) => ({ players, rows }))
-    .sort((x, y) => (y.players ?? -1) - (x.players ?? -1));
-}
-
 function TableSetView({
-  a,
-  b,
+  set,
   view,
   spot,
   onSpot,
@@ -397,8 +363,7 @@ function TableSetView({
   hovered,
   onHover,
 }: {
-  a: AofTableSet;
-  b: AofTableSet | null;
+  set: AofTableSet;
   view: AofView;
   spot: string;
   onSpot: (id: string) => void;
@@ -411,39 +376,28 @@ function TableSetView({
 }) {
   const t = useDict().admin.aof;
   const fmt = useAofFormat();
-  const nodeA = a.nodes.get(spot) ?? null;
-  const nodeB = b?.nodes.get(spot) ?? null;
+  const node = set.nodes.get(spot) ?? null;
   const spotName = (id: string) => {
-    const parts = spotParts(id, a.positions);
+    const parts = spotParts(id, set.positions);
     return t.spot(parts.actor, parts.against);
   };
-  const cells = useMemo(
-    () => (nodeA ? gridCells(view, nodeA, nodeB, fmt, t) : []),
-    [view, nodeA, nodeB, fmt, t],
-  );
+  const cells = useMemo(() => (node ? gridCells(view, node, fmt, t) : []), [view, node, fmt, t]);
 
   return (
     <>
-      <AofSummary a={a} b={b} />
-      <AofSpotMatrix a={a} b={b} spot={spot} onSpot={onSpot} onSeat={onSeat} nudge={nudge} />
-      {nodeA ? (
-        <div className={nodeB ? `${styles.main} ${styles.mainCompare}` : styles.main}>
+      <AofSummary set={set} />
+      <AofSpotMatrix set={set} spot={spot} onSpot={onSpot} onSeat={onSeat} nudge={nudge} />
+      {node ? (
+        <div className={styles.main}>
           <AofGrid
             cells={cells}
             label={t.grid(spotName(spot))}
-            chips={view === "strategy" && !nodeB}
+            chips={view === "strategy"}
             selected={selected}
             onSelect={onSelect}
             onHover={onHover}
           />
-          <AofCellPanel
-            cls={hovered ?? selected}
-            spot={spotName(spot)}
-            a={nodeA}
-            b={nodeB}
-            labelA={a.label}
-            labelB={b ? b.label : null}
-          />
+          <AofCellPanel cls={hovered ?? selected} spot={spotName(spot)} node={node} />
         </div>
       ) : (
         <p className={adminStyles.state}>{t.missingSpot}</p>
@@ -454,39 +408,31 @@ function TableSetView({
 
 /**
  * Each cell for the view: the strategy's mix (its share under the name where
- * it is mixed), or a signed value as a heat - the EV of all-in, all-in minus
- * fold, or in a comparison this table set's value minus the other's.
+ * it is mixed), or a signed value as a heat - the EV of all-in, or all-in
+ * minus fold.
  */
 function gridCells(
   view: AofView,
-  a: AofNode,
-  b: AofNode | null,
+  node: AofNode,
   fmt: ReturnType<typeof useAofFormat>,
   t: ReturnType<typeof useDict>["admin"]["aof"],
 ): AofGridCell[] {
-  const values = cellValues(view, a, b);
+  const values = cellValues(view, node);
   // Full strength at the grid's largest value, but never for a tiny one:
-  // 5 points of a share, 0.1 bb of a difference, 1 bb of an EV.
-  const scale = scaleOf(values, view === "strategy" ? 0.05 : b ? 0.1 : 1);
+  // 5 points of a share, 1 bb of an EV.
+  const scale = scaleOf(values, view === "strategy" ? 0.05 : 1);
   return values.map((value, cls) => {
     const name = CLASS_NAMES[cls];
-    const shown = value.shown;
-    if (shown === null) return { background: undefined, value: null, label: name };
-    if (view === "strategy" && !b) {
-      const mixed = shown > 0.005 && shown < 0.995;
+    if (value === null) return { background: undefined, value: null, label: name };
+    if (view === "strategy") {
+      const mixed = value > 0.005 && value < 0.995;
       return {
-        background: mixBackground(shown),
-        value: mixed ? fmt.shareShort(shown) : null,
-        label: t.cell(name, `${t.allIn} ${fmt.share(shown)}`),
+        background: mixBackground(value),
+        value: mixed ? fmt.shareShort(value) : null,
+        label: t.cell(name, `${t.allIn} ${fmt.share(value)}`),
       };
     }
-    const text = view === "strategy" ? fmt.points(shown) : fmt.bb(shown);
-    const zero = rounded(shown, CELL_DIGITS) === 0;
-    return {
-      background: heatBackground(shown, scale),
-      // A comparison leaves equal cells blank, so the differences stand out.
-      value: b && zero ? null : text,
-      label: t.cell(name, text),
-    };
+    const text = fmt.bb(value);
+    return { background: heatBackground(value, scale), value: text, label: t.cell(name, text) };
   });
 }

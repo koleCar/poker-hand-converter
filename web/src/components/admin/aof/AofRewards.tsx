@@ -14,7 +14,8 @@
  * range and over each horizon. Each tier shows the hands a year at this stake
  * that reach it.
  *
- * Opens on the rewards for the chosen table set, else the lowest stake.
+ * Only the rewards worked out with the table sets the page shows; nothing
+ * when there are none (rewards from other tables would not be ours).
  */
 
 import { useEffect, useState } from "react";
@@ -32,33 +33,23 @@ import { useDict } from "../../../lib/i18n/client";
 import { AdminError } from "../AdminShell";
 import { useAofFormat } from "./format";
 import { Signed } from "./Signed";
-import adminStyles from "../admin.module.css";
 import styles from "./aof.module.css";
 
 type Load = { status: "loading" } | { status: "ready"; docs: Rewards[] } | { status: "error"; denied: boolean; reason: string };
 
-/** Lowest stake first; documents without a stake after them, as they came. */
-function byStake(docs: readonly Rewards[]): Rewards[] {
-  return docs
-    .map((doc, i) => ({ doc, i }))
-    .sort((x, y) => (x.doc.stakeBb ?? Infinity) - (y.doc.stakeBb ?? Infinity) || x.i - y.i)
-    .map(({ doc }) => doc);
-}
-
 const middle = (range: readonly [number, number]) => (range[0] + range[1]) / 2;
 
-export function AofRewards({ tableId }: { tableId: string | null }) {
+export function AofRewards({ tables }: { tables: readonly string[] }) {
   const t = useDict().admin;
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [pick, setPick] = useState<string | null>(null);
   const [tierId, setTierId] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
     aofRewardsDocuments()
       .then((docs) => {
-        if (current) setLoad({ status: "ready", docs: byStake(docs.flatMap((doc) => readRewards(doc) ?? [])) });
+        if (current) setLoad({ status: "ready", docs: docs.flatMap((doc) => readRewards(doc) ?? []) });
       })
       .catch((error: unknown) => {
         if (!current) return;
@@ -73,30 +64,15 @@ export function AofRewards({ tableId }: { tableId: string | null }) {
     return <AdminError denied={load.denied} reason={load.reason} onRetry={() => setAttempt((a) => a + 1)} />;
   }
   if (load.status === "loading") return <RailLoader label={t.loading} />;
-  const docs = load.docs;
-  const shown = docs.find((doc) => doc.id === pick) ?? docs.find((doc) => doc.table === tableId) ?? docs[0];
+  // Newest first, as they came.
+  const shown = load.docs.find((doc) => doc.table !== null && tables.includes(doc.table));
   if (!shown) return null;
-  // The tier picked stays picked from one stake to the next; Fish first.
+  // Fish first.
   const tier = shown.tiers.find((entry) => entry.id === tierId) ?? shown.tiers[0] ?? null;
 
   return (
     <section className={styles.rewards}>
-      {docs.length > 1 ? (
-        <select
-          className={`${adminStyles.input} ${styles.select}`}
-          aria-label={t.aof.rewards.pick}
-          value={shown.id}
-          onChange={(event) => setPick(event.target.value)}
-        >
-          {docs.map((doc) => (
-            <option key={doc.id} value={doc.id}>
-              {doc.label}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <p className={styles.rewardsLabel}>{shown.label}</p>
-      )}
+      <p className={styles.rewardsLabel}>{shown.label}</p>
       {tier ? <Tiers tiers={shown.tiers} picked={tier.id} onPick={setTierId} /> : null}
       <Rates doc={shown} tier={tier} />
       {shown.horizons.length > 0 ? (

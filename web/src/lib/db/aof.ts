@@ -46,7 +46,18 @@ export interface AofRow {
   label: string;
   /** A table set's size (`game.players`); null for rewards. */
   players: number | null;
+  /** Where a table set comes from (`source`: "solve" is our equilibrium); null for rewards. */
+  source: string | null;
+  /** A table set's stake (`game.stake`); null when the document has none. */
+  stake: AofStake | null;
   updatedAt: string;
+}
+
+/** A stake's blinds in its currency, e.g. $0.50/$1. */
+export interface AofStake {
+  sb: number;
+  bb: number;
+  currency: string | null;
 }
 
 /** One hand class at a node: how often it goes all in, and what each action is worth (bb, whole hand). */
@@ -159,8 +170,6 @@ export interface AofRewards {
   label: string;
   /** The table set whose strategy was played. */
   table: string | null;
-  /** The stake's big blind (in its currency), to order the documents by. */
-  stakeBb: number | null;
   /** Per hand: the poker result after rake, without rewards. */
   game: { evBb: number; sdBb: number | null } | null;
   items: readonly AofRewardItem[];
@@ -174,7 +183,7 @@ export interface AofRewards {
 export async function aofRows(): Promise<AofRow[]> {
   const { data, error } = await requireDb()
     .from("aof_tables")
-    .select("id, kind, label, updated_at, players:data->game->players")
+    .select("id, kind, label, updated_at, players:data->game->players, source:data->>source, stake:data->game->stake")
     .order("updated_at", { ascending: false })
     .order("id");
   if (error) throw Object.assign(new Error(error.message), { code: error.code });
@@ -185,6 +194,8 @@ export async function aofRows(): Promise<AofRow[]> {
       kind: row.kind as AofKind,
       label: row.label,
       players: row.kind === "table" ? num(row.players) : null,
+      source: row.kind === "table" ? text(row.source) : null,
+      stake: row.kind === "table" ? readStake(row.stake) : null,
       updatedAt: row.updated_at,
     }));
 }
@@ -215,6 +226,14 @@ type Obj = Record<string, unknown>;
 const isObj = (value: unknown): value is Obj => value !== null && typeof value === "object" && !Array.isArray(value);
 const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 const text = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+
+/** `game.stake` (`{ sb, bb, currency }`), or null when it is not one. */
+function readStake(value: unknown): AofStake | null {
+  if (!isObj(value)) return null;
+  const sb = num(value.sb);
+  const bb = num(value.bb);
+  return sb !== null && bb !== null && bb > 0 ? { sb, bb, currency: text(value.currency) } : null;
+}
 
 function perSeat(value: unknown, positions: readonly string[]): PerSeat | null {
   if (!isObj(value)) return null;
@@ -394,7 +413,6 @@ export function readRewards(json: unknown): AofRewards | null {
     id,
     label: text(json.label) ?? id,
     table: text(json.table),
-    stakeBb: isObj(json.stake) ? num(json.stake.bb) : null,
     game: game && gameEv !== null ? { evBb: gameEv, sdBb: num(game.sdBb) } : null,
     items,
     totalBb: num(perHand.totalBb),

@@ -157,11 +157,12 @@ export const adminEn = {
 
   /** All-in or Fold (docs/AOF-DATA.md): `J` is all in (a jam, or a call of one), `F` a fold. */
   aof: {
-    set: "Table set",
-    /** A table set's size, to group the sets by: "4-max", "3-max". */
-    size: (players: number) => `${players}-max`,
-    compareWith: "Compare with",
-    noCompare: "Nothing",
+    /** The table size switch's name for screen readers. */
+    sizes: "Table size",
+    /** A table set's size on the switch: "4-max", "3-handed". */
+    size: (players: number) => (players >= 4 ? `${players}-max` : `${players}-handed`),
+    /** No equilibrium of ours (`source` "solve") is stored. */
+    noOptimal: "No optimal range stored yet.",
     view: "Show",
     views: { strategy: "Strategy", ev: "EV all-in", diff: "All-in − fold" },
     /** The spot matrix's name for screen readers. */
@@ -199,7 +200,6 @@ export const adminEn = {
     reachTitle: "How often a hand gets to this spot",
     spotEv: "EV",
     spotEvTitle: "What the player to act expects here, over every hand they hold (bb)",
-    delta: "Δ",
     summary: {
       unit: "bb/100",
       avg: "Avg",
@@ -216,7 +216,6 @@ export const adminEn = {
       rakebackTitle: "The part of the win rate that comes from rakeback, per player",
     },
     rewards: {
-      pick: "Rewards",
       unit: "bb/100",
       game: "Game",
       gameTitle: "The poker result after rake, without rewards",

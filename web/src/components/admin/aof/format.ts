@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import type { AofStake } from "../../../lib/db/aof";
 import { INTL_LOCALE } from "../../../lib/i18n/dictionaries";
 import { useLocale } from "../../../lib/i18n/client";
 
@@ -32,15 +33,8 @@ export function useAofFormat() {
     const signed3 = signed(3);
     const signed2 = signed(2);
     const signed1 = signed(1);
-    const signed0 = signed(0);
     const share = new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const shareShort = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
-    const shareDelta = new Intl.NumberFormat(locale, {
-      style: "percent",
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-      signDisplay: "exceptZero",
-    });
     const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
     const count = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
     return {
@@ -58,10 +52,16 @@ export function useAofFormat() {
       share: (value: number) => share.format(value),
       /** A cell's share, whole percents: "37%". */
       shareShort: (value: number) => shareShort.format(value),
-      /** A difference of two shares, signed: "+1.2%". */
-      shareDelta: (value: number) => shareDelta.format(rounded(value, 3)),
-      /** A difference of two shares in whole points, for a cell: "+12". */
-      points: (value: number) => signed0.format(rounded(value * 100, 0)),
+      /** A stake's blinds, cents only where there are any: "$0.50/$1". */
+      stake: (stake: AofStake) => {
+        const blind = (value: number) =>
+          new Intl.NumberFormat(locale, {
+            ...(stake.currency ? { style: "currency", currency: stake.currency, currencyDisplay: "narrowSymbol" } : {}),
+            minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+            maximumFractionDigits: 2,
+          }).format(value);
+        return `${blind(stake.sb)}/${blind(stake.bb)}`;
+      },
     };
   }, [locale]);
 }
