@@ -193,6 +193,8 @@ export const en = {
     nothingFound: "No hand histories found there.",
     inserted: (count: number) => (count === 1 ? "1 new hand" : `${n(count)} new hands`),
     duplicates: (count: number) => `${n(count)} already in Rail`,
+    aof: (count: number) =>
+      count === 1 ? "1 All-in or Fold hand, kept apart" : `${n(count)} All-in or Fold hands, kept apart`,
     refused: (count: number) => `${n(count)} refused`,
     unrecognized: (count: number) => (count === 1 ? "1 file not recognised" : `${n(count)} files not recognised`),
     unreadable: (count: number) => (count === 1 ? "1 path could not be read" : `${n(count)} paths could not be read`),

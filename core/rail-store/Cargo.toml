@@ -18,6 +18,9 @@ rail-core = { path = "../rail-core" }
 # The seat rows, segments and rollups (R2.3) and the hero's all-in EV.
 rail-stats = { path = "../rail-stats" }
 rail-equity = { path = "../rail-equity" }
+# GG All-in or Fold hands as the AoF tracker's facts (docs/AOF-TRACKER.md
+# §4): the import splits them off into the `aof_*` tables.
+rail-aof = { path = "../rail-aof" }
 # Pinned exactly (R1.2): the SQLite library is compiled in (`bundled`), so
 # its version - and with it the file format's behaviour, WAL included - is
 # this crate's choice, not the machine's. `cache` is `prepare_cached`.

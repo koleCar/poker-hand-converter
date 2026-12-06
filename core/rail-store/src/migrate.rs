@@ -25,7 +25,7 @@
 //! the ECB's daily exchange rates, for money across currencies: 32; tags,
 //! notes and saved filters synced with the account (`dirty`, `updated_at`,
 //! tombstones, the filters' server ids): 33; the Multiway solver's folder
-//! scope: 34). A
+//! scope: 34; the All-in or Fold tracker's own tables, local only: 35). A
 //! migration may also fill in Rust what its SQL cannot ([`after_sql`]: 14
 //! sums the seat rows' blobs, 20 and 23 read the hands' PHF, 21 rewrites it), in the same
 //! transaction.
@@ -178,6 +178,10 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         name: "0034_multiway_solves.sql",
         sql: include_str!("../migrations/0034_multiway_solves.sql"),
+    },
+    Migration {
+        name: "0035_aof.sql",
+        sql: include_str!("../migrations/0035_aof.sql"),
     },
 ];
 

@@ -1,0 +1,516 @@
+//! GG All-in or Fold hands (store version 35, docs/AOF-TRACKER.md §2-§3):
+//! the import keeps them in the `aof_*` tables, out of `hands`, the outbox
+//! and every statistic; a mixed file splits; a second read is a no-op; the
+//! AF hands an older build left in `hands` move out once, through the delete
+//! path, and the statistics are then what a store without them holds; an AF
+//! file still imports after that move; the pull leaves AF hands alone.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use rail_core::phf::PhfHand;
+use rail_store::aof::{KV_MOVED_AT, Moved, is_aof_key};
+use rail_store::batch::decompress_phf;
+use rail_store::import::{ImportOptions, path_key, whole_file_batch};
+use rail_store::{
+    FileImport, ImportBatch, ImportOutcome, PreparedHand, Store, background, import_file,
+};
+use rusqlite::Connection;
+
+use common::{
+    PARSED_AT, StatsSnapshot, assert_integrity, corpus_file, scratch_dir, stats_snapshot,
+};
+
+/// The repo's AoF fixtures and their hands (36-38).
+const AOF_FILES: [(&str, u32); 3] = [
+    (
+        "fixtures/samples/ggpoker/36-pokercraft-cash-aof-GG20261205-1533 - AFHPurple10 - 0.25 - 0.5 - 4max.txt",
+        3,
+    ),
+    (
+        "fixtures/samples/ggpoker/37-pokercraft-cash-aof-GG20261205-1533 - AFHPurple37 - 0.25 - 0.5 - 4max.txt",
+        5,
+    ),
+    (
+        "fixtures/samples/ggpoker/38-pokercraft-cash-aof-GG20261205-1334 - AFHSilver5 - 1 - 2 - 4max.txt",
+        4,
+    ),
+];
+
+/// Normal hands beside them: two GG Rush & Cash files and a generic one.
+const OTHER_FILES: [&str; 3] = [
+    "fixtures/samples/ggpoker/01-repo-cash-rushcash-GG20260217-0405 - NLHPurple70 - 0.25 - 0.5 - 6max.txt",
+    "fixtures/samples/ggpoker/02-repo-cash-rushcash-GG20260217-0406 - NLHPurple6 - 0.25 - 0.5 - 6max.txt",
+    "fixtures/samples/ggpoker/34-fpdb3-cash-nlh-cash-6max.txt",
+];
+
+/// The tables that hold the normal tracking's rows of a hand.
+const TRACKING_TABLES: [&str; 8] = [
+    "hands",
+    "outbox",
+    "hand_stats",
+    "seat_stats",
+    "hand_list",
+    "player_hands",
+    "ev_rows",
+    "ev_pending",
+];
+
+fn options(source_id: Option<i64>) -> ImportOptions {
+    ImportOptions {
+        parsed_at: Some(PARSED_AT.to_owned()),
+        source_id,
+    }
+}
+
+fn count(conn: &Connection, sql: &str) -> i64 {
+    conn.query_row(sql, [], |row| row.get(0)).expect(sql)
+}
+
+fn drain(store: &Store) -> background::Drained {
+    background::drain(store.reader(), &store.writer().expect("writer")).expect("drain")
+}
+
+fn imported(result: FileImport) -> ImportOutcome {
+    match result {
+        FileImport::Imported(outcome) => outcome,
+        other => panic!("expected an import, got {other:?}"),
+    }
+}
+
+/// The hands and decisions of the committed golden (`rail_aof::hh`'s parity).
+fn golden_counts() -> (i64, i64) {
+    let path = common::repo_root().join("core/rail-aof/tests/hh/fixtures.json");
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("golden")).expect("JSON");
+    let hands = json["hands"].as_array().expect("hands");
+    let decisions: usize = hands
+        .iter()
+        .map(|hand| hand["decisions"].as_array().expect("decisions").len())
+        .sum();
+    (
+        i64::try_from(hands.len()).expect("n"),
+        i64::try_from(decisions).expect("n"),
+    )
+}
+
+/// Every row of a table with a `hand_key` column, but the AoF tables and
+/// the tombstones, whose key is an AF hand's.
+fn af_keys_outside_aof(conn: &Connection) -> Vec<String> {
+    let tables: Vec<String> = conn
+        .prepare(
+            "SELECT m.name FROM sqlite_schema m
+             WHERE m.type = 'table'
+               AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'hand_key')
+               AND m.name NOT LIKE 'aof\\_%' ESCAPE '\\' AND m.name <> 'deleted_hands'",
+        )
+        .expect("prepare")
+        .query_map([], |row| row.get(0))
+        .expect("tables")
+        .collect::<Result<_, _>>()
+        .expect("names");
+    assert!(tables.len() > 10, "{tables:?}");
+    let mut found = Vec::new();
+    for table in tables {
+        let keys: Vec<String> = conn
+            .prepare(&format!("SELECT hand_key FROM {table}"))
+            .expect("prepare")
+            .query_map([], |row| row.get(0))
+            .expect("keys")
+            .collect::<Result<_, _>>()
+            .expect("rows");
+        found.extend(
+            keys.into_iter()
+                .filter(|key| is_aof_key(key))
+                .map(|key| format!("{table}: {key}")),
+        );
+    }
+    found
+}
+
+/// `aof_decisions` as text (`table_rows` reads no REAL column).
+fn decision_rows(conn: &Connection) -> Vec<String> {
+    conn.prepare(
+        "SELECT hand_key || '|' || ord || '|' || node || '|' || coalesce(position, '-') || '|' ||
+                player || '|' || coalesce(class, '-') || '|' || act || '|' ||
+                printf('%.6f', eff_bb) || '|' || on_tree
+         FROM aof_decisions ORDER BY hand_key, ord",
+    )
+    .expect("prepare")
+    .query_map([], |row| row.get(0))
+    .expect("rows")
+    .collect::<Result<_, _>>()
+    .expect("text")
+}
+
+fn assert_tracking_empty(conn: &Connection) {
+    for table in TRACKING_TABLES {
+        assert_eq!(
+            count(conn, &format!("SELECT count(*) FROM {table}")),
+            0,
+            "{table}"
+        );
+    }
+    assert_eq!(stats_snapshot(conn), StatsSnapshot::default());
+}
+
+/// `path` read as a build before version 35 read it: its AF hands go to
+/// `hands`. With `relabel`, the first of them as the generic reader names
+/// it (`standard:AF...`).
+fn old_build_batch(path: &Path, source_id: Option<i64>, relabel: bool) -> ImportBatch {
+    let mut batch = whole_file_batch(path, &options(source_id)).expect("read");
+    for (i, aof) in std::mem::take(&mut batch.aof).into_iter().enumerate() {
+        let json = decompress_phf(&aof.phf_zstd, aof.phf_size).expect("PHF");
+        let mut hand: PhfHand = serde_json::from_str(&json).expect("parse");
+        if relabel && i == 0 {
+            "standard".clone_into(&mut hand.meta.site_id);
+        }
+        batch
+            .hands
+            .push(PreparedHand::from_phf(&hand).expect("prepare"));
+    }
+    batch
+}
+
+/// A store with the normal files only, drained: what a store without AF
+/// hands holds.
+fn clean_store(name: &str) -> (Store, PathBuf) {
+    let path = scratch_dir(name).join("rail.db");
+    let store = Store::open(&path).expect("open");
+    let source = store
+        .add_source(&path_key(&common::repo_root()), true, None)
+        .expect("folder");
+    for file in OTHER_FILES {
+        import_file(&store, &corpus_file(file), &options(Some(source))).expect("import");
+    }
+    drain(&store);
+    (store, path)
+}
+
+#[test]
+fn an_aof_file_goes_to_the_aof_tables_only() {
+    let path = scratch_dir("aof-only").join("rail.db");
+    let store = Store::open(&path).expect("open");
+    let conn = Connection::open(&path).expect("open");
+    for (file, hands) in AOF_FILES {
+        let outcome =
+            imported(import_file(&store, &corpus_file(file), &options(None)).expect("import"));
+        assert_eq!(
+            (outcome.inserted, outcome.duplicates, outcome.aof_inserted),
+            (0, 0, hands),
+            "{file}"
+        );
+        assert_eq!(outcome.aof_duplicates, 0);
+        assert_eq!(outcome.quarantined, 0, "{file}");
+    }
+    drain(&store);
+    assert_tracking_empty(&conn);
+    assert_eq!(af_keys_outside_aof(&conn), Vec::<String>::new());
+    assert_integrity(&conn);
+    // The files are read to their end, with no hand counted for the folder.
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM files WHERE read_offset = size AND hands = 0"
+        ),
+        3
+    );
+
+    let (hands, decisions) = golden_counts();
+    let status = store.reader().aof_status().expect("status");
+    assert_eq!(
+        (status.hands, status.decisions),
+        (
+            u64::try_from(hands).expect("n"),
+            u64::try_from(decisions).expect("n")
+        )
+    );
+    assert!(status.on_tree > 0 && status.on_tree <= status.decisions);
+    assert!(status.moved_at.is_some(), "nothing to move: marked done");
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM aof_hands WHERE hand_key NOT GLOB 'ggpoker:AF[0-9]*'"
+        ),
+        0
+    );
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM aof_hands WHERE file_id IS NULL"
+        ),
+        0
+    );
+
+    // One hand's facts, as `rail_aof::hh` derives them (hh_parity.rs).
+    let key = "ggpoker:AF1398802403";
+    let row = store
+        .reader()
+        .aof_hands(100)
+        .expect("hands")
+        .into_iter()
+        .find(|row| row.hand_key == key)
+        .expect("the hand");
+    assert_eq!(row.hero_position.as_deref(), Some("BTN"));
+    assert_eq!((row.hero_net, row.hero_contributed), (Some(800), Some(400)));
+    assert_eq!((row.players, row.currency.as_str()), (4, "USD"));
+    let nodes: Vec<String> = store
+        .reader()
+        .aof_decisions(key)
+        .expect("decisions")
+        .into_iter()
+        .map(|d| d.node)
+        .collect();
+    assert_eq!(nodes, ["", "F", "FJ", "FJJ"]);
+    let phf = store.reader().aof_phf(key).expect("phf").expect("stored");
+    let hand: PhfHand = serde_json::from_str(&phf).expect("PHF");
+    assert_eq!(hand.meta.hand_id, "AF1398802403");
+    store.close();
+}
+
+#[test]
+fn a_mixed_file_splits() {
+    let dir = scratch_dir("aof-mixed");
+    let mixed = dir.join("mixed.txt");
+    let aof = std::fs::read_to_string(corpus_file(AOF_FILES[0].0)).expect("read");
+    let cash = std::fs::read_to_string(corpus_file(OTHER_FILES[0])).expect("read");
+    std::fs::write(&mixed, format!("{aof}\n\n\n{cash}")).expect("write");
+
+    let alone = Store::open(dir.join("alone.db")).expect("open");
+    let cash_only = imported(
+        import_file(&alone, &corpus_file(OTHER_FILES[0]), &options(None)).expect("import"),
+    );
+    assert!(cash_only.inserted > 50);
+
+    let path = dir.join("rail.db");
+    let store = Store::open(&path).expect("open");
+    let conn = Connection::open(&path).expect("open");
+    let outcome = imported(import_file(&store, &mixed, &options(None)).expect("import"));
+    assert_eq!(
+        (outcome.inserted, outcome.aof_inserted, outcome.quarantined),
+        (cash_only.inserted, AOF_FILES[0].1, 0)
+    );
+    drain(&store);
+    drain(&alone);
+    assert_eq!(af_keys_outside_aof(&conn), Vec::<String>::new());
+    assert_eq!(
+        count(&conn, "SELECT count(*) FROM outbox"),
+        i64::from(cash_only.inserted)
+    );
+    assert_eq!(
+        count(&conn, "SELECT hands FROM files"),
+        i64::from(cash_only.inserted)
+    );
+    assert_integrity(&conn);
+    let alone_conn = Connection::open(dir.join("alone.db")).expect("open");
+    assert_eq!(stats_snapshot(&conn), stats_snapshot(&alone_conn));
+    store.close();
+    alone.close();
+}
+
+#[test]
+fn reading_aof_hands_again_changes_nothing() {
+    let dir = scratch_dir("aof-again");
+    let path = dir.join("rail.db");
+    let store = Store::open(&path).expect("open");
+    let conn = Connection::open(&path).expect("open");
+    let (file, hands) = AOF_FILES[1];
+    imported(import_file(&store, &corpus_file(file), &options(None)).expect("import"));
+    let before = common::table_rows(&conn, "aof_hands");
+    let decisions = decision_rows(&conn);
+
+    // The same file read again from the start, and a copy under another name.
+    let again = store
+        .import(whole_file_batch(&corpus_file(file), &options(None)).expect("read"))
+        .expect("import");
+    let copy = dir.join("copy.txt");
+    std::fs::copy(corpus_file(file), &copy).expect("copy");
+    let copied = imported(import_file(&store, &copy, &options(None)).expect("import"));
+    for outcome in [again, copied] {
+        assert_eq!(
+            (
+                outcome.inserted,
+                outcome.aof_inserted,
+                outcome.aof_duplicates
+            ),
+            (0, 0, hands)
+        );
+    }
+    assert_eq!(common::table_rows(&conn, "aof_hands"), before);
+    assert_eq!(decision_rows(&conn), decisions);
+    drain(&store);
+    assert_tracking_empty(&conn);
+    store.close();
+}
+
+#[test]
+fn the_af_hands_of_an_older_build_move_out_once() {
+    let (clean, clean_path) = clean_store("aof-move-clean");
+    let path = scratch_dir("aof-move").join("rail.db");
+    let store = Store::open(&path).expect("open");
+    let conn = Connection::open(&path).expect("open");
+    let writer = store.writer().expect("writer");
+    // An older build: no move, and the AF hands imported, counted, indexed
+    // and evaluated like any other.
+    writer.set_kv(KV_MOVED_AT, "1").expect("kv");
+    let source = store
+        .add_source(&path_key(&common::repo_root()), true, None)
+        .expect("folder");
+    for (i, (file, hands)) in AOF_FILES.iter().enumerate() {
+        let outcome = store
+            .import(old_build_batch(&corpus_file(file), Some(source), i == 0))
+            .expect("import");
+        assert_eq!((outcome.inserted, outcome.aof_inserted), (*hands, 0));
+    }
+    for file in OTHER_FILES {
+        import_file(&store, &corpus_file(file), &options(Some(source))).expect("import");
+    }
+    let note_key = "ggpoker:AF1398802403".to_owned();
+    writer
+        .write(move |tx| rail_store::hand_list::set_note(tx, &note_key, "a note", 5))
+        .expect("note");
+    drain(&store);
+    let (hands, decisions) = golden_counts();
+    assert!(af_keys_outside_aof(&conn).len() > 12);
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM hands WHERE hand_key GLOB '*:AF[0-9]*'"
+        ),
+        hands
+    );
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM hands WHERE hand_key GLOB 'standard:AF[0-9]*'"
+        ),
+        1
+    );
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_hands"), 0);
+    assert_ne!(
+        stats_snapshot(&conn),
+        stats_snapshot(&Connection::open(&clean_path).expect("open"))
+    );
+
+    // This build: the background pass moves them first.
+    writer.delete_kv(KV_MOVED_AT).expect("kv");
+    let drained = drain(&store);
+    assert_eq!(drained.moved, usize::try_from(hands).expect("n"));
+    assert_eq!(af_keys_outside_aof(&conn), Vec::<String>::new());
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_hands"), hands);
+    assert_eq!(
+        count(&conn, "SELECT count(*) FROM aof_decisions"),
+        decisions
+    );
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM aof_hands WHERE hand_key NOT GLOB 'ggpoker:AF[0-9]*'"
+        ),
+        0
+    );
+    // The delivering file and the import time stay with each hand.
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM aof_hands WHERE file_id IS NULL"
+        ),
+        0
+    );
+    // Deleted through the delete path: the account's copy is owed it.
+    assert_eq!(
+        count(&conn, "SELECT count(*) FROM deleted_hands WHERE server = 1"),
+        hands
+    );
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM deleted_hands WHERE hand_key GLOB 'standard:AF[0-9]*'"
+        ),
+        1
+    );
+    assert_eq!(count(&conn, "SELECT count(*) FROM hand_notes"), 0);
+    assert_integrity(&conn);
+    let clean_conn = Connection::open(&clean_path).expect("open");
+    assert_eq!(stats_snapshot(&conn), stats_snapshot(&clean_conn));
+    assert_eq!(
+        count(&conn, "SELECT count(*) FROM hands"),
+        count(&clean_conn, "SELECT count(*) FROM hands")
+    );
+    assert!(
+        store
+            .reader()
+            .aof_status()
+            .expect("status")
+            .moved_at
+            .is_some()
+    );
+
+    // Once: nothing moves again.
+    assert_eq!(writer.move_aof_hands().expect("move"), Moved::default());
+    assert_eq!(drain(&store).moved, 0);
+
+    // An AF file still imports into the AoF tables after the move: the
+    // tombstones are the normal tracking's, not consulted here.
+    writer
+        .write(|tx| {
+            tx.execute("DELETE FROM aof_hands", [])?;
+            Ok(())
+        })
+        .expect("empty the AoF tables");
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_decisions"), 0);
+    let kept = count(&conn, "SELECT count(*) FROM hands");
+    for (file, hands) in AOF_FILES {
+        let outcome = store
+            .import(whole_file_batch(&corpus_file(file), &options(Some(source))).expect("read"))
+            .expect("import");
+        assert_eq!(
+            (outcome.inserted, outcome.duplicates, outcome.aof_inserted),
+            (0, 0, hands),
+            "{file}"
+        );
+    }
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_hands"), hands);
+    assert_eq!(
+        count(&conn, "SELECT count(*) FROM aof_decisions"),
+        decisions
+    );
+    assert_eq!(count(&conn, "SELECT count(*) FROM hands"), kept);
+    drain(&store);
+    assert_eq!(af_keys_outside_aof(&conn), Vec::<String>::new());
+    assert_integrity(&conn);
+    assert_eq!(stats_snapshot(&conn), stats_snapshot(&clean_conn));
+    drop(writer);
+    store.close();
+    clean.close();
+}
+
+#[test]
+fn the_pull_leaves_af_hands_alone() {
+    let dir = scratch_dir("aof-pull");
+    let batch = old_build_batch(&corpus_file(AOF_FILES[2].0), None, false);
+    let keys: Vec<String> = batch.hands.iter().map(|h| h.hand_key.clone()).collect();
+    assert_eq!(keys.len(), 4);
+    let path = dir.join("rail.db");
+    let store = Store::open(&path).expect("open");
+    let conn = Connection::open(&path).expect("open");
+    assert_eq!(
+        store.reader().hands_present(&keys).expect("present").len(),
+        4,
+        "never fetched"
+    );
+    let outcome = store
+        .writer()
+        .expect("writer")
+        .import_pulled(
+            batch.hands,
+            Some(("sync.pull.u".into(), "c1".into())),
+            rail_store::time::now_ms(),
+        )
+        .expect("pull");
+    assert_eq!((outcome.inserted, outcome.present), (0, 4));
+    drain(&store);
+    assert_tracking_empty(&conn);
+    store.close();
+}

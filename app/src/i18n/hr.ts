@@ -206,6 +206,7 @@ export const hr: Dict = {
     nothingFound: "Tamo nema povijesti ruku.",
     inserted: (count) => `${n(count)} ${plural(count, "nova ruka", "nove ruke", "novih ruku")}`,
     duplicates: (count) => `${ruku(count)} već u Railu`,
+    aof: (count) => `${ruku(count)} All-in or Fold, odvojeno`,
     refused: (count) => `${n(count)} ${plural(count, "odbijena", "odbijene", "odbijenih")}`,
     unrecognized: (count) => `${datoteka(count)} ${plural(count, "nije prepoznata", "nisu prepoznate", "nije prepoznato")}`,
     unreadable: (count) => `${n(count)} ${plural(count, "putanja se ne može", "putanje se ne mogu", "putanja se ne može")} pročitati`,

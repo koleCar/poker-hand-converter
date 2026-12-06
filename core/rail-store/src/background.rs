@@ -1,6 +1,9 @@
 //! The background statistics pass (docs/RAIL-PLAN.md R2.3, R2.11): one
 //! low-priority thread that, a step at a time,
 //!
+//! 0. moves the GG All-in or Fold hands an earlier build stored in `hands`
+//!    to the AoF tables, once (store version 35, [`crate::aof::move_step`]:
+//!    a page a transaction until none is left, then never again);
 //! 1. writes the opponents of the hands imported since it last did to
 //!    `player_hands` (R2.7c, the Players screen's "hands with this player"),
 //!    [`INDEX_PAGE`] hands a transaction, sorted - the import leaves them,
@@ -163,6 +166,8 @@ impl Shared {
 /// What one step did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// All-in or Fold hands moved out of `hands` ([`crate::aof::move_step`]).
+    Moved(usize),
     /// A page of a recompute's rows job: hands gone through (0: its end -
     /// the swap, or new hands to go through first).
     Rebuilt(usize),
@@ -237,6 +242,11 @@ fn ev_step(reader: &Reader, writer: &WriterHandle) -> Result<Option<(usize, Dura
 /// allows (no tables open) - a page of a recompute's rows job (R2.11,
 /// [`crate::recompute`]), a page of EV rows, a page of a recompute's EV job.
 pub fn step(reader: &Reader, writer: &WriterHandle, heavy: bool) -> Result<Step> {
+    // First: an AF hand still in `hands` would be indexed, counted and
+    // evaluated (a preflop all-in, the costliest EV) by the steps below.
+    if let Some(n) = crate::aof::move_step(reader, writer)? {
+        return Ok(Step::Moved(n));
+    }
     let indexed = writer.write(|tx| crate::stats::index_players(tx, INDEX_PAGE))?;
     if indexed > 0 {
         return Ok(Step::Indexed(indexed));
@@ -271,6 +281,8 @@ pub fn step(reader: &Reader, writer: &WriterHandle, heavy: bool) -> Result<Step>
 /// What [`drain`] did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Drained {
+    /// All-in or Fold hands moved out of `hands`.
+    pub moved: usize,
     pub rebuilt: usize,
     pub indexed: usize,
     /// Hands counted for the user's own statistics.
@@ -292,6 +304,7 @@ pub fn drain(reader: &Reader, writer: &WriterHandle) -> Result<Drained> {
     let mut drained = Drained::default();
     loop {
         match step(reader, writer, true)? {
+            Step::Moved(n) => drained.moved += n,
             Step::Rebuilt(n) => drained.rebuilt += n,
             Step::Indexed(n) => drained.indexed += n,
             Step::Counted(n) => drained.counted += n,
@@ -502,7 +515,13 @@ fn run(shared: &Shared, reader: &Reader, writer: &WriterHandle) {
                 shared.status().last_error = None;
                 refresh(shared, reader, Activity::Indexing);
             }
-            Ok(Step::Counted(_) | Step::Checked(_) | Step::Pooled(_) | Step::Stacked(_)) => {
+            Ok(
+                Step::Moved(_)
+                | Step::Counted(_)
+                | Step::Checked(_)
+                | Step::Pooled(_)
+                | Step::Stacked(_),
+            ) => {
                 shared.status().last_error = None;
                 refresh(shared, reader, Activity::Counting);
             }

@@ -1807,6 +1807,8 @@ export interface ManualImportStatus {
   inserted: number;
   /** Hands the store already had. */
   duplicates: number;
+  /** GG All-in or Fold hands, stored apart from the normal tracking (not in `inserted`). */
+  aof: number;
   /** Hands refused (quarantine). */
   refused: number;
   /** Files no parser reads. */

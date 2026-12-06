@@ -13,6 +13,7 @@ use rail_core::unrecognized::Unrecognized;
 use rail_equity::EvRow;
 use rail_stats::{Segment, SiteAnonymization, StatsRow};
 
+use crate::aof::PreparedAof;
 use crate::error::{Error, Result};
 use crate::stats::{SeatValues, encode_seat};
 
@@ -338,6 +339,9 @@ impl From<&Unrecognized> for UnrecognizedFile {
 pub struct ImportBatch {
     pub file: FileState,
     pub hands: Vec<PreparedHand>,
+    /// GG All-in or Fold hands (store version 35, docs/AOF-TRACKER.md §2):
+    /// split off from `hands`, stored in the `aof_*` tables only.
+    pub aof: Vec<PreparedAof>,
     pub refusals: Vec<Refusal>,
     pub unrecognized: Option<UnrecognizedFile>,
 }
@@ -349,6 +353,11 @@ impl ImportBatch {
     /// The file-level `unknown-site` refusal of a file no parser claims is
     /// not quarantined: the file goes to the registry (`unsupported`)
     /// instead, which holds its fingerprint and anonymised header.
+    ///
+    /// A GG All-in or Fold hand ([`crate::aof::is_aof`]) goes to `aof`,
+    /// never to `hands`: the normal tracking (statistics, the lists, the
+    /// sync) never sees it. Every import goes through here - the watcher's
+    /// reads, the Import screen's (the same reader), [`crate::import_file`].
     pub fn from_conversion(mut file: FileState, conversion: &FileConversion) -> Result<Self> {
         file.encoding = Some(conversion.encoding.label().to_owned());
         file.site = conversion
@@ -357,6 +366,7 @@ impl ImportBatch {
             .map(|candidate| candidate.parser.clone());
         file.last_error = None;
         let mut hands = Vec::new();
+        let mut aof = Vec::new();
         let mut refusals = Vec::new();
         if let Some(problem) = conversion.problem {
             file.last_error = Some(format!("not readable as text: {problem}"));
@@ -367,7 +377,11 @@ impl ImportBatch {
             Some(Ok(result)) => {
                 hands.reserve(result.hands.len());
                 for converted in &result.hands {
-                    hands.push(PreparedHand::from_phf(&converted.hand)?);
+                    if crate::aof::is_aof(&converted.hand) {
+                        aof.push(PreparedAof::from_phf(&converted.hand)?);
+                    } else {
+                        hands.push(PreparedHand::from_phf(&converted.hand)?);
+                    }
                 }
                 refusals.extend(
                     result
@@ -383,6 +397,7 @@ impl ImportBatch {
         Ok(Self {
             file,
             hands,
+            aof,
             refusals,
             unrecognized: conversion.unrecognized.as_ref().map(UnrecognizedFile::from),
         })
@@ -398,6 +413,11 @@ pub struct ImportOutcome {
     pub inserted: u32,
     /// Hands the store already had (dedupe by `hand_key`).
     pub duplicates: u32,
+    /// GG All-in or Fold hands stored in the `aof_*` tables by this batch
+    /// (version 35): not in `inserted`, not in `hands`, never synced.
+    pub aof_inserted: u32,
+    /// All-in or Fold hands the AoF tables already had.
+    pub aof_duplicates: u32,
     /// Refusals written or refreshed in `quarantine`.
     pub quarantined: u32,
     /// The file went to the unsupported-format registry.

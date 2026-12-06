@@ -12,7 +12,8 @@
 // hero's `handEvRow` (lib/equity) - what the web stores in `hand_stats` and
 // `hand_stats_ev`. The hands are the store's: every file in the store tests'
 // order (sorted by path, component by component, as Rust sorts paths), the
-// first copy of each `hand_key` kept, as the store keeps it.
+// first copy of each `hand_key` kept, as the store keeps it, GG All-in or Fold
+// hands left out (store version 35 keeps them apart).
 //
 // The web's SQL is restated here over those rows, clause by clause (the
 // migration a rule comes from is named beside it):
@@ -119,6 +120,9 @@ for (const file of walk(STATS_FULL, STATS_FULL, []).sort(pathOrder)) {
     const rows = hand.rows;
     if (rows.length === 0) throw new Error(`${file}: a hand without rows; its key would still be taken in the store`);
     const key = rows[0].hand_key;
+    // Store version 35: the desktop keeps GG All-in or Fold hands in its
+    // AoF tables, out of `hands` and every report (the web still counts them).
+    if (/^(ggpoker|standard):AF[0-9]+$/.test(key)) return;
     if (seen.has(key)) {
       duplicates += 1;
       return;

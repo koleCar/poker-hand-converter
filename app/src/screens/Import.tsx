@@ -173,6 +173,7 @@ function Counts({ status }: { status: ManualImportStatus }) {
     <ul className={styles.counts}>
       <li className={status.inserted > 0 ? styles.positive : undefined}>{m.inserted(status.inserted)}</li>
       {status.duplicates > 0 && <li>{m.duplicates(status.duplicates)}</li>}
+      {status.aof > 0 && <li>{m.aof(status.aof)}</li>}
       {status.refused > 0 && <li className={styles.negative}>{m.refused(status.refused)}</li>}
       {status.unrecognized > 0 && <li>{m.unrecognized(status.unrecognized)}</li>}
       {status.errorCount > 0 && <li className={styles.negative}>{m.unreadable(status.errorCount)}</li>}

@@ -43,6 +43,9 @@
 //! - **Nodelocks** ([`node_locks`], docs/NODELOCK.md §3, §7.5): the
 //!   user's locked solves and their tree (folders, locks built on locks),
 //!   solved on this computer and kept here only (never synced).
+//! - **All-in or Fold** ([`aof`], docs/AOF-TRACKER.md §2-§3): GG's AoF
+//!   hands, split off at import into their own tables and kept here only
+//!   (never synced, never in `hands` or the statistics).
 //!
 //! The schema is documented table by table in `SCHEMA.md`.
 
@@ -52,6 +55,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, params};
 
 pub mod analysis;
+pub mod aof;
 pub mod background;
 pub mod batch;
 pub mod checker;
@@ -89,6 +93,7 @@ pub use analysis::{
     AnalysisCounts, ChartSetRow, DecisionRowIn, HandAnalysisIn, MonthCounts, PendingCursor,
     PendingHand, PreflopFields, SaveOutcome, VillainCounters,
 };
+pub use aof::{AofDecisionRow, AofHandRow, AofStatus, PreparedAof, PreparedDecision};
 pub use background::{Activity, StatsWorker, WorkerStatus};
 pub use batch::{
     EvPlan, FileState, ImportBatch, ImportOutcome, ListFacts, PreparedHand, PreparedSeat,

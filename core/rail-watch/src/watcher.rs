@@ -348,6 +348,9 @@ pub enum WatchEvent {
         inserted: u32,
         duplicates: u32,
         quarantined: u32,
+        /// GG All-in or Fold hands stored in the AoF tables (store version
+        /// 35): not in `inserted`, never in `hands`, the HUD or the sync.
+        aof: u32,
         from: u64,
         to: u64,
         /// (R3.7) When the watcher first noticed the change this commit
@@ -2083,11 +2086,12 @@ impl Coordinator {
                 } = polled
                 {
                     log::debug!(
-                        "{}: {from}..{to}, {} new, {} known, {} refused",
+                        "{}: {from}..{to}, {} new, {} known, {} refused, {} All-in or Fold",
                         path.display(),
                         outcome.inserted,
                         outcome.duplicates,
-                        outcome.quarantined
+                        outcome.quarantined,
+                        outcome.aof_inserted
                     );
                     inserted = outcome.inserted;
                     committed_to = Some(to);
@@ -2098,6 +2102,7 @@ impl Coordinator {
                         inserted: outcome.inserted,
                         duplicates: outcome.duplicates,
                         quarantined: outcome.quarantined,
+                        aof: outcome.aof_inserted,
                         from,
                         to,
                         noticed_ms,
