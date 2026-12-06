@@ -21,6 +21,13 @@
  * spots from CO, 3-handed 6 from BTN; switching size starts again at its
  * first spot.
  *
+ * The jackpot field re-fits the shown table set to the AoF Jackpot pool
+ * entered (Calculate): the two solved points of the set's jackpot grid
+ * around it (`jackpotGrid`, `bracket`) blended (`blendSets`), every range,
+ * EV and bonus with them. A blank field goes back to the set itself; a pool
+ * outside the grid takes its nearest end and says so. The pool is kept in
+ * this browser.
+ *
  * The rows come from `aof_tables` under its RLS: no rows means the caller is
  * no admin ("Admins only"), as does a refusal. A table set's document loads
  * when it is picked, and stays loaded.
@@ -40,12 +47,16 @@ import { AofSummary } from "./AofSummary";
 import { useAofFormat } from "./format";
 import {
   AOF_VIEWS,
+  blendSets,
+  bracket,
   cellValues,
   heatBackground,
   mixBackground,
   scaleOf,
+  jackpotGrid,
   lineStep,
   optimalSets,
+  parseJackpot,
   rowSpots,
   spotInRow,
   spotOrder,
@@ -58,6 +69,27 @@ import styles from "./aof.module.css";
 
 type RowsLoad = { status: "loading" } | { status: "ready"; rows: AofRow[] } | { status: "error"; denied: boolean; reason: string };
 type SetLoad = { status: "loading" } | { status: "ready"; set: AofTableSet | null } | { status: "error"; denied: boolean; reason: string };
+
+/** Where this browser keeps the jackpot entered. */
+const JACKPOT_KEY = "rail.admin.aof.jackpot";
+
+function storedJackpot(): number | null {
+  try {
+    const value = Number(window.localStorage.getItem(JACKPOT_KEY));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeJackpot(value: number | null) {
+  try {
+    if (value === null) window.localStorage.removeItem(JACKPOT_KEY);
+    else window.localStorage.setItem(JACKPOT_KEY, String(value));
+  } catch {
+    // Private mode: the pool lasts until the page closes.
+  }
+}
 
 const failure = (error: unknown) => ({
   status: "error" as const,
@@ -142,10 +174,48 @@ function AofBody({ rows }: { rows: AofRow[] }) {
   const [hovered, setHovered] = useState<number | null>(null);
   const [nudge, setNudge] = useState(0);
   const [sheet, setSheet] = useState(false);
-  const docs = useTableSets([setId]);
-  const loadA = docs.get(setId);
-  const setA = loadA?.status === "ready" ? loadA.set : null;
+  // AofBody mounts only once the rows have loaded in the browser, so localStorage is there.
+  const [jackpot, setJackpot] = useState<number | null>(storedJackpot);
+  const [jackpotText, setJackpotText] = useState(() => (jackpot === null ? "" : String(jackpot)));
+  const [jackpotBad, setJackpotBad] = useState(false);
   const row = sets.find((entry) => entry.id === setId) ?? null;
+  const currency = row?.stake?.currency ?? null;
+  const grid = jackpotGrid(rows, setId);
+  const fit = jackpot !== null ? bracket(grid, jackpot) : null;
+  const docs = useTableSets([setId, fit?.low.id ?? null, fit?.high.id ?? null]);
+  const loadBase = docs.get(setId);
+  const loadLow = fit ? docs.get(fit.low.id) : null;
+  const loadHigh = fit ? docs.get(fit.high.id) : null;
+  // With a jackpot: the grid's blend, loading until both points are; else the set itself.
+  const loadA: SetLoad | null = !fit
+    ? loadBase
+    : loadLow?.status === "error"
+      ? loadLow
+      : loadHigh?.status === "error"
+        ? loadHigh
+        : loadLow?.status === "ready" && loadHigh?.status === "ready"
+          ? { status: "ready", set: null }
+          : { status: "loading" };
+  const lowSet = loadLow?.status === "ready" ? loadLow.set : null;
+  const highSet = loadHigh?.status === "ready" ? loadHigh.set : null;
+  const blended =
+    fit && jackpot !== null && lowSet && highSet
+      ? blendSets(lowSet, highSet, fit.weight, t.jackpot.label(fmt.money(jackpot, currency)))
+      : null;
+  const setA = fit ? blended : loadBase?.status === "ready" ? loadBase.set : null;
+  const failedId = fit ? (loadLow?.status === "error" ? fit.low.id : fit.high.id) : setId;
+
+  const calculate = () => {
+    const value = parseJackpot(jackpotText);
+    if (value === null && jackpotText.trim() !== "") {
+      setJackpotBad(true);
+      return;
+    }
+    setJackpotBad(false);
+    setJackpot(value);
+    storeJackpot(value);
+    if (value !== null) setJackpotText(fmt.money(value, currency));
+  };
 
   const pickSet = (next: string) => {
     if (next === setId) return;
@@ -240,6 +310,33 @@ function AofBody({ rows }: { rows: AofRow[] }) {
               ))}
             </div>
           ) : null}
+          {grid.length > 0 ? (
+            <form
+              className={styles.jackpot}
+              onSubmit={(event) => {
+                event.preventDefault();
+                calculate();
+              }}
+            >
+              <input
+                className={jackpotBad ? `${styles.jackpotInput} ${styles.jackpotBad}` : styles.jackpotInput}
+                type="text"
+                inputMode="decimal"
+                value={jackpotText}
+                placeholder={t.jackpot.placeholder}
+                aria-label={t.jackpot.field}
+                aria-invalid={jackpotBad}
+                title={t.jackpot.title(fmt.money(grid[0].poolUsd, currency), fmt.money(grid[grid.length - 1].poolUsd, currency))}
+                onChange={(event) => {
+                  setJackpotText(event.target.value);
+                  setJackpotBad(false);
+                }}
+              />
+              <button type="submit" className={styles.jackpotButton}>
+                {t.jackpot.calculate}
+              </button>
+            </form>
+          ) : null}
           <div className={adminStyles.segmented} role="group" aria-label={t.view}>
             {AOF_VIEWS.map((option) => (
               <button
@@ -258,9 +355,19 @@ function AofBody({ rows }: { rows: AofRow[] }) {
       ) : (
         <p className={adminStyles.state}>{t.noOptimal}</p>
       )}
+      {jackpotBad ? <p className={styles.jackpotNote}>{t.jackpot.invalid}</p> : null}
+      {fit?.clamped && jackpot !== null ? (
+        <p className={styles.jackpotNote}>
+          {t.jackpot.clamped(
+            fmt.money(grid[0].poolUsd, currency),
+            fmt.money(grid[grid.length - 1].poolUsd, currency),
+            fmt.money(fit.low.poolUsd, currency),
+          )}
+        </p>
+      ) : null}
 
-      {loadA === null ? null : loadA.status === "error" && setId ? (
-        <AdminError denied={loadA.denied} reason={loadA.reason} onRetry={() => docs.retry(setId)} />
+      {loadA === null ? null : loadA.status === "error" && failedId ? (
+        <AdminError denied={loadA.denied} reason={loadA.reason} onRetry={() => docs.retry(failedId)} />
       ) : loadA.status === "loading" ? (
         <RailLoader label={admin.loading} />
       ) : setA === null ? (

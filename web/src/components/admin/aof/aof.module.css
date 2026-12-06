@@ -17,6 +17,59 @@
   gap: var(--space-3);
 }
 
+/* The AoF Jackpot pool and Calculate: one control, the field then the button. */
+.jackpot {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background: var(--surface-sunken);
+  padding: var(--space-0-5);
+  gap: var(--space-0-5);
+}
+
+.jackpotInput {
+  inline-size: 11ch;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-1);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.jackpotInput:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.jackpotBad {
+  border-color: var(--loss-fg);
+}
+
+.jackpotButton {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-1);
+  background: var(--accent-subtle);
+  color: var(--accent-on-subtle);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.jackpotButton:hover {
+  background: var(--accent-bg);
+}
+
+.jackpotNote {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
 /* The stake the page shows, e.g. $0.50/$1. */
 .level {
   color: var(--text-primary);

@@ -52,6 +52,12 @@ export function useAofFormat() {
       share: (value: number) => share.format(value),
       /** A cell's share, whole percents: "37%". */
       shareShort: (value: number) => shareShort.format(value),
+      /** A whole amount of money, e.g. a jackpot pool: "$650,000" (no currency: the number). */
+      money: (value: number, currency: string | null) =>
+        new Intl.NumberFormat(locale, {
+          ...(currency ? { style: "currency", currency, currencyDisplay: "narrowSymbol" } : {}),
+          maximumFractionDigits: 0,
+        }).format(value),
       /** A stake's blinds, cents only where there are any: "$0.50/$1". */
       stake: (stake: AofStake) => {
         const blind = (value: number) =>

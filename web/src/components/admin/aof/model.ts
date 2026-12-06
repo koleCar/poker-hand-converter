@@ -5,7 +5,16 @@
  */
 
 import { CLASS_COUNT, combosOf } from "@rail/ui/charts/model";
-import { aofNodeIds, type AofHand, type AofNode, type AofRow, type AofStake } from "../../../lib/db/aof";
+import {
+  aofNodeIds,
+  type AofHand,
+  type AofNode,
+  type AofRow,
+  type AofStake,
+  type AofSummary,
+  type AofTableSet,
+  type PerSeat,
+} from "../../../lib/db/aof";
 import { rounded } from "./format";
 
 const sameStake = (x: AofStake | null, y: AofStake | null) =>
@@ -15,9 +24,13 @@ const sameStake = (x: AofStake | null, y: AofStake | null) =>
  * The table sets the page shows: our equilibrium (`source` "solve") at the
  * level we play, which is the stake of the newest one. One per table size,
  * the newest of that size, the largest size first. `rows` come newest first.
+ * The points of a jackpot grid (`grid`) are never offered: they only stand
+ * in for their base set once a jackpot is entered (`jackpotGrid`).
  */
 export function optimalSets(rows: readonly AofRow[]): AofRow[] {
-  const solved = rows.filter((row) => row.kind === "table" && row.source === "solve" && row.players !== null);
+  const solved = rows.filter(
+    (row) => row.kind === "table" && row.source === "solve" && row.players !== null && row.grid === null,
+  );
   const level = solved[0]?.stake ?? null;
   const bySize = new Map<number, AofRow>();
   for (const row of solved) {
@@ -168,4 +181,130 @@ export function lineStep(id: string, action: "fold" | "allIn" | "back", players:
   if (id.length >= players - 1) return null;
   const next = id + (action === "fold" ? "F" : "J");
   return aofNodeIds(players).includes(next) ? next : null;
+}
+
+/* ------------------------------------------------------------ jackpot grid */
+
+/**
+ * A jackpot pool as typed: "650000", "650,000", "650.000", "$650k", "1.2M".
+ * Null for anything else, or for nothing at all (a blank field clears it).
+ */
+export function parseJackpot(input: string): number | null {
+  let text = input.trim().toLowerCase().replace(/[\s$€£_]/g, "");
+  if (text === "") return null;
+  let scale = 1;
+  if (text.endsWith("k")) {
+    scale = 1e3;
+    text = text.slice(0, -1);
+  } else if (text.endsWith("m")) {
+    scale = 1e6;
+    text = text.slice(0, -1);
+  }
+  // Thousands grouped by commas or dots ("650,000", "1.200.000"); else a decimal point or comma.
+  if (/^\d{1,3}([.,]\d{3})+$/.test(text) && scale === 1) text = text.replace(/[.,]/g, "");
+  else text = text.replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(text)) return null;
+  const value = Number(text) * scale;
+  return Number.isFinite(value) && value > 0 ? Math.round(value) : null;
+}
+
+/** A solved point of a base set's jackpot grid. */
+export interface AofGridEntry {
+  id: string;
+  poolUsd: number;
+}
+
+/** The jackpot grid of `base`: its points, smallest pool first (one per pool, the newest). */
+export function jackpotGrid(rows: readonly AofRow[], base: string | null): AofGridEntry[] {
+  const byPool = new Map<number, AofGridEntry>();
+  for (const row of rows) {
+    if (row.kind !== "table" || row.grid === null || row.grid.base !== base || byPool.has(row.grid.poolUsd)) continue;
+    byPool.set(row.grid.poolUsd, { id: row.id, poolUsd: row.grid.poolUsd });
+  }
+  return [...byPool.values()].sort((x, y) => x.poolUsd - y.poolUsd);
+}
+
+/**
+ * The two grid points around `pool` and how far between them it lies
+ * (`weight` 0 at `low`, 1 at `high`). A pool outside the grid takes its
+ * nearest end (`clamped`). Null for an empty grid.
+ */
+export function bracket(
+  grid: readonly AofGridEntry[],
+  pool: number,
+): { low: AofGridEntry; high: AofGridEntry; weight: number; clamped: boolean } | null {
+  const first = grid[0];
+  const last = grid[grid.length - 1];
+  if (!first || !last) return null;
+  if (pool <= first.poolUsd) return { low: first, high: first, weight: 0, clamped: pool < first.poolUsd };
+  if (pool >= last.poolUsd) return { low: last, high: last, weight: 0, clamped: pool > last.poolUsd };
+  for (let i = 1; i < grid.length; i += 1) {
+    const high = grid[i];
+    const low = grid[i - 1];
+    if (pool <= high.poolUsd) return { low, high, weight: (pool - low.poolUsd) / (high.poolUsd - low.poolUsd), clamped: false };
+  }
+  return { low: last, high: last, weight: 0, clamped: false };
+}
+
+const lerp = (x: number, y: number, w: number) => x + (y - x) * w;
+const lerpOrNull = (x: number | null, y: number | null, w: number) => (x === null || y === null ? null : lerp(x, y, w));
+
+function lerpSeats(x: PerSeat | null, y: PerSeat | null, w: number): PerSeat | null {
+  if (!x || !y) return null;
+  const out: Record<string, number> = {};
+  for (const [seat, value] of Object.entries(x)) {
+    const other = y[seat];
+    if (other === undefined) return null;
+    out[seat] = lerp(value, other, w);
+  }
+  return out;
+}
+
+function lerpSummary(x: AofSummary | null, y: AofSummary | null, w: number): AofSummary | null {
+  if (!x || !y) return null;
+  const evBb = lerpSeats(x.evBb, y.evBb, w);
+  return evBb
+    ? {
+        evBb,
+        rakeBb: lerpOrNull(x.rakeBb, y.rakeBb, w),
+        bonusBb: lerpSeats(x.bonusBb, y.bonusBb, w),
+        rakebackBb: lerpSeats(x.rakebackBb, y.rakebackBb, w),
+      }
+    : null;
+}
+
+/**
+ * `low` and `high` blended at `weight` (0: `low`): every frequency, EV,
+ * bonus, reach and summary figure moved that far from `low` towards `high`.
+ * The jackpot pays in proportion to its pool, so between two solved pools
+ * the EVs move almost linearly and the frequencies change only at the few
+ * hands on the edge, which show as a mix. A spot or hand only one of them
+ * has keeps `low`'s.
+ */
+export function blendSets(low: AofTableSet, high: AofTableSet, weight: number, label: string): AofTableSet {
+  const w = Math.min(1, Math.max(0, weight));
+  if (low === high || w === 0) return { ...low, label };
+  const nodes = new Map<string, AofNode>();
+  for (const [id, a] of low.nodes) {
+    const b = high.nodes.get(id);
+    if (!b) {
+      nodes.set(id, a);
+      continue;
+    }
+    nodes.set(id, {
+      ...a,
+      reach: lerpOrNull(a.reach, b.reach, w),
+      hands: a.hands.map((x, cls) => {
+        const y = b.hands[cls];
+        if (!x || !y) return x;
+        return {
+          freq: Math.min(1, Math.max(0, lerp(x.freq, y.freq, w))),
+          evJ: lerp(x.evJ, y.evJ, w),
+          evF: lerp(x.evF, y.evF, w),
+          bonusJ: lerpOrNull(x.bonusJ, y.bonusJ, w),
+        };
+      }),
+    });
+  }
+  return { ...low, label, summary: lerpSummary(low.summary, high.summary, w), nodes };
 }

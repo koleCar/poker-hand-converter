@@ -163,6 +163,19 @@ export const adminEn = {
     size: (players: number) => (players >= 4 ? `${players}-max` : `${players}-handed`),
     /** No equilibrium of ours (`source` "solve") is stored. */
     noOptimal: "No optimal range stored yet.",
+    /** The AoF Jackpot field: the ranges re-fitted to the pool entered. */
+    jackpot: {
+      field: "AoF Jackpot pool",
+      placeholder: "Jackpot $",
+      /** The field's hover text: the pools solved. */
+      title: (low: string, high: string) => `AoF Jackpot pool; ranges and EVs re-fitted to it (solved from ${low} to ${high}). Empty: the table as stored.`,
+      calculate: "Calculate",
+      /** The shown table set's name with a jackpot entered. */
+      label: (pool: string) => `Jackpot ${pool}`,
+      invalid: "Enter the jackpot as a number, e.g. 650000 or 650k.",
+      /** A pool outside the grid: the nearest end is shown. */
+      clamped: (low: string, high: string, shown: string) => `Solved from ${low} to ${high}: showing ${shown}.`,
+    },
     view: "Show",
     views: { strategy: "Strategy", ev: "EV all-in", diff: "All-in − fold" },
     /** The spot matrix's name for screen readers. */

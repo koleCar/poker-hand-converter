@@ -6,8 +6,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { AofRow, AofStake } from "../../web/src/lib/db/aof";
-import { optimalSets } from "../../web/src/components/admin/aof/model";
+import type { AofHand, AofNode, AofRow, AofStake, AofTableSet } from "../../web/src/lib/db/aof";
+import { blendSets, bracket, jackpotGrid, optimalSets, parseJackpot } from "../../web/src/components/admin/aof/model";
 
 const nl50: AofStake = { sb: 0.25, bb: 0.5, currency: "USD" };
 const nl100: AofStake = { sb: 0.5, bb: 1, currency: "USD" };
@@ -19,6 +19,7 @@ const table = (id: string, players: number, source: string, stake: AofStake | nu
   players,
   source,
   stake,
+  grid: null,
   updatedAt,
 });
 
@@ -32,7 +33,16 @@ const rows: AofRow[] = [
   table("gtow-4max-8bb-chip", 4, "eval", null, "2026-12-05T16:06:37Z"),
   table("gtow-4max-8bb", 4, "gtow", nl50, "2026-12-05T16:06:37Z"),
   table("rail-4max-8bb-nl50-turtle", 4, "solve", nl50, "2026-12-05T16:06:37Z"),
-  { id: "rewards-nl100-gtow-mix54", kind: "rewards", label: "", players: null, source: null, stake: null, updatedAt: "2026-12-05T23:00:00Z" },
+  {
+    id: "rewards-nl100-gtow-mix54",
+    kind: "rewards",
+    label: "",
+    players: null,
+    source: null,
+    stake: null,
+    grid: null,
+    updatedAt: "2026-12-05T23:00:00Z",
+  },
 ];
 
 describe("optimalSets", () => {
@@ -52,5 +62,79 @@ describe("optimalSets", () => {
 
   it("is empty without an equilibrium of ours", () => {
     expect(optimalSets(rows.filter((row) => row.source !== "solve"))).toEqual([]);
+  });
+});
+
+const point = (base: string, poolUsd: number, players = 4): AofRow => ({
+  ...table(`${base}-jp${poolUsd / 1000}k`, players, "solve", nl100, "2026-12-06T12:00:00Z"),
+  grid: { base, poolUsd },
+});
+
+describe("jackpot grid", () => {
+  const base4 = "rail-4max-8bb-nl100-crab";
+  const grid = [point(base4, 700000), point(base4, 600000), point(base4, 800000), point("rail-3max-8bb-nl100-crab", 600000, 3)];
+
+  it("never offers a grid point, newer as it may be", () => {
+    expect(optimalSets([...grid, ...rows]).map((row) => row.id)).toEqual(["rail-4max-8bb-nl100-crab", "rail-3max-8bb-nl100-crab"]);
+  });
+
+  it("lists a base set's points by pool", () => {
+    expect(jackpotGrid([...grid, ...rows], base4).map((entry) => entry.poolUsd)).toEqual([600000, 700000, 800000]);
+    expect(jackpotGrid(rows, base4)).toEqual([]);
+  });
+
+  it("brackets a pool between two points, and clamps outside the grid", () => {
+    const entries = jackpotGrid(grid, base4);
+    expect(bracket(entries, 650000)).toMatchObject({ low: { poolUsd: 600000 }, high: { poolUsd: 700000 }, weight: 0.5, clamped: false });
+    expect(bracket(entries, 700000)).toMatchObject({ low: { poolUsd: 600000 }, high: { poolUsd: 700000 }, weight: 1 });
+    expect(bracket(entries, 500000)).toMatchObject({ low: { poolUsd: 600000 }, high: { poolUsd: 600000 }, clamped: true });
+    expect(bracket(entries, 2000000)).toMatchObject({ low: { poolUsd: 800000 }, clamped: true });
+    expect(bracket([], 650000)).toBeNull();
+  });
+
+  it("reads a pool as typed", () => {
+    expect(parseJackpot("650000")).toBe(650000);
+    expect(parseJackpot("$650,000")).toBe(650000);
+    expect(parseJackpot("650.000")).toBe(650000);
+    expect(parseJackpot("1.200.000")).toBe(1200000);
+    expect(parseJackpot("650k")).toBe(650000);
+    expect(parseJackpot("1.2M")).toBe(1200000);
+    expect(parseJackpot("1,2m")).toBe(1200000);
+    expect(parseJackpot(" ")).toBeNull();
+    expect(parseJackpot("abc")).toBeNull();
+    expect(parseJackpot("-5")).toBeNull();
+  });
+
+  const hand = (freq: number, evJ: number, bonusJ: number | null): AofHand => ({ freq, evJ, evF: -1, bonusJ });
+  const set = (freq: number, evJ: number, bonusJ: number, ev: number): AofTableSet => {
+    const node: AofNode = { id: "", actor: "CO", reach: 1, hands: [hand(freq, evJ, bonusJ), null] };
+    return {
+      id: "x",
+      label: "x",
+      positions: ["CO", "BTN", "SB", "BB"],
+      rake: false,
+      fees: null,
+      rakeback: true,
+      bonuses: [],
+      summary: { evBb: { CO: ev, BTN: ev, SB: ev, BB: ev }, rakeBb: 0, bonusBb: null, rakebackBb: null },
+      nodes: new Map([["", node]]),
+    };
+  };
+
+  it("blends every frequency, EV, bonus and summary figure", () => {
+    const blended = blendSets(set(0, -1.2, 1.0, -0.02), set(1, -0.8, 1.4, 0.02), 0.25, "Jackpot $625,000");
+    const h = blended.nodes.get("")?.hands[0];
+    expect(blended.label).toBe("Jackpot $625,000");
+    expect(h?.freq).toBeCloseTo(0.25);
+    expect(h?.evJ).toBeCloseTo(-1.1);
+    expect(h?.evF).toBe(-1);
+    expect(h?.bonusJ).toBeCloseTo(1.1);
+    expect(blended.nodes.get("")?.hands[1]).toBeNull();
+    expect(blended.summary?.evBb.CO).toBeCloseTo(-0.01);
+  });
+
+  it("takes the low point as it is at weight 0", () => {
+    const low = set(0, -1.2, 1.0, -0.02);
+    expect(blendSets(low, set(1, 0, 0, 0), 0, "J").nodes).toBe(low.nodes);
   });
 });

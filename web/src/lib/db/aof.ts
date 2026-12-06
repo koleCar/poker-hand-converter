@@ -50,7 +50,19 @@ export interface AofRow {
   source: string | null;
   /** A table set's stake (`game.stake`); null when the document has none. */
   stake: AofStake | null;
+  /**
+   * Where a table set is one point of a jackpot grid (`jackpotGrid`): the set
+   * it re-solves (`base`) at another AoF Jackpot pool (`poolUsd`, in the
+   * stake's currency). Null for every other row.
+   */
+  grid: AofGridPoint | null;
   updatedAt: string;
+}
+
+/** A table set of a jackpot grid: `base` solved again with the AoF Jackpot pool at `poolUsd`. */
+export interface AofGridPoint {
+  base: string;
+  poolUsd: number;
 }
 
 /** A stake's blinds in its currency, e.g. $0.50/$1. */
@@ -183,7 +195,9 @@ export interface AofRewards {
 export async function aofRows(): Promise<AofRow[]> {
   const { data, error } = await requireDb()
     .from("aof_tables")
-    .select("id, kind, label, updated_at, players:data->game->players, source:data->>source, stake:data->game->stake")
+    .select(
+      "id, kind, label, updated_at, players:data->game->players, source:data->>source, stake:data->game->stake, grid:data->jackpotGrid",
+    )
     .order("updated_at", { ascending: false })
     .order("id");
   if (error) throw Object.assign(new Error(error.message), { code: error.code });
@@ -196,6 +210,7 @@ export async function aofRows(): Promise<AofRow[]> {
       players: row.kind === "table" ? num(row.players) : null,
       source: row.kind === "table" ? text(row.source) : null,
       stake: row.kind === "table" ? readStake(row.stake) : null,
+      grid: row.kind === "table" ? readGridPoint(row.grid) : null,
       updatedAt: row.updated_at,
     }));
 }
@@ -233,6 +248,14 @@ function readStake(value: unknown): AofStake | null {
   const sb = num(value.sb);
   const bb = num(value.bb);
   return sb !== null && bb !== null && bb > 0 ? { sb, bb, currency: text(value.currency) } : null;
+}
+
+/** `jackpotGrid` (`{ base, poolUsd }`), or null when it is not one. */
+function readGridPoint(value: unknown): AofGridPoint | null {
+  if (!isObj(value)) return null;
+  const base = text(value.base);
+  const poolUsd = num(value.poolUsd);
+  return base !== null && poolUsd !== null && poolUsd > 0 ? { base, poolUsd } : null;
 }
 
 function perSeat(value: unknown, positions: readonly string[]): PerSeat | null {

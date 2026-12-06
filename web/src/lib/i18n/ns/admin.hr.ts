@@ -163,6 +163,16 @@ export const adminHr: Dict["admin"] = {
     sizes: "Broj igrača",
     size: (players) => (players >= 4 ? `${players}-max` : `${players} igrača`),
     noOptimal: "Još nema spremljenog optimalnog rangea.",
+    /** The AoF Jackpot field: the ranges re-fitted to the pool entered. */
+    jackpot: {
+      field: "Iznos AoF Jackpota",
+      placeholder: "Jackpot $",
+      title: (low: string, high: string) => `Iznos AoF Jackpota; rangevi i EV prilagođeni njemu (solvano od ${low} do ${high}). Prazno: spremljena tablica.`,
+      calculate: "Izračunaj",
+      label: (pool: string) => `Jackpot ${pool}`,
+      invalid: "Upiši jackpot kao broj, npr. 650000 ili 650k.",
+      clamped: (low: string, high: string, shown: string) => `Solvano od ${low} do ${high}: prikazano za ${shown}.`,
+    },
     view: "Prikaži",
     views: { strategy: "Strategija", ev: "EV all-ina", diff: "All-in − fold" },
     matrix: "Situacije: igrač na potezu i tko je prije njega all-in",
