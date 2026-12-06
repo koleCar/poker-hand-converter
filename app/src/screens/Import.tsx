@@ -26,8 +26,8 @@ function useImportStatus(): [ManualImportStatus | null, () => void] {
   return [status, reload];
 }
 
-/** Files and folders dropped on the window while this screen is open. */
-function useDrop(onDrop: (paths: string[]) => void, enabled: boolean): boolean {
+/** Files and folders dropped on the window while this screen is open (the AoF screen's empty state too). */
+export function useDrop(onDrop: (paths: string[]) => void, enabled: boolean): boolean {
   const [over, setOver] = useState(false);
   useEffect(() => {
     if (!inApp || !enabled) return;

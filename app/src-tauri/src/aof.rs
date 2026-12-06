@@ -1084,6 +1084,72 @@ fn pool_evs(
     Ok((state, Some(evs)))
 }
 
+/// The sizes a report judges (the one asked for; 4 and 3 for every size):
+/// each one's table and the kept adjustment's EVs against the pool.
+struct MeSizes {
+    tables: Vec<(u32, Option<(AofTableDoc, EqTable)>)>,
+    states: Vec<PoolEvsState>,
+    evs: Vec<Option<Vec<NodeEvs>>>,
+}
+
+impl MeSizes {
+    fn read(
+        reader: &rail_store::Reader,
+        settings: &AofSettings,
+        stake: &str,
+        players: Option<u32>,
+    ) -> Result<Self, String> {
+        let asked: Vec<u32> = match players {
+            Some(p) if matches!(p, 3 | 4) => vec![p],
+            Some(_) => Vec::new(),
+            None => vec![4, 3],
+        };
+        let mut out = Self {
+            tables: Vec::new(),
+            states: Vec::new(),
+            evs: Vec::new(),
+        };
+        for p in asked {
+            let table = table_for(reader, settings, stake, p)?;
+            let (state, node_evs) = match &table {
+                Some((doc, _)) => pool_evs(reader, stake, p, doc)?,
+                None => (PoolEvsState::NoTable, None),
+            };
+            out.tables.push((p, table));
+            out.states.push(state);
+            out.evs.push(node_evs);
+        }
+        Ok(out)
+    }
+
+    fn refs(&self) -> Vec<SizeRef<'_>> {
+        self.tables
+            .iter()
+            .zip(&self.evs)
+            .map(|((p, table), evs)| SizeRef {
+                players: *p,
+                table: table.as_ref().map(|(_, t)| t),
+                pool: evs.as_deref(),
+            })
+            .collect()
+    }
+
+    fn dtos(&self) -> Vec<MeSizeDto> {
+        self.tables
+            .iter()
+            .zip(&self.states)
+            .map(|((p, table), state)| MeSizeDto {
+                players: *p,
+                table: table.as_ref().map(|(_, t)| TableRef {
+                    id: t.id.clone(),
+                    label: t.label.clone(),
+                }),
+                pool: *state,
+            })
+            .collect()
+    }
+}
+
 /// Our play and what we made at a stake (its key), of one table size
 /// (2-4) or every size (`None`): every decision judged against our table and
 /// against the best response to the pool (where [`aof_adjust`] has kept
@@ -1117,41 +1183,8 @@ pub async fn aof_me<R: Runtime>(
         let writer = store.writer().map_err(text)?;
         let fill = rail_store::aof::aof_fill_all_in_evs(reader, Some(&writer), &stake, &mut hands)
             .map_err(text)?;
-        let sizes_asked: Vec<u32> = match players {
-            Some(p) if matches!(p, 3 | 4) => vec![p],
-            Some(_) => Vec::new(),
-            None => vec![4, 3],
-        };
-        let mut tables: Vec<(u32, Option<(AofTableDoc, EqTable)>)> = Vec::new();
-        for &p in &sizes_asked {
-            tables.push((p, table_for(reader, &settings, &stake, p)?));
-        }
-        let mut sizes = Vec::new();
-        let mut evs: Vec<Option<Vec<NodeEvs>>> = Vec::new();
-        for (p, table) in &tables {
-            let (state, node_evs) = match table {
-                Some((doc, _)) => pool_evs(reader, &stake, *p, doc)?,
-                None => (PoolEvsState::NoTable, None),
-            };
-            sizes.push(MeSizeDto {
-                players: *p,
-                table: table.as_ref().map(|(_, t)| TableRef {
-                    id: t.id.clone(),
-                    label: t.label.clone(),
-                }),
-                pool: state,
-            });
-            evs.push(node_evs);
-        }
-        let refs: Vec<SizeRef> = tables
-            .iter()
-            .zip(&evs)
-            .map(|((p, table), evs)| SizeRef {
-                players: *p,
-                table: table.as_ref().map(|(_, t)| t),
-                pool: evs.as_deref(),
-            })
-            .collect();
+        let me_sizes = MeSizes::read(reader, &settings, &stake, players)?;
+        let refs = me_sizes.refs();
         let rewards = hand_rewards(&settings, &stake);
         // A Fortune win is the stake's: counted for every size together only.
         let wins: Option<Vec<FortuneWin>> = match players {
@@ -1180,7 +1213,7 @@ pub async fn aof_me<R: Runtime>(
             stake,
             currency,
             tier: settings.tier.clone(),
-            sizes,
+            sizes: me_sizes.dtos(),
             equity: EquityDto {
                 hands: fill.hands,
                 cached: fill.cached,
@@ -1191,6 +1224,58 @@ pub async fn aof_me<R: Runtime>(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// Every one of our decisions at one spot (a table size, 4 or 3, and a node
+/// id) at a stake, judged as [`aof_me`] judges them, in the order played:
+/// the AoF screen's list of a spot (`aof_me` lists only the worst). Off-tree
+/// decisions are not in it.
+#[tauri::command]
+pub async fn aof_spot_decisions<R: Runtime>(
+    app: AppHandle<R>,
+    settings: State<'_, SettingsState>,
+    stake: String,
+    players: u32,
+    spot: String,
+) -> Result<Vec<rail_aof::me::Judged>, String> {
+    admin(&app)?;
+    let players = table_size(players)?;
+    let settings = settings.get().aof;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = handle
+            .try_state::<StoreState>()
+            .ok_or_else(|| "the store is not open".to_owned())?;
+        let reader = open(&store)?.reader();
+        let hands = reader.aof_me_hands(&stake, Some(players)).map_err(text)?;
+        let sizes = MeSizes::read(reader, &settings, &stake, Some(players))?;
+        let at_spot = hands
+            .iter()
+            .filter(|hand| hand.decision.as_ref().is_some_and(|d| d.node == spot));
+        let mut judged = rail_aof::me::judge(at_spot, &sizes.refs()).judged;
+        judged.sort_by(|a, b| {
+            a.played_at
+                .cmp(&b.played_at)
+                .then(a.hand_key.cmp(&b.hand_key))
+        });
+        Ok(judged)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// One AoF hand's canonical PHF as JSON text, for the AoF screen's replayer
+/// (the window parses it, as `hand_phf`); `None` when no AoF hand has that
+/// key. AoF hands are only in `aof_hands`: never in `hands`, so the Hands
+/// replayer (its notes, tags, sharing, deletion) never sees one.
+#[tauri::command]
+pub async fn aof_hand<R: Runtime>(
+    app: AppHandle<R>,
+    store: State<'_, StoreState>,
+    hand_key: String,
+) -> Result<Option<String>, String> {
+    admin(&app)?;
+    open(&store)?.reader().aof_phf(&hand_key).map_err(text)
 }
 
 /// A Fortune win entered by hand.

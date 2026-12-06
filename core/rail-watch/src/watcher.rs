@@ -2093,7 +2093,10 @@ impl Coordinator {
                         outcome.quarantined,
                         outcome.aof_inserted
                     );
-                    inserted = outcome.inserted;
+                    // A backfill's hands count the All-in or Fold hands it
+                    // stored too (in the AoF tables, not `hands`): a folder
+                    // of AF files only would read "0 hands" all along.
+                    inserted = outcome.inserted + outcome.aof_inserted;
                     committed_to = Some(to);
                     more = recheck_at.is_some();
                     self.emit(WatchEvent::Imported {

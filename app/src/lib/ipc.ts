@@ -425,7 +425,8 @@ export interface SyncStatus {
 }
 
 /** (R6.5) The web pages the app opens (`account::web_page_path`). */
-export type WebPage = "your-data" | "delete-account" | "privacy";
+/** (AoF tracker) `admin-aof`: the web's equilibrium tables, where a missing stake is solved. */
+export type WebPage = "your-data" | "delete-account" | "privacy" | "admin-aof";
 
 /** The account's public name (`my_profile()`): chosen once; `provisional` until then. */
 export interface AccountProfile {
@@ -2445,6 +2446,11 @@ export const ipc = {
    * pool where `aof_adjust` has kept its EVs (see `sizes[].pool`); it never starts that job itself.
    */
   aofMe: (stake: string, players: number | null) => invoke<AofMe>("aof_me", { stake, players }),
+  /** Every decision of ours at one spot (table size 4 or 3, node id), judged as `aofMe` judges them, as played. */
+  aofSpotDecisions: (stake: string, players: number, spot: string) =>
+    invoke<AofJudged[]>("aof_spot_decisions", { stake, players, spot }),
+  /** One AoF hand's PHF as JSON (`null`: no such AoF hand), for the AoF screen's own replayer. */
+  aofHand: (handKey: string) => invoke<string | null>("aof_hand", { handKey }),
   /** Fortune wins entered by hand, of one stake key or all, newest first. */
   aofFortuneList: (stake: string | null) => invoke<AofFortune[]>("aof_fortune_list", { stake }),
   /** Enter a Fortune win (`amount` cents at the stake key's currency); `aof-changed` follows. */

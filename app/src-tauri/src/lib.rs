@@ -471,6 +471,8 @@ pub fn run() {
         aof::aof_pool,
         aof::aof_adjust,
         aof::aof_me,
+        aof::aof_spot_decisions,
+        aof::aof_hand,
         aof::aof_fortune_list,
         aof::aof_fortune_add,
         aof::aof_fortune_delete,
