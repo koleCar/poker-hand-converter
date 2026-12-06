@@ -14,6 +14,7 @@
 //! evaluate   EVs, summary, best responses and exploitability of a profile
 //! profile    strategy profiles and locks, read from `rail-aof/1` tables
 //! table      the `rail-aof/1` table set writer
+//! hh         a GG All-in or Fold hand (PHF) as the tracker's facts
 //! hu         the heads-up check: exact 169x169 equities, exact CFR+
 //! check      the slow self-checks behind `aof check`
 //! ```
@@ -42,6 +43,7 @@ pub mod config;
 pub mod eval7;
 pub mod evaluate;
 pub mod game;
+pub mod hh;
 pub mod hu;
 pub mod profile;
 pub mod sim;
