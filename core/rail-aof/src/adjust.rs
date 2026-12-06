@@ -39,7 +39,7 @@ use rayon::ThreadPool;
 use serde::{Deserialize, Serialize};
 
 use crate::cards::{CLASSES, class_name};
-use crate::evaluate::{EvalOptions, Evaluation, Summary, evaluate};
+use crate::evaluate::{EvalOptions, Evaluation, Summary, evaluate_until};
 use crate::game::Game;
 use crate::pool::{EqTable, PlayerType, compose, weaken};
 use crate::profile::Profile;
@@ -286,6 +286,9 @@ pub struct Adjustment {
     pub types: Vec<TypeAdjust>,
 }
 
+/// The error of an adjustment its `stop` stopped ([`adjust_until`]).
+pub const CANCELLED: &str = "cancelled";
+
 /// The runs, counted for the progress.
 struct Runner<'a> {
     game: &'a Game,
@@ -294,28 +297,37 @@ struct Runner<'a> {
     done: usize,
     total: usize,
     progress: &'a mut dyn FnMut(usize, usize),
+    stop: &'a dyn Fn() -> bool,
 }
 
 impl Runner<'_> {
     /// A picking run (with the evaluator's trembling pass, which gives the
     /// classes a profile never brings to a node their EVs) or a measuring
-    /// run.
-    fn run(&mut self, profile: &Profile, pick: bool, deals: u64) -> Evaluation {
+    /// run; [`CANCELLED`] once `stop` says so (before it, or during it: a
+    /// run cut short is dropped).
+    fn run(&mut self, profile: &Profile, pick: bool, deals: u64) -> Result<Evaluation, String> {
+        if (self.stop)() {
+            return Err(CANCELLED.to_owned());
+        }
         let seed = if pick {
             self.opts.pick_seed
         } else {
             self.opts.eval_seed
         };
-        let e = evaluate(
+        let e = evaluate_until(
             self.game,
             profile,
             &EvalOptions::new(deals, self.opts.threads, seed),
             self.threads,
             pick,
+            self.stop,
         );
+        if (self.stop)() {
+            return Err(CANCELLED.to_owned());
+        }
         self.done += 1;
         (self.progress)(self.done, self.total);
-        e
+        Ok(e)
     }
 }
 
@@ -412,6 +424,22 @@ pub fn adjust(
     threads: &ThreadPool,
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<Adjustment, String> {
+    adjust_until(game, table, pool, types, opts, threads, progress, &|| false)
+}
+
+/// [`adjust`], asking `stop` between runs and between the waves of deals
+/// inside one (a fraction of a second apart): once it says so, the
+/// adjustment ends with [`CANCELLED`] and nothing of it is kept.
+pub fn adjust_until(
+    game: &Game,
+    table: &EqTable,
+    pool: &Profile,
+    types: &[PlayerType],
+    opts: &AdjustOptions,
+    threads: &ThreadPool,
+    progress: &mut dyn FnMut(usize, usize),
+    stop: &dyn Fn() -> bool,
+) -> Result<Adjustment, String> {
     let layout = game.layout;
     if layout != table.layout {
         return Err(format!(
@@ -427,13 +455,14 @@ pub fn adjust(
         done: 0,
         total: steps(seats.len(), types.len()),
         progress,
+        stop,
     };
     let eq = &table.profile;
     let eq_k = eq.kernel();
     let per_seat = 100.0 / seats.len() as f64;
 
     // The pool: best responses picked, then everything measured on fresh deals.
-    let pick = runner.run(pool, true, opts.pool_pick_deals);
+    let pick = runner.run(pool, true, opts.pool_pick_deals)?;
     let pool_node_evs = node_evs(&pick);
     let mut brs: Vec<Option<(Profile, Box<Kernel>)>> = vec![None; PLAYERS];
     for &seat in seats {
@@ -442,7 +471,7 @@ pub fn adjust(
         brs[seat] = Some((br, k));
     }
     drop(pick);
-    let measured = runner.run(pool, false, opts.deals);
+    let measured = runner.run(pool, false, opts.deals)?;
     let summary = measured.summary(game);
     let from = measured.profile.kernel();
     let mut pool_table = [0.0; PLAYERS];
@@ -488,7 +517,7 @@ pub fn adjust(
     };
 
     // Everyone on our table: the cross-check with the table set's summary.
-    let equilibrium = runner.run(eq, false, opts.deals);
+    let equilibrium = runner.run(eq, false, opts.deals)?;
     let eq_summary = equilibrium.summary(game);
     drop(equilibrium);
     let equilibrium_bb100 = 100.0 * mean(seats.iter().map(|&s| eq_summary.ev[s]));
@@ -504,7 +533,7 @@ pub fn adjust(
         let mut fish_seats = Vec::new();
         for &fish in seats {
             let field = compose(others, &weak, &[fish]);
-            let pick = runner.run(&field, true, opts.deals);
+            let pick = runner.run(&field, true, opts.deals)?;
             let heroes_br: Vec<(usize, Profile, Box<Kernel>)> = seats
                 .iter()
                 .filter(|&&h| h != fish)
@@ -515,7 +544,7 @@ pub fn adjust(
                 })
                 .collect();
             drop(pick);
-            let measured = runner.run(&field, false, opts.deals);
+            let measured = runner.run(&field, false, opts.deals)?;
             let summary = measured.summary(game);
             let from = measured.profile.kernel();
             let heroes: Vec<HeroSeat> = heroes_br
@@ -586,6 +615,7 @@ pub fn adjust(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::evaluate::evaluate;
     use crate::pool::fish_types;
 
     fn threads() -> ThreadPool {
@@ -692,5 +722,50 @@ mod tests {
             // equilibrium's result.
             assert!((t.no_fish_bb100 - a.equilibrium_bb100).abs() < 1e-9);
         }
+    }
+
+    #[test]
+    fn a_stop_ends_the_adjustment_between_runs_and_inside_one() {
+        let table = committed("aof-3max-8bb-gg-high-lb.json");
+        let game = Game::new(table.game.clone()).unwrap_or_else(|e| panic!("{e}"));
+        let pool = weaken(&table, 1.1, 1.2);
+        let types = fish_types();
+        let opts = AdjustOptions::new(1 << 16, 2);
+        let workers = threads();
+        // Between runs: stopped once two runs have ended.
+        let done = std::cell::Cell::new(0_usize);
+        let stopped = adjust_until(
+            &game,
+            &table,
+            &pool,
+            &types[..1],
+            &opts,
+            &workers,
+            &mut |d, _| done.set(d),
+            &|| done.get() >= 2,
+        );
+        assert_eq!(stopped.err().as_deref(), Some(CANCELLED));
+        assert_eq!(done.get(), 2);
+        // Inside a run: the first wave asks, and nothing is heard.
+        let mut heard = 0;
+        let waves = std::cell::Cell::new(0_usize);
+        let inside = adjust_until(
+            &game,
+            &table,
+            &pool,
+            &types[..1],
+            &AdjustOptions::new(1 << 24, 2),
+            &workers,
+            &mut |_, _| heard += 1,
+            &|| {
+                waves.set(waves.get() + 1);
+                // The run's own check first, then the first wave's: stop
+                // at the second wave.
+                waves.get() > 2
+            },
+        );
+        assert_eq!(inside.err().as_deref(), Some(CANCELLED));
+        assert_eq!(heard, 0);
+        assert!(waves.get() <= 5, "{}", waves.get());
     }
 }

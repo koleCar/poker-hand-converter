@@ -4,15 +4,18 @@
  * player in one seat (the rest playing our table), against our table: what
  * it gains in bb/100, and the classes it plays all in more (green) or less
  * (red) often at each spot. The job that computes it runs in the background;
- * its progress shows here, over the result before it when there is one.
+ * its progress shows here, over the result before it (dimmed) when there is
+ * one; a job stopped (the screen left, a poker table opened) keeps nothing
+ * and resumes when asked again.
  */
 import { CLASS_NAMES } from "@rail/ui/charts/model";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { useT } from "../../i18n";
 import type { AofAdjust } from "../../lib/ipc";
 import styles from "./Aof.module.css";
 import type { AdjustState } from "./data";
-import { fixed, NONE, pct, signed, tone } from "./format";
+import { count, fixed, NONE, pct, signed, tone } from "./format";
 import { bar, Grid, PAINT, type LegendItem } from "./Grid";
 import { TONE, type ChipView } from "./Matrix";
 import { adjustRows, FISH_TYPES, GAIN_EPSILON, secondsLeft, tokensOf, type AdjustSource, type Against, type PoolSpotView, type Token } from "./model";
@@ -26,8 +29,9 @@ const HEAD_DIGITS = { pool: 2, fish: 1 } as const;
 /** The adjust chip: what the best response gains at the spot, how many classes change. */
 export function adjustChip(t: Strings, state: AdjustState, source: AdjustSource | null, against: Against, id: string): ChipView {
   if (source === null) {
-    if (state.kind === "computing") return { v: "…", a: t.computing, few: true };
-    return { v: NONE, a: t.notComputed, few: true };
+    // The All spots row says it once; the chips stay narrow.
+    if (state.kind === "computing") return { v: "…", few: true, title: t.computing };
+    return { v: NONE, few: true, title: t.notComputed };
   }
   if (against !== "pool" && source.fishSpots.has(id)) {
     return { v: t.adjust.types[against], vTone: "muted", a: t.chip.playsHere, off: true, title: t.chip.actsHere(t.adjust.typeNames[against]) };
@@ -35,20 +39,27 @@ export function adjustChip(t: Strings, state: AdjustState, source: AdjustSource 
   const change = source.spots.get(id);
   const gain = change?.gainBb100 ?? 0;
   const changed = tokensOf(change).length;
+  const what = changed > 0 ? t.chip.changed(changed) : gain >= GAIN_EPSILON ? t.chip.small : t.chip.none;
   return {
     v: signed(gain, 3),
     vTone: gain >= GAIN_EPSILON ? "up" : "flat",
-    a: changed > 0 ? t.chip.changed(changed) : gain >= GAIN_EPSILON ? t.chip.small : t.chip.none,
-    title: t.inBb100(signed(gain, 3)),
+    a: what,
+    // The chip's small line may be cut at its width: the title has it whole.
+    title: `${t.inBb100(signed(gain, 3))} · ${what}`,
   };
 }
 
-function TokenChip({ token }: { token: Token }) {
+/** `clipped`: past the edge of a one-line row, hidden from screen readers too. */
+function TokenChip({ token, clipped = false }: { token: Token; clipped?: boolean }) {
   const t = useT().aof.adjust;
   const classes = [styles.tok, token.up ? styles.tokUp : styles.tokDown];
   if (Math.abs(token.best - token.table) < 0.95) classes.push(styles.tokPart);
   return (
-    <span className={classes.join(" ")} title={t.token(token.cls, pct(token.table), pct(token.best), signed(token.gain, 3))}>
+    <span
+      className={classes.join(" ")}
+      title={t.token(token.cls, pct(token.table), pct(token.best), signed(token.gain, 3))}
+      aria-hidden={clipped ? true : undefined}
+    >
       {token.up ? "+" : "−"}
       {token.cls}
     </span>
@@ -64,6 +75,55 @@ function Tokens({ tokens, max }: { tokens: readonly Token[]; max: number }) {
       ))}
       {tokens.length > max ? <span className={styles.more}>{t.more(tokens.length - max)}</span> : null}
     </>
+  );
+}
+
+/** The most tokens a list row shows. */
+const ROW_TOKENS = 3;
+
+/**
+ * A list row's tokens on one line: those that fit whole (at most `max`),
+ * and the count of the rest beside them, never clipped.
+ */
+function FitTokens({ tokens, max }: { tokens: readonly Token[]; max: number }) {
+  const t = useT().aof.adjust;
+  const line = useRef<HTMLSpanElement>(null);
+  const shown = tokens.slice(0, max);
+  const [fit, setFit] = useState(shown.length);
+  const shownKey = shown.map((token) => `${token.up ? "+" : "-"}${token.cls}`).join(" ");
+  useLayoutEffect(() => {
+    const el = line.current;
+    if (!el) return;
+    const measure = () => {
+      const box = el.getBoundingClientRect();
+      let whole = 0;
+      for (const kid of Array.from(el.children)) {
+        const r = kid.getBoundingClientRect();
+        if (r.top > box.top + 1 || r.right > box.right + 0.5) break;
+        whole += 1;
+      }
+      setFit(whole);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shownKey]);
+  const visible = Math.min(fit, shown.length);
+  const rest = tokens.length - visible;
+  return (
+    <span className={styles.toksFit}>
+      <span ref={line} className={styles.toksLine}>
+        {shown.map((token, i) => (
+          <TokenChip key={`${token.up ? "+" : "-"}${token.cls}`} token={token} clipped={i >= visible} />
+        ))}
+      </span>
+      {rest > 0 ? (
+        <span className={styles.more} title={t.more(rest)}>
+          +{count(rest)}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -96,6 +156,8 @@ export function AdjustLeft({ state, result, source, against, fishSeat, size, spo
   const change = source?.spots.get(spot);
   const tokens = tokensOf(change);
   const gain = change?.gainBb100 ?? 0;
+  // The result shown is the one before a job that runs, stopped or failed: of older hands.
+  const stale = state.kind !== "ready";
   const value = (v: number | null) => (
     <dd className={TONE[tone(v, digits)]}>
       {signed(v, digits)}
@@ -153,9 +215,20 @@ export function AdjustLeft({ state, result, source, against, fishSeat, size, spo
             </button>
           </div>
         ) : null}
+        {state.kind === "stopped" ? (
+          <div className={styles.row}>
+            <span className={styles.note}>{a.stopped}</span>
+            <button type="button" className="btn btn--sm" onClick={onRetry}>
+              {a.resume}
+            </button>
+          </div>
+        ) : null}
         {head ? (
           <>
-            <dl className={styles.kv} title={head.kind === "pool" ? a.poolHead : a.fishHead(a.typeNames[against as keyof typeof a.typeNames])}>
+            <dl
+              className={stale ? `${styles.kv} ${styles.stale}` : styles.kv}
+              title={head.kind === "pool" ? a.poolHead : a.fishHead(a.typeNames[against as keyof typeof a.typeNames])}
+            >
               {head.kind === "fish" ? (
                 <div>
                   <dt>{a.noFish}</dt>
@@ -176,7 +249,7 @@ export function AdjustLeft({ state, result, source, against, fishSeat, size, spo
               </div>
             </dl>
             {source?.seat ? (
-              <div className={styles.seatLine}>
+              <div className={stale ? `${styles.seatLine} ${styles.stale}` : styles.seatLine}>
                 <span className={styles.note}>{a.withHim(source.seat.seat)}</span>
                 <b className={TONE[tone(source.seat.gain, 2)]}>{signed(source.seat.gain, 2)}</b>
                 <span className={styles.note}>{a.split(source.seat.heroes.map((h) => `${h.seat} ${signed(h.gain, 2)}`).join(" · "))}</span>
@@ -299,7 +372,7 @@ export function AdjustRight({ state, source, views, against, size, spot, all, on
                   return (
                     <div key={id} className={`${styles.lr} ${styles.adjustCols} ${styles.skel}`}>
                       <span>
-                        <span className={styles.nm}>{t.spot(parts.actor, parts.vs)}</span> <span className={styles.sub}>{t.verbs[verbOf(id)]}</span>
+                        <span className={styles.nm}>{t.shortSpot(parts.actor, parts.vs)}</span> <span className={styles.sub}>{t.verbs[verbOf(id)]}</span>
                       </span>
                       <span className={styles.bone} style={{ width: `${[62, 48, 70, 40, 55, 66, 36, 58, 44][i] ?? 50}%` }} />
                       <span className={`${styles.r} ${styles.zero}`}>…</span>
@@ -317,10 +390,8 @@ export function AdjustRight({ state, source, views, against, size, spot, all, on
                 className={`${styles.lr} ${styles.adjustCols} ${row.id === spot ? styles.isOn : ""}`}
                 onClick={() => onSpot(row.id)}
               >
-                <span className={styles.nm}>{t.spot(parts.actor, parts.vs)}</span>
-                <span className={`${styles.toks} ${styles.toksLine}`}>
-                  {tokens.length > 0 ? <Tokens tokens={tokens} max={4} /> : <span className={styles.note}>{a.noChange}</span>}
-                </span>
+                <span className={styles.nm}>{t.shortSpot(parts.actor, parts.vs)}</span>
+                {tokens.length > 0 ? <FitTokens tokens={tokens} max={ROW_TOKENS} /> : <span className={styles.note}>{a.noChange}</span>}
                 <span className={`${styles.r} ${row.gainBb100 >= GAIN_EPSILON ? styles.pos : styles.zero}`}>{signed(row.gainBb100, 3)}</span>
               </button>
             );

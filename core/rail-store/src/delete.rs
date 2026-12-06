@@ -18,7 +18,12 @@
 //! - **Every hand** ([`WriterHandle::delete_all_hands`]): the same tables
 //!   emptied by bulk statements (the per-row triggers dropped and created
 //!   again inside the transaction), so 500 000 hands go in seconds; the
-//!   folders keep their files and read offsets.
+//!   folders keep their files and read offsets. The All-in or Fold hands
+//!   (store version 35) go too; a server's "every hand" leaves them.
+//! - **Locally only** (`owe_server` false): the move of the AF hands out of
+//!   `hands` ([`crate::aof::move_step`]) deletes through the same path, every
+//!   sum taken back the same way and a pending upload dropped by cascade,
+//!   but owes the server nothing.
 //! - **Tombstones** (`deleted_hands`): every deleted key, so neither a
 //!   folder read again nor a manual import brings it back; the pull skips a
 //!   key whose server copy is still owed a deletion, and takes back (the
@@ -663,12 +668,18 @@ impl WriterHandle {
         self.write(move |tx| delete_hands(tx, &keys, at_ms, true))
     }
 
-    /// Delete every hand here. With `owe_server`, the account's copy is
-    /// owed a "delete every hand" ([`KV_SERVER_WIPE`]). Returns the hands
-    /// deleted.
+    /// Delete every hand here, the All-in or Fold hands too (their
+    /// decisions and cached answers; the downloaded tables and the Fortune
+    /// wins entered stay, [`crate::aof::delete_all`]). With `owe_server`,
+    /// the account's copy is owed a "delete every hand" ([`KV_SERVER_WIPE`]).
+    /// Returns the hands deleted from `hands`.
     pub fn delete_all_hands(&self, at_ms: i64, owe_server: bool) -> Result<u64> {
         self.write(move |tx| {
             let deleted = delete_all(tx, at_ms)?;
+            let aof = crate::aof::delete_all(tx)?;
+            if aof > 0 {
+                log::info!("delete all: {aof} All-in or Fold hands deleted too");
+            }
             if owe_server {
                 crate::stats::kv_set(tx, KV_SERVER_WIPE, &at_ms.to_string())?;
             }
@@ -729,7 +740,10 @@ impl WriterHandle {
     /// delete here every hand the server confirmed by then (`synced_at` at
     /// or before it; a hand still waiting in the outbox stays and is sent).
     /// The two clocks are not compared beyond that: a hand synced in the
-    /// same moment on a computer whose clock runs ahead may stay.
+    /// same moment on a computer whose clock runs ahead may stay. The All-in
+    /// or Fold hands stay in either branch: the server never had them (only
+    /// "Delete all hands" here, [`WriterHandle::delete_all_hands`], empties
+    /// them).
     pub fn apply_server_wipe(
         &self,
         before_ms: i64,

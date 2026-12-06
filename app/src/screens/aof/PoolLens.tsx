@@ -13,7 +13,7 @@ import styles from "./Aof.module.css";
 import { fixed, NONE, pct, points, signed, tone } from "./format";
 import { Grid, PAINT, splitBar, type LegendItem } from "./Grid";
 import { TONE, type ChipView } from "./Matrix";
-import { FEW, poolOrder, poolSpotView, type PoolSpotView } from "./model";
+import { FEW, markDigits, poolOrder, poolSpotView, type PoolSpotView } from "./model";
 import { orderedSpots, spotParts, verbOf, type TableSize } from "./spots";
 
 type Strings = ReturnType<typeof useT>["aof"];
@@ -21,7 +21,9 @@ type Strings = ReturnType<typeof useT>["aof"];
 /** The pool chip: the pool's share and ours, the gap in points, the sample. */
 export function poolChip(t: Strings, view: PoolSpotView | undefined): ChipView {
   if (!view || view.share === null || view.n === 0) return { v: NONE, a: t.chip.noHands, few: true };
-  const interval = view.low === null || view.high === null ? null : `${pct(view.low)}–${pct(view.high)}`;
+  // A marked spot's share never prints on its interval's edge.
+  const digits = markDigits(view);
+  const interval = view.low === null || view.high === null ? null : `${pct(view.low, digits)}–${pct(view.high, digits)}`;
   return {
     v: pct(view.share),
     v2: pct(view.ours),
@@ -30,7 +32,7 @@ export function poolChip(t: Strings, view: PoolSpotView | undefined): ChipView {
     b: ` · ${view.n}`,
     mark: view.mark,
     few: view.few,
-    title: t.chip.pool(pct(view.share, 1), view.k, view.n, pct(view.ours, 1), interval),
+    title: t.chip.pool(pct(view.share, 1), view.k, view.n, pct(view.ours, Math.max(1, digits)), interval),
   };
 }
 
@@ -65,6 +67,7 @@ export function PoolLeft({ pool, views, spot, size, all }: LeftProps) {
   const mix = pool.types;
   const mixTotal = mix ? mix.types.reduce((sum, type) => sum + type.count, 0) : 0;
   const factor = (value: number | null) => (value === null ? NONE : fixed(value, 2));
+  const digits = view ? markDigits(view) : 0;
   return (
     <>
       {all || !view ? null : (
@@ -98,7 +101,7 @@ export function PoolLeft({ pool, views, spot, size, all }: LeftProps) {
             </div>
             <div>
               <dt>{t.pool.ours}</dt>
-              <dd className={styles.oursText}>{pct(view.ours, 1)}</dd>
+              <dd className={styles.oursText}>{pct(view.ours, Math.max(1, digits))}</dd>
             </div>
             <div>
               <dt>{t.pool.gap}</dt>
@@ -107,7 +110,7 @@ export function PoolLeft({ pool, views, spot, size, all }: LeftProps) {
             <div>
               <dt>{t.pool.interval}</dt>
               <dd className={view.low === null ? styles.zero : undefined}>
-                {view.low === null || view.high === null ? NONE : `${pct(view.low)}–${pct(view.high)}`}
+                {view.low === null || view.high === null ? NONE : `${pct(view.low, digits)}–${pct(view.high, digits)}`}
               </dd>
             </div>
           </dl>
@@ -200,6 +203,7 @@ export function PoolRight({ views, adjust, spot, size, all, onSpot, onReplay }: 
           {rows.map((row) => {
             const parts = spotParts(row.id, size);
             const none = row.share === null || row.n === 0;
+            const digits = markDigits(row);
             return (
               <button
                 key={row.id}
@@ -213,10 +217,10 @@ export function PoolRight({ views, adjust, spot, size, all, onSpot, onReplay }: 
                   {t.shortSpot(parts.actor, parts.vs)}
                 </span>
                 <span className={`${styles.r} ${styles.poolText}`}>{none ? NONE : pct(row.share)}</span>
-                <span className={`${styles.r} ${styles.oursText}`}>{none ? "" : pct(row.ours)}</span>
+                <span className={`${styles.r} ${styles.oursText}`}>{none ? "" : pct(row.ours, digits)}</span>
                 <span className={`${styles.r} ${row.mark ? styles.warn : styles.zero}`}>{none ? "" : points(row.gap)}</span>
                 <span className={`${styles.r} ${styles.sub}`}>
-                  {none || row.low === null || row.high === null ? "" : `${pct(row.low)}–${pct(row.high)}`}
+                  {none || row.low === null || row.high === null ? "" : `${fixed(row.low * 100, digits)}–${pct(row.high, digits)}`}
                 </span>
                 <span className={`${styles.r} ${styles.sub}`}>{row.n}</span>
               </button>

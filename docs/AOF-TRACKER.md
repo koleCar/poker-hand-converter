@@ -46,10 +46,21 @@ After this plan:
   custom solver.
 - **Existing hands moved out.** The AF hands already in `hands`
   (`ggpoker:AF…` and the old `standard:AF…`) move into the AoF tables once.
-  This happens in the background pass (`aof::move_step`, 500 per transaction),
-  not in the migration. They then leave `hands` through the normal delete
-  path (`delete.rs`), so the statistics are rebuilt and the web copy goes
-  too. `kv` `aof.moved_at` records when it finished. See §9.3.
+  This happens in the background pass (`aof::move_step`, a page of 500 per
+  transaction behind the cursor `kv` `aof.move_after`), not in the
+  migration. Only a hand that is in `aof_hands` afterwards leaves `hands`; a
+  hand whose PHF does not read stays in `hands` untouched (logged), and the
+  pass pages past it. The moved hands leave through the normal delete path
+  (`delete.rs`) **on this computer only**: the statistics, rollups, players
+  and hand list are rebuilt, a pending upload goes with its `outbox` row,
+  and no deletion is owed to the account, so the web copy stays (§9.3).
+  `kv` `aof.moved_at` records when the pass reached the end, and the log
+  says how many were left behind.
+- **Delete all hands** (Settings, Danger zone) empties `aof_hands`,
+  `aof_decisions` and `aof_results` too, and keeps the downloaded tables and
+  the Fortune wins entered by hand. A wipe of the account from elsewhere
+  (`apply_server_wipe`) leaves the AoF tables alone: they were never on the
+  server.
 
 ## 3. Storage
 
@@ -166,7 +177,11 @@ Per stake, 4-handed and 3-handed:
   - Fortune wins are entered in a dialog.
   - "Equilibrium tables…" in the stake menu shows the downloaded tables.
   - The adjust job starts by itself when its result is missing or stale, and
-    never while a poker table is open.
+    never while a poker table is open. Only the stake and size asked for last
+    runs or waits. Leaving the screen or a poker table opening stops it
+    (`aof_adjust_cancel`; the job also checks for an open table between runs
+    and inside them). A stopped job keeps nothing: the result before it
+    stays, dimmed, and the job resumes when the screen asks again.
 - **Owner only.** `rail_sync::ingest::AccountProfile` gains `role` (the
   server's `my_profile()` already returns it). The sidebar shows the screen
   only for `role = 'admin'`, and every `aof_*` command refuses other users.
@@ -193,8 +208,15 @@ preporukama") and picked the look the same day.
    The tracker counts the ids it sees on more than one day, so the second
    question will answer itself.
 3. **AoF hands already in Hands/Reports: moved out.** The fill in AT1 moves
-   them into the AoF tables and deletes them from normal tracking, web copy
-   included.
+   them into the AoF tables and deletes them from normal tracking on each
+   computer. The web copy is **not** included any more (review, 2026-12-06):
+   a deletion owed to the account reaches the owner's other computers, which
+   apply it (`apply_server_deletions`, `apply_server_wipe`) without moving
+   the AF hands first. An older build would, and so would a new build whose
+   pull lands before its own move. Their files are already read, so those
+   hands would be gone for good. Without the deletion no computer loses a
+   hand. Removing the old AF hands from the web copy is a separate step that
+   waits on the owner's word.
 4. **Equilibrium tables: downloaded** from `/admin/aof`, so the app shows the
    same numbers as the web and does no solving on the laptop. Solving a
    missing stake or tier in the app with `rail_aof::solver` takes minutes; it
@@ -231,3 +253,13 @@ locally, because prestaging PRs run no Rust CI.
 - **Sessions.** They carry no table count.
 - **Solving in the app.** A stake or tier with no downloaded table could be
   solved in the app (§9.4).
+- **The web copy of the old AF hands.** The move no longer deletes it
+  (§9.3). Cleaning it up is a separate step, on the owner's word.
+- **Unreadable AF hands.** A hand whose PHF does not read stays in `hands`,
+  where it still counts in the normal statistics. The log gives the count.
+- **Delete all hands' dialog** counts the normal hands only. With AoF hands
+  alone it says there is nothing to delete, so they cannot be cleared from
+  there.
+- **Sessions to the cent.** A session's "after everything" uses the stake's
+  Fortune basis, so the sessions add up to the stake. Rounding per session,
+  and a Fortune win outside every session, can still leave a few cents.

@@ -50,6 +50,19 @@ export function fixed(value: number | null | undefined, digits: number): string 
   return fixedFormat(digits).format(rounded(value, digits));
 }
 
+/** Money (cents) with its cents always, unsigned: `$12.00`, `$0.50`. */
+export function cents(symbol: string, amount: number): string {
+  const text = `${symbol}${fixed(Math.abs(amount) / 100, 2)}`;
+  return amount < 0 ? `-${text}` : text;
+}
+
+/** Money (cents) with its cents always, signed as {@link signed} signs: `+$12.00`, `-$0.50`, `$0.00`. */
+export function signedCents(symbol: string, amount: number): string {
+  const text = signed(amount / 100, 2);
+  const sign = /^[+\-\u2212]/.test(text) ? text.charAt(0) : "";
+  return `${sign}${symbol}${text.slice(sign.length)}`;
+}
+
 /** A share (0..1) as `47%` or `47.1%`. */
 export function pct(share: number | null | undefined, digits = 0): string {
   if (share === null || share === undefined || !Number.isFinite(share)) return NONE;

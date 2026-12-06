@@ -13,7 +13,7 @@ import { errorText, ipc } from "../../lib/ipc";
 import { go } from "../../lib/router";
 import { useDrop } from "../Import";
 import styles from "./Aof.module.css";
-import { LENSES, type Lens, type StakeChoice } from "./model";
+import { LENSES, stakeTier, type Lens, type StakeChoice } from "./model";
 import { seatsOf, type TableSize } from "./spots";
 
 interface HeaderProps {
@@ -24,7 +24,6 @@ interface HeaderProps {
   onSize: (size: TableSize) => void;
   stakes: readonly StakeChoice[];
   stake: StakeChoice;
-  tierLabel: string | null;
   menu: boolean;
   onMenu: (open: boolean) => void;
   onStake: (key: string) => void;
@@ -34,9 +33,13 @@ interface HeaderProps {
 }
 
 export function Header(props: HeaderProps) {
-  const { lens, onLens, meta, size, onSize, stakes, stake, tierLabel, menu, onMenu, onStake, onManage, sheet, onSheet } = props;
+  const { lens, onLens, meta, size, onSize, stakes, stake, menu, onMenu, onStake, onManage, sheet, onSheet } = props;
   const t = useT().aof;
-  const label = (choice: StakeChoice) => (tierLabel !== null && (choice.tables[4] || choice.tables[3]) ? t.stakeTier(choice.label, tierLabel) : choice.label);
+  // The tier of the table each stake uses, not Settings' tier (that one is the rakeback's).
+  const label = (choice: StakeChoice) => {
+    const tier = stakeTier(choice, size);
+    return tier !== null ? t.stakeTier(choice.label, tier) : choice.label;
+  };
   return (
     <div className={styles.head}>
       <div className={styles.tabs} role="tablist" aria-label={t.lensLabel}>
@@ -96,7 +99,7 @@ export function Header(props: HeaderProps) {
                 >
                   {choice.label}
                   <span className={table ? undefined : styles.warn}>
-                    {table ? t.stakeHands(choice.hands, tierLabel ?? "") : t.stakeNoTable(choice.hands)}
+                    {table ? t.stakeHands(choice.hands, stakeTier(choice, size)) : t.stakeNoTable(choice.hands)}
                   </span>
                 </button>
               );

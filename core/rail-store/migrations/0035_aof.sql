@@ -17,8 +17,9 @@
 --   version without knowing of these tables.
 -- - The AF hands already in `hands` move here after this version, once, in
 --   the background pass (`aof::move_step`, marked in `kv` `aof.moved_at`),
---   and leave `hands` through the normal delete path (statistics taken back,
---   the account's copy owed its deletion). Not in this migration: the delete
+--   and leave `hands` through the normal delete path on this computer only
+--   (statistics taken back, nothing owed to the account; a hand whose PHF
+--   does not read stays in `hands`). Not in this migration: the delete
 --   path reads and writes some twenty tables that later versions will change,
 --   and a migration's Rust fill runs with the code of the build that opens
 --   the store, whatever version the tables are at.

@@ -9,9 +9,10 @@
  *   showdown), 0.02 by default.
  *
  * The tier saves at once; the number when it reads as one in range and the
- * typing pauses. Kept in `settings.json` (`settings::AofSettings`).
+ * typing pauses, or at once when the field loses focus or Settings closes.
+ * Kept in `settings.json` (`settings::AofSettings`).
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { useT } from "../../i18n";
 import { errorText, ipc, type AofConfig, type AofSettings as Saved } from "../../lib/ipc";
@@ -33,7 +34,8 @@ export function AofSettings() {
   const [saved, setSaved] = useState<Saved | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const pending = useRef<number | null>(null);
+  /** A number waiting for the typing to pause, and what it saves. */
+  const pending = useRef<{ timer: number; tier: string; leaderboard: number } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -50,20 +52,24 @@ export function AofSettings() {
     };
   }, []);
 
-  useEffect(
-    () => () => {
-      if (pending.current !== null) window.clearTimeout(pending.current);
-    },
-    [],
-  );
-
-  const save = (tier: string, leaderboard: number) => {
+  const save = useCallback((tier: string, leaderboard: number) => {
     setError(null);
     ipc
       .aofSetSettings(tier, leaderboard)
       .then(setSaved)
       .catch((e: unknown) => setError(errorText(e)));
-  };
+  }, []);
+
+  /** The number waiting, saved now: the field left, or Settings closed. */
+  const flush = useCallback(() => {
+    const waiting = pending.current;
+    if (waiting === null) return;
+    window.clearTimeout(waiting.timer);
+    pending.current = null;
+    save(waiting.tier, waiting.leaderboard);
+  }, [save]);
+
+  useEffect(() => flush, [flush]);
 
   if (config === null || saved === null) {
     return error !== null ? <p className={styles.error}>{error}</p> : null;
@@ -74,7 +80,7 @@ export function AofSettings() {
 
   // A number still waiting to be saved goes with the tier.
   const changeTier = (tier: string) => {
-    if (pending.current !== null) window.clearTimeout(pending.current);
+    if (pending.current !== null) window.clearTimeout(pending.current.timer);
     pending.current = null;
     setSaved({ ...saved, tier });
     save(tier, value ?? saved.leaderboardBbPerPoint);
@@ -82,13 +88,19 @@ export function AofSettings() {
 
   const changeLeaderboard = (next: string) => {
     setText(next);
-    if (pending.current !== null) window.clearTimeout(pending.current);
+    if (pending.current !== null) window.clearTimeout(pending.current.timer);
+    pending.current = null;
     const parsed = parseLeaderboard(next, max);
     if (parsed === null || parsed === saved.leaderboardBbPerPoint) return;
-    pending.current = window.setTimeout(() => {
-      pending.current = null;
-      save(saved.tier, parsed);
-    }, SAVE_AFTER_MS);
+    const tier = saved.tier;
+    pending.current = {
+      timer: window.setTimeout(() => {
+        pending.current = null;
+        save(tier, parsed);
+      }, SAVE_AFTER_MS),
+      tier,
+      leaderboard: parsed,
+    };
   };
 
   return (
@@ -121,7 +133,10 @@ export function AofSettings() {
           value={text}
           aria-invalid={value === null}
           onChange={(e) => changeLeaderboard(e.target.value)}
-          onBlur={() => value !== null && setText(String(value))}
+          onBlur={() => {
+            flush();
+            if (value !== null) setText(String(value));
+          }}
         />
       </div>
     </div>

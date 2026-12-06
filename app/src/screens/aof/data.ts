@@ -2,7 +2,10 @@
  * (AoF tracker AT7) The AoF screen's reads: one answer per key (a stake and
  * table size, a spot), the last one kept while the same key is read again,
  * and the adjustment job (`aof_adjust`: asking starts it when its cache is
- * missing or stale; the `aof-adjust` event carries its progress and its end).
+ * missing or stale, and stops the job of another key; the `aof-adjust`
+ * event carries its progress and its end; a job stopped by
+ * `aof_adjust_cancel` or an open poker table ends "stopped", and asking
+ * again, on return, starts it again).
  */
 import { useEffect, useState } from "react";
 
@@ -90,6 +93,8 @@ export type AdjustState =
   | { kind: "ready"; result: AofAdjust }
   /** The job runs: its progress, when it was first heard (the pace), and the result before it. */
   | { kind: "computing"; progress: AofAdjustProgress; since: { at: number; done: number } | null; previous: AofAdjust | null }
+  /** Stopped before it ended (cancelled, or a poker table open): nothing kept; asked again on return. */
+  | { kind: "stopped"; previous: AofAdjust | null }
   | { kind: "noTable" }
   | { kind: "failed"; reason: string; previous: AofAdjust | null };
 
@@ -97,7 +102,8 @@ export type AdjustState =
  * The adjustment for `key` (`stake|size`; `null`: not now — no table, or a
  * poker table open). Asking starts the job when its cache is missing or
  * stale; its end asks again (and `onDone` reloads what was judged with it).
- * A failed job is not asked again until `retry`.
+ * A failed or stopped job is not asked again until `retry`, or until the
+ * key comes back (a poker table closed, the screen opened again).
  */
 export function useAdjust(key: string | null, version: string, onDone: () => void): [AdjustState, () => void] {
   const [asked, setAsked] = useState(0);
@@ -114,6 +120,7 @@ export function useAdjust(key: string | null, version: string, onDone: () => voi
           const previous = was.key === key ? resultOf(was.value) : null;
           if (answer.state === "ready") return { key, value: { kind: "ready", result: answer.result } };
           if (answer.state === "noTable") return { key, value: { kind: "noTable" } };
+          if (answer.state === "stopped") return { key, value: { kind: "stopped", previous: answer.previous ?? previous } };
           return {
             key,
             value: {
@@ -140,7 +147,9 @@ export function useAdjust(key: string | null, version: string, onDone: () => voi
     return onAofAdjust((event) => {
       if (event.stake !== stake || event.players !== Number(size)) return;
       if (event.finished) {
-        if (event.error !== null) {
+        if (event.cancelled) {
+          setState((was) => ({ key, value: { kind: "stopped", previous: was.key === key ? resultOf(was.value) : null } }));
+        } else if (event.error !== null) {
           const reason = event.error;
           setState((was) => ({ key, value: { kind: "failed", reason, previous: was.key === key ? resultOf(was.value) : null } }));
         } else {
@@ -162,9 +171,9 @@ export function useAdjust(key: string | null, version: string, onDone: () => voi
   return [value, () => setAsked((n) => n + 1)];
 }
 
-/** The result to show: the one ready, or the one before the job that runs. */
+/** The result to show: the one ready, or the one before the job that runs (or stopped, or failed). */
 export function resultOf(state: AdjustState): AofAdjust | null {
   if (state.kind === "ready") return state.result;
-  if (state.kind === "computing" || state.kind === "failed") return state.previous;
+  if (state.kind === "computing" || state.kind === "failed" || state.kind === "stopped") return state.previous;
   return null;
 }

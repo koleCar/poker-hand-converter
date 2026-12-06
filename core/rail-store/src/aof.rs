@@ -17,9 +17,25 @@
 //! - **The move** ([`move_step`], a step of the background pass): the AF
 //!   hands an earlier build stored in `hands` come here, [`MOVE_PAGE`] a
 //!   transaction, each page's AoF rows and its deletion from `hands`
-//!   (through [`crate::delete`]: statistics taken back exactly, the
-//!   account's copy owed its deletion) in one transaction. When none is left
-//!   `kv` `aof.moved_at` is set and the step is skipped from then on.
+//!   (through [`crate::delete`]: statistics, rollups, players and the list
+//!   taken back exactly, a pending upload dropped) in one transaction. Only
+//!   a hand whose row is in `aof_hands` then (stored now or already there)
+//!   leaves `hands`; one whose stored PHF cannot be read or stored stays
+//!   there untouched, and the next page starts past it (`kv`
+//!   [`KV_MOVE_AFTER`]). When nothing movable is left `kv` `aof.moved_at` is
+//!   set (the hands left behind logged) and the step is skipped from then
+//!   on.
+//! - **Deleted locally only.** The move leaves no server tombstone
+//!   (`deleted_hands.server` 0): another computer applies the server's
+//!   deletions without moving its AF hands first (an older build, or this
+//!   one with a pull before its own move), and would lose hands whose files
+//!   it has read already. The account's copy of old AF hands stays until a
+//!   separate cleanup on the owner's word (docs/AOF-TRACKER.md §9.3).
+//! - **Delete all hands** ([`WriterHandle::delete_all_hands`]) empties
+//!   `aof_hands`, `aof_decisions` and `aof_results` too ([`delete_all`]);
+//!   the downloaded tables and the Fortune wins entered stay. The server's
+//!   "every hand" ([`WriterHandle::apply_server_wipe`]) leaves them: the
+//!   account never had them, as a hand still to upload stays.
 //! - **The equilibrium tables** (`aof_table_sets`, AT3): the documents of
 //!   `public.aof_tables` the app downloads with the admin's token
 //!   ([`WriterHandle::aof_store_downloaded`]). Each is checked with
@@ -59,6 +75,11 @@ use crate::writer::WriterHandle;
 
 /// `kv`: when the move of the AF hands out of `hands` finished (ms).
 pub const KV_MOVED_AT: &str = "aof.moved_at";
+
+/// `kv`: while the move runs, the last key of the page before; the next
+/// page starts past it, so a hand left behind (unreadable) is not read
+/// again and again.
+pub const KV_MOVE_AFTER: &str = "aof.move_after";
 
 /// `kv`: when the last download of the equilibrium tables was stored (ms).
 pub const KV_TABLES_FETCHED_AT: &str = "aof.tables_fetched_at";
@@ -250,14 +271,26 @@ pub(crate) fn insert(
     Ok(true)
 }
 
-/// The keys of the AF hands in `hands`, in key order.
-fn keys_in_hands(conn: &Connection) -> Result<Vec<String>> {
+/// The keys of the AF hands in `hands` after `after` (every one with
+/// `None`), in key order (`ggpoker:` sorts before `standard:`), at most
+/// `limit`.
+fn keys_in_hands(conn: &Connection, after: Option<&str>, limit: usize) -> Result<Vec<String>> {
     let mut keys = Vec::new();
+    let after = after.unwrap_or("");
     // One GLOB per site: each is a range of the key's index.
     for pattern in ["ggpoker:AF[0-9]*", "standard:AF[0-9]*"] {
-        let mut stmt =
-            conn.prepare_cached("SELECT hand_key FROM hands WHERE hand_key GLOB ?1 ORDER BY 1")?;
-        let rows = stmt.query_map([pattern], |row| row.get::<_, String>(0))?;
+        let left = limit.saturating_sub(keys.len());
+        if left == 0 {
+            break;
+        }
+        let mut stmt = conn.prepare_cached(
+            "SELECT hand_key FROM hands WHERE hand_key GLOB ?1 AND hand_key > ?2
+             ORDER BY 1 LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(
+            params![pattern, after, i64::try_from(left).unwrap_or(i64::MAX)],
+            |row| row.get::<_, String>(0),
+        )?;
         for key in rows {
             let key = key?;
             if is_aof_key(&key) {
@@ -268,101 +301,211 @@ fn keys_in_hands(conn: &Connection) -> Result<Vec<String>> {
     Ok(keys)
 }
 
+/// The AF hands still in `hands`.
+fn left_in_hands(conn: &Connection) -> Result<u64> {
+    let mut left = 0;
+    for pattern in ["ggpoker:AF[0-9]*", "standard:AF[0-9]*"] {
+        let n: i64 = conn
+            .prepare_cached("SELECT count(*) FROM hands WHERE hand_key GLOB ?1")?
+            .query_row([pattern], |row| row.get(0))?;
+        left += count(n)?;
+    }
+    Ok(left)
+}
+
 /// What [`move_page`] did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Moved {
-    /// Hands that left `hands`.
+    /// Hands that left `hands`: each is in `aof_hands` now.
     pub moved: u64,
     /// Of them, hands newly stored in `aof_hands` (the rest were there
     /// already: the file was read again after the split).
     pub stored: u64,
-    /// Of them, hands whose stored PHF could not be read: they left `hands`
-    /// all the same, with nothing stored here (logged).
+    /// Hands whose stored PHF could not be read, or whose AoF rows could
+    /// not be stored: left in `hands`, untouched (logged), and passed by.
     pub unreadable: u64,
+    /// The move finished: nothing movable is left (`kv` [`KV_MOVED_AT`]
+    /// set).
+    pub done: bool,
+    /// When it finished, the AF hands left behind in `hands` (the
+    /// unreadable ones of every page).
+    pub left: u64,
 }
 
-/// Move up to `limit` AF hands from `hands` to the AoF tables in the
-/// caller's transaction: their AoF rows stored, then the hands deleted
-/// through the delete path, the account's copy owed its deletion. With none
-/// left, sets `kv` [`KV_MOVED_AT`].
-pub(crate) fn move_page(tx: &Connection, limit: usize, at_ms: i64) -> Result<Moved> {
-    let mut keys = keys_in_hands(tx)?;
-    let mut moved = Moved::default();
-    if keys.is_empty() {
-        kv_set(tx, KV_MOVED_AT, &at_ms.to_string())?;
-        return Ok(moved);
+impl Moved {
+    fn add(&mut self, page: Self) {
+        self.moved += page.moved;
+        self.stored += page.stored;
+        self.unreadable += page.unreadable;
+        self.done |= page.done;
+        self.left = page.left;
     }
-    keys.truncate(limit);
-    {
-        let mut read = tx.prepare_cached(
+}
+
+/// One hand's AoF rows from its stored PHF, in a savepoint of its own: on
+/// any failure nothing of it is stored. `Ok(None)`: not stored (the why
+/// logged), the hand stays in `hands`; else its AoF key and whether it was
+/// new there.
+fn store_moved(tx: &Connection, key: &str) -> Result<Option<(String, bool)>> {
+    let (blob, size, file_id, imported_at): (Vec<u8>, i64, Option<i64>, i64) = tx
+        .prepare_cached(
             "SELECT phf, phf_size, file_id, imported_at FROM hands WHERE hand_key = ?1",
-        )?;
-        for key in &keys {
-            let (blob, size, file_id, imported_at): (Vec<u8>, i64, Option<i64>, i64) = read
-                .query_row([key], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-                })?;
-            let size = u64::try_from(size).map_err(|_| Error::OutOfRange("PHF size"))?;
-            let hand = decompress_phf(&blob, size).and_then(|json| {
-                serde_json::from_str::<PhfHand>(&json)
-                    .map_err(|error| Error::Corrupt(format!("stored PHF: {error}")))
-            });
-            match hand {
-                Ok(hand) => {
-                    let prepared = PreparedAof::with_phf(&hand, blob, size)?;
-                    if insert(tx, &prepared, file_id, imported_at)? {
-                        moved.stored += 1;
-                    }
-                }
-                Err(error) => {
-                    log::warn!("AoF move: {key}: {error}; deleted from hands all the same");
-                    moved.unreadable += 1;
-                }
-            }
+        )?
+        .query_row([key], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })?;
+    let prepared = u64::try_from(size)
+        .map_err(|_| Error::OutOfRange("PHF size"))
+        .and_then(|size| {
+            let json = decompress_phf(&blob, size)?;
+            let hand = serde_json::from_str::<PhfHand>(&json)
+                .map_err(|error| Error::Corrupt(format!("stored PHF: {error}")))?;
+            PreparedAof::with_phf(&hand, blob, size)
+        });
+    let prepared = match prepared {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            log::warn!("AoF move: {key}: {error}; left in hands");
+            return Ok(None);
+        }
+    };
+    tx.execute_batch("SAVEPOINT aof_move_hand")?;
+    match insert(tx, &prepared, file_id, imported_at) {
+        Ok(new) => {
+            tx.execute_batch("RELEASE aof_move_hand")?;
+            Ok(Some((prepared.hand_key, new)))
+        }
+        Err(error) => {
+            tx.execute_batch("ROLLBACK TO aof_move_hand; RELEASE aof_move_hand")?;
+            log::warn!("AoF move: {key}: not stored ({error}); left in hands");
+            Ok(None)
         }
     }
-    moved.moved = crate::delete::delete_hands(tx, &keys, at_ms, true)?;
+}
+
+/// Move the next `limit` AF hands (after the page before's, `kv`
+/// [`KV_MOVE_AFTER`]) from `hands` to the AoF tables in the caller's
+/// transaction: their AoF rows stored, then the hands now in `aof_hands`
+/// deleted from `hands` through the delete path, **locally only** (no
+/// server tombstone: see the module's notes). A hand that cannot be read or
+/// stored stays in `hands`, untouched, and the next page starts past it.
+/// With none left, sets `kv` [`KV_MOVED_AT`].
+pub(crate) fn move_page(tx: &Connection, limit: usize, at_ms: i64) -> Result<Moved> {
+    let after = kv_get(tx, KV_MOVE_AFTER)?;
+    let keys = keys_in_hands(tx, after.as_deref(), limit)?;
+    let mut moved = Moved::default();
+    let Some(last) = keys.last() else {
+        moved.done = true;
+        moved.left = left_in_hands(tx)?;
+        kv_set(tx, KV_MOVED_AT, &at_ms.to_string())?;
+        tx.execute("DELETE FROM kv WHERE key = ?1", [KV_MOVE_AFTER])?;
+        return Ok(moved);
+    };
+    kv_set(tx, KV_MOVE_AFTER, last)?;
+    let mut stored_keys: Vec<(String, String)> = Vec::with_capacity(keys.len());
+    for key in &keys {
+        match store_moved(tx, key)? {
+            Some((aof, new)) => {
+                if new {
+                    moved.stored += 1;
+                }
+                stored_keys.push((key.clone(), aof));
+            }
+            None => moved.unreadable += 1,
+        }
+    }
+    // Only a hand whose AoF row is there now leaves `hands`.
+    let gone: Vec<String> = {
+        let mut present = tx.prepare_cached("SELECT 1 FROM aof_hands WHERE hand_key = ?1")?;
+        let mut gone = Vec::with_capacity(stored_keys.len());
+        for (key, aof) in stored_keys {
+            if present.exists([&aof])? {
+                gone.push(key);
+            }
+        }
+        gone
+    };
+    moved.moved = crate::delete::delete_hands(tx, &gone, at_ms, false)?;
     Ok(moved)
 }
 
 /// One step of the background pass: a page of the move, unless it is done.
-/// `None` when there was nothing to move.
+/// `None` when there was nothing (more) to move; else the hands that left
+/// `hands` (0 for a page of unreadable ones: the move goes on past them).
 pub fn move_step(reader: &Reader, writer: &WriterHandle) -> Result<Option<usize>> {
     if reader.with(|conn| kv_get(conn, KV_MOVED_AT))?.is_some() {
         return Ok(None);
     }
-    let moved = writer.write(|tx| move_page(tx, MOVE_PAGE, crate::time::now_ms()))?;
-    if moved.moved > 0 {
+    let page = writer.write(|tx| move_page(tx, MOVE_PAGE, crate::time::now_ms()))?;
+    log_page(&page);
+    if page.done {
+        return Ok(None);
+    }
+    Ok(Some(usize::try_from(page.moved).unwrap_or(usize::MAX)))
+}
+
+fn log_page(page: &Moved) {
+    if page.moved > 0 || page.unreadable > 0 {
         log::info!(
-            "AoF: {} hands moved out of Hands ({} new in the AoF tables, {} unreadable)",
-            moved.moved,
-            moved.stored,
-            moved.unreadable
+            "AoF: {} hands moved out of Hands ({} new in the AoF tables), {} unreadable left there",
+            page.moved,
+            page.stored,
+            page.unreadable
         );
     }
-    Ok((moved.moved > 0).then(|| usize::try_from(moved.moved).unwrap_or(usize::MAX)))
+    if page.done {
+        if page.left > 0 {
+            log::warn!(
+                "AoF: the move is done; {} AF hands could not be read and stay in Hands",
+                page.left
+            );
+        } else {
+            log::info!("AoF: the move is done");
+        }
+    }
 }
 
 impl WriterHandle {
     /// Run the move to its end now (each page its own transaction) and
     /// return what it did; nothing when it is done already.
     pub fn move_aof_hands(&self) -> Result<Moved> {
+        self.move_aof_hands_by(MOVE_PAGE)
+    }
+
+    /// [`WriterHandle::move_aof_hands`] in pages of `page` hands (the
+    /// tests' small pages).
+    pub fn move_aof_hands_by(&self, page: usize) -> Result<Moved> {
+        let page_size = page.max(1);
         let mut total = Moved::default();
         loop {
-            let page = self.write(|tx| {
+            let page = self.write(move |tx| {
                 if kv_get(tx, KV_MOVED_AT)?.is_some() {
-                    return Ok(Moved::default());
+                    return Ok(None);
                 }
-                move_page(tx, MOVE_PAGE, crate::time::now_ms())
+                move_page(tx, page_size, crate::time::now_ms()).map(Some)
             })?;
-            total.moved += page.moved;
-            total.stored += page.stored;
-            total.unreadable += page.unreadable;
-            if page.moved == 0 {
+            let Some(page) = page else {
+                return Ok(total);
+            };
+            log_page(&page);
+            total.add(page);
+            if page.done {
                 return Ok(total);
             }
         }
     }
+}
+
+/// Empty the AoF hands, their decisions and the cached answers computed
+/// from them, in the caller's transaction ("Delete all hands"). The
+/// downloaded tables and the Fortune wins entered stay: they are not
+/// hands. Returns the AoF hands deleted.
+pub(crate) fn delete_all(tx: &Connection) -> Result<u64> {
+    let hands: i64 = tx.query_row("SELECT count(*) FROM aof_hands", [], |row| row.get(0))?;
+    for table in ["aof_decisions", "aof_hands", "aof_results"] {
+        tx.execute(&format!("DELETE FROM {table}"), [])?;
+    }
+    count(hands)
 }
 
 /// The AoF tables' counts.

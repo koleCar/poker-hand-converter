@@ -26,7 +26,13 @@
 //!   a time, a rayon pool of [`adjust_threads`] workers), cached in
 //!   `aof_results` under the hands' mark and the table's id and version and
 //!   computed again only when either changes (and when [`ADJUST_VERSION`]
-//!   does). Its progress goes to the window as [`ADJUST_EVENT`].
+//!   does). Its progress goes to the window as [`ADJUST_EVENT`]. Only the
+//!   job asked for last (one stake and table size) waits or runs: asking
+//!   for another stops it, and so do [`aof_adjust_cancel`] (the screen
+//!   closed, a poker table opened) and a poker table the HUD sees open,
+//!   between runs and between the waves of deals inside one. A stopped job
+//!   keeps nothing: the result before it stays, stale, until it is asked
+//!   for again.
 //! - **Our play and results** ([`aof_me`], AT6): `rail_aof::me` over our
 //!   hands at a stake, one size or all: decisions against the table and
 //!   against the pool (the kept adjustment's EVs, never computed here),
@@ -38,11 +44,11 @@
 //! The window hears [`CHANGED_EVENT`] when a download starts and ends, and
 //! when a Fortune win is entered or removed.
 
-use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use rail_aof::adjust::{AdjustOptions, Adjustment, DEFAULT_DEALS, NodeEvs};
+use rail_aof::adjust::{AdjustOptions, Adjustment, CANCELLED, DEFAULT_DEALS, NodeEvs};
 use rail_aof::game::Game;
 use rail_aof::me::{FortuneWin, MeInput, MeReport, SizeRef};
 use rail_aof::pool::{EqTable, PoolReport, TableRef};
@@ -83,18 +89,42 @@ pub struct DownloadInfo {
     pub error: Option<String>,
 }
 
+/// The adjustment job wanted now: its stake and table size, its number,
+/// how far it is.
+#[derive(Debug, Clone)]
+struct Job {
+    key: (String, u32),
+    id: u64,
+    progress: AdjustProgress,
+}
+
 /// The app's state: one download at a time, and how the last one went;
-/// the adjustment jobs queued or running, and the lock that runs one at a
-/// time.
+/// the one adjustment job wanted (waiting or running), the number of the
+/// job wanted last, and the lock that runs one at a time.
 #[derive(Debug, Default)]
 pub struct AofState {
     download: tokio::sync::Mutex<()>,
     info: Mutex<DownloadInfo>,
-    jobs: Mutex<HashMap<(String, u32), AdjustProgress>>,
+    job: Mutex<Option<Job>>,
+    /// Moved on by every job asked for and every cancel: a job whose
+    /// number it no longer is stops (waiting, or at its next check).
+    wanted: Arc<AtomicU64>,
     compute: Arc<Mutex<()>>,
 }
 
 impl AofState {
+    fn job(&self) -> std::sync::MutexGuard<'_, Option<Job>> {
+        self.job.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Stop the job wanted, waiting or running: it keeps nothing. Whether
+    /// there was one.
+    fn cancel(&self) -> bool {
+        let mut job = self.job();
+        self.wanted.fetch_add(1, Ordering::SeqCst);
+        job.take().is_some()
+    }
+
     fn info(&self) -> DownloadInfo {
         self.info
             .lock()
@@ -184,6 +214,12 @@ pub struct TableSetDto {
     pub bytes: u64,
     pub updated_at: i64,
     pub fetched_at: i64,
+    /// The Ocean Rewards tier a table set was solved for (its label), read
+    /// from its `game.rakebackPct`; `None` for rewards or when it says none.
+    pub tier: Option<String>,
+    /// The table set the screen uses for its stake and size
+    /// ([`table_for`]: the tier nearest Settings', then the newest).
+    pub used: bool,
 }
 
 impl From<AofTableSetRow> for TableSetDto {
@@ -197,8 +233,44 @@ impl From<AofTableSetRow> for TableSetDto {
             bytes: row.bytes,
             updated_at: row.updated_at,
             fetched_at: row.fetched_at,
+            tier: None,
+            used: false,
         }
     }
+}
+
+/// The tier a table set's `game.rakebackPct` names (its label); `None` without one.
+fn tier_label(stakes: &GgStakes, rakeback_pct: Option<f64>) -> Option<String> {
+    stakes
+        .tier_by_rakeback(rakeback_pct?)
+        .map(|tier| tier.label.clone())
+}
+
+/// Each table set's tier, and which set per stake and size is used.
+fn mark_table_sets(
+    reader: &rail_store::Reader,
+    settings: &AofSettings,
+    sets: &mut [TableSetDto],
+) -> Result<(), String> {
+    let stakes = GgStakes::bundled();
+    let mut groups: Vec<(String, u32)> = sets
+        .iter()
+        .filter(|set| set.kind == "table")
+        .filter_map(|set| Some((set.stake.clone()?, set.players?)))
+        .collect();
+    groups.sort();
+    groups.dedup();
+    for (stake, players) in groups {
+        let docs = reader.aof_table_docs(&stake, players).map_err(text)?;
+        let used = chosen(&docs, settings).map(|index| docs[index].id.as_str());
+        for doc in &docs {
+            if let Some(set) = sets.iter_mut().find(|set| set.id == doc.id) {
+                set.tier = tier_label(stakes, EqTable::rakeback_pct(&doc.data));
+                set.used = used == Some(doc.id.as_str());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What the AoF screen's shell shows.
@@ -225,11 +297,19 @@ pub struct AofStatusDto {
 pub async fn aof_status<R: Runtime>(
     app: AppHandle<R>,
     store: State<'_, StoreState>,
+    settings: State<'_, SettingsState>,
     state: State<'_, AofState>,
 ) -> Result<AofStatusDto, String> {
     admin(&app)?;
     let reader = open(&store)?.reader();
     let status = reader.aof_status().map_err(text)?;
+    let mut table_sets: Vec<TableSetDto> = reader
+        .aof_table_sets()
+        .map_err(text)?
+        .into_iter()
+        .map(TableSetDto::from)
+        .collect();
+    mark_table_sets(reader, &settings.get().aof, &mut table_sets)?;
     Ok(AofStatusDto {
         hands: status.hands,
         decisions: status.decisions,
@@ -241,12 +321,7 @@ pub async fn aof_status<R: Runtime>(
             .into_iter()
             .map(StakeHandsDto::from)
             .collect(),
-        table_sets: reader
-            .aof_table_sets()
-            .map_err(text)?
-            .into_iter()
-            .map(TableSetDto::from)
-            .collect(),
+        table_sets,
         tables_fetched_at: reader.aof_tables_fetched_at().map_err(text)?,
         download: state.info(),
     })
@@ -571,6 +646,16 @@ fn table_for(
     players: u32,
 ) -> Result<Option<(AofTableDoc, EqTable)>, String> {
     let docs = reader.aof_table_docs(stake, players).map_err(text)?;
+    let Some(index) = chosen(&docs, settings) else {
+        return Ok(None);
+    };
+    let doc = docs.into_iter().nth(index).ok_or("no table")?;
+    let table = EqTable::from_json(&doc.data).map_err(|error| format!("{}: {error}", doc.id))?;
+    Ok(Some((doc, table)))
+}
+
+/// Which of a stake and size's table sets [`table_for`] uses.
+fn chosen(docs: &[AofTableDoc], settings: &AofSettings) -> Option<usize> {
     let stakes = GgStakes::bundled();
     let tier = stakes
         .tier(&settings.tier)
@@ -586,12 +671,7 @@ fn table_for(
             )
         })
         .collect();
-    let Some(index) = rail_aof::pool::choose_table(&candidates, rakeback) else {
-        return Ok(None);
-    };
-    let doc = docs.into_iter().nth(index).ok_or("no table")?;
-    let table = EqTable::from_json(&doc.data).map_err(|error| format!("{}: {error}", doc.id))?;
-    Ok(Some((doc, table)))
+    rail_aof::pool::choose_table(&candidates, rakeback)
 }
 
 /// What a cached answer was computed against: the table's id and version.
@@ -704,6 +784,10 @@ pub enum AdjustAnswer {
         progress: AdjustProgress,
         previous: Option<serde_json::Value>,
     },
+    /// Out of date, and no job starts: a poker table is open. The result
+    /// computed before, if any.
+    #[serde(rename_all = "camelCase")]
+    Stopped { previous: Option<serde_json::Value> },
     /// The stake has no table at that size.
     NoTable,
 }
@@ -717,7 +801,16 @@ struct AdjustEvent {
     #[serde(flatten)]
     progress: AdjustProgress,
     finished: bool,
+    /// It ended because it was stopped ([`aof_adjust_cancel`], another job
+    /// asked for, a poker table open): nothing kept, no error.
+    cancelled: bool,
     error: Option<String>,
+}
+
+/// Whether the HUD has a poker table open now: no job runs then.
+fn tables_open<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.try_state::<crate::hud::HudState>()
+        .is_some_and(|hud| hud.tables_open() > 0)
 }
 
 /// The rayon workers of a job: every core but one, at most eight.
@@ -730,7 +823,9 @@ pub fn adjust_threads() -> usize {
 
 /// Our best response to the pool at a stake and table size, and to one
 /// type in one seat: the cached result when the hands and the table are as
-/// they were, else the job's progress (the job started if none runs).
+/// they were, else the job's progress. The job starts when it is not the
+/// one wanted already, and stops the one that was (only the job asked for
+/// last waits or runs); none starts while a poker table is open.
 #[tauri::command]
 pub async fn aof_adjust<R: Runtime>(
     app: AppHandle<R>,
@@ -750,6 +845,14 @@ pub async fn aof_adjust<R: Runtime>(
         let Some((doc, _)) = table_for(reader, &settings, &stake, players)? else {
             return Ok(AdjustAnswer::NoTable);
         };
+        let state = handle
+            .try_state::<AofState>()
+            .ok_or_else(|| UNAVAILABLE.to_owned())?;
+        let key = (stake.clone(), players);
+        // The cache is read under the job's lock: a job stores its result
+        // before it leaves the lock's entry, so a result that is fresh now
+        // is seen here and never starts a second job.
+        let mut job = state.job();
         let mark = reader.aof_data_mark(&stake, players).map_err(text)?;
         let cached = reader
             .aof_result(ADJUST_KIND, &stake, players)
@@ -767,16 +870,16 @@ pub async fn aof_adjust<R: Runtime>(
         }
         // A result of another version still shows while the job runs.
         let previous = cached.as_ref().and_then(|row| parse(row).ok());
-        let state = handle
-            .try_state::<AofState>()
-            .ok_or_else(|| UNAVAILABLE.to_owned())?;
-        let key = (stake.clone(), players);
-        let mut jobs = state.jobs.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(progress) = jobs.get(&key) {
+        if let Some(wanted) = job.as_ref()
+            && wanted.key == key
+        {
             return Ok(AdjustAnswer::Computing {
-                progress: *progress,
+                progress: wanted.progress,
                 previous,
             });
+        }
+        if tables_open(&handle) {
+            return Ok(AdjustAnswer::Stopped { previous });
         }
         let progress = AdjustProgress {
             done: 0,
@@ -786,39 +889,66 @@ pub async fn aof_adjust<R: Runtime>(
             ),
             queued: true,
         };
-        jobs.insert(key, progress);
-        drop(jobs);
-        start_adjust(&handle, stake, players, progress)?;
+        // This job is the one wanted now: the one before stops.
+        let id = state.wanted.fetch_add(1, Ordering::SeqCst) + 1;
+        *job = Some(Job { key, id, progress });
+        drop(job);
+        start_adjust(&handle, stake, players, id, progress)?;
         Ok(AdjustAnswer::Computing { progress, previous })
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-/// Clears a job's entry when its thread ends, however it ends, and tells
-/// the window.
+/// Stop the adjustment job wanted, waiting or running (the AoF screen
+/// closed, a poker table opened): it keeps nothing, and the result before
+/// it stays. Whether there was one.
+#[tauri::command]
+pub async fn aof_adjust_cancel<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AofState>,
+) -> Result<bool, String> {
+    admin(&app)?;
+    let cancelled = state.cancel();
+    if cancelled {
+        log::info!("AoF adjust: cancelled");
+    }
+    Ok(cancelled)
+}
+
+/// Leaves the job's entry when its thread ends, however it ends (if the
+/// entry is still this job's), and tells the window, unless it was stopped
+/// for a newer job of the same stake and size: the window follows that one.
 struct JobGuard<R: Runtime> {
     app: AppHandle<R>,
     stake: String,
     players: u32,
+    id: u64,
     progress: AdjustProgress,
+    cancelled: bool,
     error: Option<String>,
 }
 
 impl<R: Runtime> Drop for JobGuard<R> {
     fn drop(&mut self) {
+        let key = (self.stake.clone(), self.players);
+        let mut newer_same = false;
         if let Some(state) = self.app.try_state::<AofState>() {
-            state
-                .jobs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&(self.stake.clone(), self.players));
+            let mut job = state.job();
+            if job.as_ref().is_some_and(|wanted| wanted.id == self.id) {
+                *job = None;
+            }
+            newer_same = job.as_ref().is_some_and(|wanted| wanted.key == key);
+        }
+        if self.cancelled && newer_same {
+            return;
         }
         let event = AdjustEvent {
             stake: self.stake.clone(),
             players: self.players,
             progress: self.progress,
             finished: true,
+            cancelled: self.cancelled,
             error: self.error.take(),
         };
         if let Err(error) = self.app.emit(ADJUST_EVENT, event) {
@@ -831,31 +961,54 @@ fn start_adjust<R: Runtime>(
     app: &AppHandle<R>,
     stake: String,
     players: u32,
+    id: u64,
     progress: AdjustProgress,
 ) -> Result<(), String> {
     let mut guard = JobGuard {
         app: app.clone(),
         stake,
         players,
+        id,
         progress,
+        cancelled: false,
         // Until it ends well.
         error: Some("the adjustment stopped".to_owned()),
     };
     let spawned = std::thread::Builder::new()
         .name("aof-adjust".into())
         .spawn(move || {
-            let compute = guard
+            let (compute, wanted) = guard
                 .app
                 .try_state::<AofState>()
-                .map(|state| Arc::clone(&state.compute));
+                .map(|state| (Arc::clone(&state.compute), Arc::clone(&state.wanted)))
+                .unzip();
             let one = compute
                 .as_ref()
                 .map(|lock| lock.lock().unwrap_or_else(PoisonError::into_inner));
+            let app = guard.app.clone();
+            // No longer the job wanted, or a poker table open: stop.
+            let stop = move || {
+                wanted
+                    .as_ref()
+                    .is_none_or(|wanted| wanted.load(Ordering::SeqCst) != id)
+                    || tables_open(&app)
+            };
             let started = Instant::now();
-            let outcome = run_adjust(&mut guard);
+            // A job no longer wanted when its turn comes ends here.
+            let outcome = if stop() {
+                Err(CANCELLED.to_owned())
+            } else {
+                run_adjust(&mut guard, &stop)
+            };
             match &outcome {
                 Ok(()) => log::info!(
                     "AoF adjust {} {}-max: {} ms",
+                    guard.stake,
+                    guard.players,
+                    started.elapsed().as_millis()
+                ),
+                Err(error) if error == CANCELLED => log::info!(
+                    "AoF adjust {} {}-max: stopped after {} ms, nothing kept",
                     guard.stake,
                     guard.players,
                     started.elapsed().as_millis()
@@ -866,7 +1019,8 @@ fn start_adjust<R: Runtime>(
                     guard.players
                 ),
             }
-            guard.error = outcome.err();
+            guard.cancelled = outcome.as_ref().is_err_and(|error| error == CANCELLED);
+            guard.error = outcome.err().filter(|error| error != CANCELLED);
             // The next job may start before the window hears this one ended.
             drop(one);
             drop(guard);
@@ -874,25 +1028,29 @@ fn start_adjust<R: Runtime>(
     spawned.map(drop).map_err(|error| error.to_string())
 }
 
-/// A job's progress into its entry and to the window.
+/// A job's progress into its entry (while it is the job wanted) and to the
+/// window.
 fn tell_progress<R: Runtime>(
     app: &AppHandle<R>,
     stake: &str,
     players: u32,
+    id: u64,
     progress: AdjustProgress,
 ) {
     if let Some(state) = app.try_state::<AofState>() {
-        state
-            .jobs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert((stake.to_owned(), players), progress);
+        let mut job = state.job();
+        match job.as_mut() {
+            Some(wanted) if wanted.id == id => wanted.progress = progress,
+            // Stopped meanwhile: the window hears it end.
+            _ => return,
+        }
     }
     let event = AdjustEvent {
         stake: stake.to_owned(),
         players,
         progress,
         finished: false,
+        cancelled: false,
         error: None,
     };
     if let Err(error) = app.emit(ADJUST_EVENT, event) {
@@ -900,8 +1058,9 @@ fn tell_progress<R: Runtime>(
     }
 }
 
-/// One job: the pool fitted, the adjustments computed, the result kept.
-fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>) -> Result<(), String> {
+/// One job: the pool fitted, the adjustments computed, the result kept;
+/// [`CANCELLED`] when `stop` says so first (nothing kept).
+fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>, stop: &dyn Fn() -> bool) -> Result<(), String> {
     let app = guard.app.clone();
     let (stake, players) = (guard.stake.clone(), guard.players);
     let settings = app
@@ -925,8 +1084,9 @@ fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>) -> Result<(), String> {
     let threads = adjust_threads();
     let workers = rail_aof::solver::pool(threads)?;
     let opts = AdjustOptions::new(DEFAULT_DEALS, threads);
+    let id = guard.id;
     guard.progress.queued = false;
-    tell_progress(&app, &stake, players, guard.progress);
+    tell_progress(&app, &stake, players, id, guard.progress);
     let started = Instant::now();
     let adjustment = {
         let mut progress = |done: usize, total: usize| {
@@ -935,9 +1095,9 @@ fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>) -> Result<(), String> {
                 total,
                 queued: false,
             };
-            tell_progress(&app, &stake, players, guard.progress);
+            tell_progress(&app, &stake, players, id, guard.progress);
         };
-        rail_aof::adjust::adjust(
+        rail_aof::adjust::adjust_until(
             &game,
             &table,
             &pool,
@@ -945,8 +1105,13 @@ fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>) -> Result<(), String> {
             &opts,
             &workers,
             &mut progress,
+            stop,
         )?
     };
+    // Stopped after the last run: nothing kept either.
+    if stop() {
+        return Err(CANCELLED.to_owned());
+    }
     let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     let result = AdjustResult {
         stake: stake.clone(),
@@ -1377,6 +1542,17 @@ pub async fn aof_fortune_delete<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_table_sets_tier_is_the_one_its_rakeback_names() {
+        let stakes = GgStakes::bundled();
+        for tier in &stakes.tiers {
+            let share = stakes.rakeback_share(tier);
+            assert_eq!(tier_label(stakes, Some(share)), Some(tier.label.clone()));
+        }
+        assert_eq!(tier_label(stakes, Some(0.95)), None);
+        assert_eq!(tier_label(stakes, None), None);
+    }
 
     #[test]
     fn settings_take_a_tier_and_a_sane_leaderboard_value() {

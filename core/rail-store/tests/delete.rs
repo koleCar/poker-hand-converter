@@ -338,10 +338,37 @@ fn deleting_every_hand_empties_the_store_and_keeps_the_folders() {
         .expect("keys");
     let (pulled, owed) = (prepared(&conn, &keys[0]), prepared(&conn, &keys[1]));
     let writer = store.writer().expect("writer");
+    // (Store version 35) The corpus' All-in or Fold hands, a cached answer,
+    // a downloaded table and a Fortune win entered by hand.
+    let aof_hands = count(&conn, "SELECT count(*) FROM aof_hands");
+    assert!(aof_hands > 0 && count(&conn, "SELECT count(*) FROM aof_decisions") > 0);
+    conn.execute_batch(
+        "INSERT INTO aof_results (kind, stake, players, data_mark, table_version, result, computed_at)
+           VALUES ('adjust', '0.25/0.5 USD', 4, 'm', 't', '{}', 1);
+         INSERT INTO aof_table_sets (id, kind, label, stake, players, data, updated_at, fetched_at)
+           VALUES ('t1', 'table', 'T', '0.25/0.5 USD', 4, '{}', 1, 1);
+         INSERT INTO aof_fortune (won_at, amount, currency, stake, note, created_at)
+           VALUES (1, 250, 'USD', '0.25/0.5 USD', NULL, 1);",
+    )
+    .expect("AoF rows");
     assert_eq!(
         writer.delete_all_hands(5, true).expect("delete all"),
         u64::try_from(before).expect("n")
     );
+    // The AoF hands go too; the tables and the money typed in stay.
+    for (table, left) in [
+        ("aof_hands", 0),
+        ("aof_decisions", 0),
+        ("aof_results", 0),
+        ("aof_table_sets", 1),
+        ("aof_fortune", 1),
+    ] {
+        assert_eq!(
+            count(&conn, &format!("SELECT count(*) FROM {table}")),
+            left,
+            "{table}"
+        );
+    }
     for table in [
         "hands",
         "hand_stats",
@@ -396,6 +423,9 @@ fn deleting_every_hand_empties_the_store_and_keeps_the_folders() {
         .expect("import");
     }
     assert_eq!(count(&conn, "SELECT count(*) FROM hands"), 0);
+    // The AoF tables read no tombstones (docs/AOF-TRACKER.md §2): a file
+    // read again on purpose brings its AoF hands back.
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_hands"), aof_hands);
 
     // The pull: a key whose server copy is still owed its deletion is
     // skipped; one the server deleted and serves again is taken back.

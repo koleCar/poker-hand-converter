@@ -8,7 +8,8 @@
  *   - Pool: the opponents' jams and calls against our table (`aof_pool`);
  *   - Adjust: the best response to the pool, or to one type in one seat
  *     (`aof_adjust`, a background job: asking starts it when its cache is
- *     missing or stale, never while a poker table is open);
+ *     missing or stale, never while a poker table is open; leaving the
+ *     screen or a table opening stops it, `aof_adjust_cancel`);
  *   - Me: our decisions and what the stake made (`aof_me`,
  *     `aof_spot_decisions`); a decision opens its hand in the replayer
  *     (`aof_hand`: AF hands never enter Hands).
@@ -205,6 +206,16 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
   const hasTable = pool.data ? pool.data.table !== null : choice.tables[size];
   const onAdjustDone = useCallback(() => setMeVersion((n) => n + 1), []);
   const [adjust, retryAdjust] = useAdjust(hasTable && !tablesOpen ? key : null, version, onAdjustDone);
+  // A job runs only while the screen is open and no poker table is: leaving or a table opening stops it (nothing kept).
+  useEffect(() => {
+    if (tablesOpen) ipc.aofAdjustCancel().catch(() => undefined);
+  }, [tablesOpen]);
+  useEffect(
+    () => () => {
+      ipc.aofAdjustCancel().catch(() => undefined);
+    },
+    [],
+  );
   const meVersionKey = `${version}|${meVersion}`;
   const meSize = useLoaded(wantMe ? key : null, meVersionKey, loadMeSize);
   const meAll = useLoaded(wantMe ? stake : null, meVersionKey, loadMeAll);
@@ -324,7 +335,8 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
     }
     if (lens === "adjust") {
       if (!source) return { text: adjust.kind === "computing" ? t.computing : t.notComputed, tone: "muted" };
-      const gain = source.head.gain;
+      // One type in one seat: what the changes gain with him there (the panel's headline is the rotation's).
+      const gain = source.seat?.gain ?? source.head.gain;
       return { text: t.inBb100(signed(gain, 2)), tone: gain >= 0.005 ? "up" : gain <= -0.005 ? "down" : "flat" };
     }
     const lost = meSize.data?.decisions.evLostBb ?? null;
@@ -348,7 +360,6 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
         onSize={setSize}
         stakes={choices}
         stake={choice}
-        tierLabel={tierLabel}
         menu={menu}
         onMenu={setMenu}
         onStake={setStake}
@@ -397,7 +408,9 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
                 onRetry={retryAdjust}
               />
             ) : null}
-            {lens === "me" ? <MeLeft me={meSize.data} decisions={decisions.data} size={size} all={all} onReplay={openReplay} /> : null}
+            {lens === "me" ? (
+              <MeLeft me={meSize.data} decisions={decisions.data} size={size} all={all} computing={adjust.kind === "computing"} onReplay={openReplay} />
+            ) : null}
           </div>
           <div className={styles.right}>
             {lens === "pool" ? (
@@ -414,6 +427,7 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
               ) : (
                 <MeRight
                   meAll={meAll.data}
+                  everySize={choice.bySize[3] > 0 && choice.bySize[4] > 0}
                   decisions={decisions.data}
                   views={views}
                   size={size}

@@ -8,8 +8,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { setFormatLocale } from "../../app/src/i18n/format.js";
-import type { AofAdjust, AofPoolSpot, AofSpotChange, AofStatus } from "../../app/src/lib/ipc.js";
+import type { AofAdjust, AofMoney, AofPoolSpot, AofResults, AofSpotChange, AofStatus } from "../../app/src/lib/ipc.js";
 import {
+  cents,
   count,
   fixed,
   parseCents,
@@ -19,21 +20,27 @@ import {
   points,
   printedTime,
   signed,
+  signedCents,
   todayField,
   tone,
 } from "../../app/src/screens/aof/format.js";
 import {
   adjustRows,
   adjustSource,
+  afterOf,
   chooseSize,
   chooseStake,
   FEW,
+  fortuneOf,
   graphOf,
+  markDigits,
+  poolFigure,
   poolOrder,
   poolSpotView,
   seatAfter,
   secondsLeft,
   stakeChoices,
+  stakeTier,
   tokensOf,
 } from "../../app/src/screens/aof/model.js";
 import {
@@ -196,6 +203,19 @@ describe("AoF numbers", () => {
     expect(parseCents("abc")).toBeNull();
     expect(parseCents("")).toBeNull();
   });
+
+  it("prints money with its cents always", () => {
+    setFormatLocale("en");
+    expect(signedCents("$", 1200)).toBe("+$12.00");
+    expect(signedCents("$", -50)).toMatch(/^[-−]\$0\.50$/);
+    expect(signedCents("$", 0)).toBe("$0.00");
+    expect(signedCents("$", 123456)).toBe("+$1,234.56");
+    expect(cents("$", 300)).toBe("$3.00");
+    expect(cents("CNY ", 5)).toBe("CNY 0.05");
+    setFormatLocale("hr");
+    expect(signedCents("€", 1250)).toBe("+€12,50");
+    expect(cents("€", 123400)).toBe("€1.234,00");
+  });
 });
 
 function status(): AofStatus {
@@ -209,15 +229,17 @@ function status(): AofStatus {
     players,
     hands,
   });
-  const set = (id: string, key: string | null, players: number | null, kind: "table" | "rewards" = "table") => ({
+  const set = (id: string, key: string | null, players: number | null, tier: string | null = null, used = true) => ({
     id,
-    kind,
+    kind: key === null ? "rewards" : "table",
     label: id,
     stake: key,
     players,
     bytes: 1,
     updatedAt: 1,
     fetchedAt: 1,
+    tier,
+    used: key === null ? false : used,
   });
   return {
     hands: 0,
@@ -225,7 +247,13 @@ function status(): AofStatus {
     onTree: 0,
     movedAt: null,
     stakes: [stake("2/4 USD", "$2/$4", 4, 40), stake("0.5/1 USD", "$0.50/$1", 4, 300), stake("0.5/1 USD", "$0.50/$1", 3, 90), stake("0.1/0.2 USD", null, 3, 500)],
-    tableSets: [set("a", "0.5/1 USD", 4), set("b", "0.5/1 USD", 3), set("c", "2/4 USD", 3), set("r", null, null, "rewards")],
+    tableSets: [
+      set("a", "0.5/1 USD", 4, "Crab"),
+      set("a2", "0.5/1 USD", 4, "Shark", false),
+      set("b", "0.5/1 USD", 3, "Octopus"),
+      set("c", "2/4 USD", 3),
+      set("r", null, null),
+    ],
     tablesFetchedAt: null,
     download: { running: false, endedAtMs: null, error: null },
   } as AofStatus;
@@ -307,6 +335,17 @@ describe("AoF stakes", () => {
     expect(choices[2]).toMatchObject({ label: "0.1/0.2 USD", tables: { 3: false, 4: false } });
   });
 
+  it("names the tier of the table used, at the size shown, else the other size", () => {
+    const [high, mid, low] = stakeChoices(status());
+    if (!high || !mid || !low) throw new Error("three stakes");
+    expect(mid.tier).toEqual({ 3: "Octopus", 4: "Crab" });
+    expect(stakeTier(mid, 4)).toBe("Crab");
+    expect(stakeTier(mid, 3)).toBe("Octopus");
+    expect(stakeTier(high, 4)).toBeNull();
+    expect(stakeTier(low, 3)).toBeNull();
+    expect(stakeTier({ ...mid, tables: { 3: true, 4: false } }, 4)).toBe("Octopus");
+  });
+
   it("keeps the remembered stake, else the most played with a table", () => {
     const choices = stakeChoices(status());
     expect(chooseStake(choices, "2/4 USD")?.key).toBe("2/4 USD");
@@ -345,6 +384,74 @@ describe("AoF pool", () => {
       poolSpotView(poolSpot("JF", 40, -0.3, true)),
     ];
     expect(poolOrder(views).map((v) => v.id)).toEqual(["JF", "FF", "J", "F", ""]);
+  });
+
+  it("never prints a marked spot's share on its interval's edge", () => {
+    const view = (ours: number, low: number, high: number, mark = true) => ({ ours, low, high, mark });
+    // 30.9% beside 31.2%–59%: "31%" and "31%–59%" would touch; one decimal does not.
+    expect(markDigits(view(0.309, 0.312, 0.59))).toBe(1);
+    expect(markDigits(view(0.25, 0.312, 0.59))).toBe(0);
+    expect(markDigits(view(0.598, 0.312, 0.596))).toBe(1);
+    expect(markDigits(view(0.3121, 0.3124, 0.59))).toBe(2);
+    expect(markDigits(view(0.309, 0.312, 0.59, false))).toBe(0);
+    expect(markDigits(view(0.309, 0.312, 0.59), 1)).toBe(1);
+    expect(markDigits({ ours: null, low: 0.2, high: 0.5, mark: true })).toBe(0);
+  });
+});
+
+describe("AoF judged against the pool's best response", () => {
+  it("shows no figure while it is missing, dims it while it is of older hands", () => {
+    const ready = { state: "ready", computedAt: 1 } as const;
+    const stale = { state: "stale", computedAt: 1 } as const;
+    expect(poolFigure([ready], false)).toEqual({ show: true, stale: false, label: null });
+    expect(poolFigure([ready, stale], false)).toEqual({ show: true, stale: true, label: "outOfDate" });
+    expect(poolFigure([stale], true)).toEqual({ show: true, stale: true, label: "computing" });
+    expect(poolFigure([ready, { state: "missing" }], false)).toEqual({ show: false, stale: false, label: "notComputed" });
+    expect(poolFigure([{ state: "missing" }], true)).toEqual({ show: false, stale: false, label: "computing" });
+    expect(poolFigure([ready, { state: "noTable" }], true)).toEqual({ show: false, stale: false, label: "noTable" });
+    expect(poolFigure([], false).show).toBe(false);
+  });
+});
+
+/** Made-up results: `fortune` entered (`null` for none) and expected, the rest zero. */
+function results(after: { entered: number; expected: number }, fortune: { entries: number; entered: number | null; expected: number }): AofResults {
+  const m = (cents: number): AofMoney => ({ cents, bb: cents / 100 });
+  return {
+    fortune: {
+      perAllInBb: null,
+      expected: m(fortune.expected),
+      expectedLow: null,
+      expectedHigh: null,
+      entered: fortune.entered === null ? null : m(fortune.entered),
+      entries: fortune.entries,
+      outsidePeriod: 0,
+    },
+    afterEverything: { entered: m(after.entered), expected: m(after.expected) },
+  } as unknown as AofResults;
+}
+
+describe("AoF results", () => {
+  it("counts the Fortune entered when the stake has wins entered, the sessions too", () => {
+    // The stake: 410 entered over 300 expected; a balance of 1000 before the Fortune.
+    const stake = results({ entered: 1410, expected: 1300 }, { entries: 1, entered: 410, expected: 300 });
+    // Two sessions: the win entered in the second; the first has none (0 entered, 120 expected).
+    const first = results({ entered: 600, expected: 720 }, { entries: 0, entered: 0, expected: 120 });
+    const second = results({ entered: 810, expected: 580 }, { entries: 1, entered: 410, expected: 180 });
+    const fortune = fortuneOf(stake);
+    expect(fortune).toEqual({ value: { cents: 410, bb: 4.1 }, entered: true });
+    const total = afterOf(stake, fortune.entered)?.cents;
+    const sum = [first, second].reduce((acc, s) => acc + (afterOf(s, fortune.entered)?.cents ?? 0), 0);
+    expect(total).toBe(1410);
+    expect(sum).toBe(total);
+    // The session's own basis (no win entered in it) would count its expected Fortune: 1530, not 1410.
+    expect((afterOf(first, fortuneOf(first).entered)?.cents ?? 0) + (afterOf(second, fortuneOf(second).entered)?.cents ?? 0)).toBe(1530);
+  });
+
+  it("counts the expected Fortune when the stake has none entered", () => {
+    const stake = results({ entered: 1000, expected: 1300 }, { entries: 0, entered: 0, expected: 300 });
+    const fortune = fortuneOf(stake);
+    expect(fortune).toEqual({ value: { cents: 300, bb: 3 }, entered: false });
+    expect(afterOf(stake, fortune.entered)?.cents).toBe(1300);
   });
 });
 

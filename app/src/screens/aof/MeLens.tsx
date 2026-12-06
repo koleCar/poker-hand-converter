@@ -1,11 +1,13 @@
 /**
  * (AoF tracker AT7) The Me lens (design AT-B): our decisions judged against
  * our table and against the best response to the pool (EV lost, mistakes,
- * the worst ones, every one at a spot), and what the stake made: the figures
- * down to "after everything" (fees, Fortune, Jackpot, leaderboard,
- * rakeback), the graph in the standard colours and the sessions. Results
- * are signed and coloured, in big blinds or the stake's money; rates are
- * bb/100. A decision opens its hand in the replayer.
+ * the worst ones, every one at a spot), and what the stake made at every
+ * table size (said beside the figures when it has more than one): the
+ * figures down to "after everything" (fees, Fortune, Jackpot, leaderboard,
+ * rakeback, the balance), the graph in the standard colours and the
+ * sessions. Results are signed and coloured, in big blinds or the stake's
+ * money (cents always); rates are bb/100. A decision opens its hand in the
+ * replayer.
  */
 import { CLASS_NAMES } from "@rail/ui/charts/model";
 import type { CurrencyUnit } from "@rail/ui/model/phf";
@@ -15,13 +17,12 @@ import { useMemo, useState } from "react";
 
 import { useT } from "../../i18n";
 import { liveDateFormat } from "../../i18n/format";
-import type { AofJudged, AofMe, AofMoney, AofResults, AofSpotSums } from "../../lib/ipc";
-import { money, signedMoney } from "../hands/format";
+import type { AofJudged, AofMe, AofMoney, AofSpotSums } from "../../lib/ipc";
 import styles from "./Aof.module.css";
-import { count, fixed, NONE, pct, per100, printedDate, printedTime, signed, tone } from "./format";
+import { cents, count, fixed, NONE, pct, per100, printedDate, printedTime, signed, signedCents, tone } from "./format";
 import { bar, Grid, PAINT, type LegendItem } from "./Grid";
 import { TONE, type ChipView } from "./Matrix";
-import { graphOf, type PoolSpotView } from "./model";
+import { afterOf, fortuneOf, graphOf, poolFigure, type PoolSpotView } from "./model";
 import { spotParts, verbOf, type TableSize } from "./spots";
 
 type Strings = ReturnType<typeof useT>["aof"];
@@ -67,10 +68,12 @@ interface DecisionRowsProps {
   size: TableSize;
   /** Show the spot (the worst over every spot). */
   withSpot: boolean;
+  /** The judgement against the pool is of hands before the last ones: dimmed. */
+  poolStale: boolean;
   onReplay: (hands: string[], at: number) => void;
 }
 
-function DecisionRows({ rows, size, withSpot, onReplay }: DecisionRowsProps) {
+function DecisionRows({ rows, size, withSpot, poolStale, onReplay }: DecisionRowsProps) {
   const t = useT().aof;
   const keys = rows.map((r) => r.handKey);
   return (
@@ -90,7 +93,7 @@ function DecisionRows({ rows, size, withSpot, onReplay }: DecisionRowsProps) {
             <span>{t.me.actions[row.action]}</span>
             <span className={`${styles.sub} ${styles.nowrap}`}>{t.me.tableFreq(t.verbs[verbOf(row.spot)], pct(row.freq))}</span>
             <span className={`${styles.r} ${lostTone(row.evLostBb)}`}>{lostText(row.evLostBb)}</span>
-            <span className={`${styles.r} ${lostTone(row.pool?.evLostBb)}`}>{lostText(row.pool?.evLostBb)}</span>
+            <span className={`${styles.r} ${lostTone(row.pool?.evLostBb)} ${poolStale ? styles.stale : ""}`}>{lostText(row.pool?.evLostBb)}</span>
           </button>
         );
       })}
@@ -108,14 +111,19 @@ interface LeftProps {
   decisions: AofJudged[] | null;
   size: TableSize;
   all: boolean;
+  /** The best response's job runs for this stake and size. */
+  computing: boolean;
   onReplay: (hands: string[], at: number) => void;
 }
 
 /** Left, under the matrix: the EV lost and the mistakes, then the worst decisions or the spot's. */
-export function MeLeft({ me, decisions, size, all, onReplay }: LeftProps) {
+export function MeLeft({ me, decisions, size, all, computing, onReplay }: LeftProps) {
   const t = useT().aof;
   const d = me?.decisions ?? null;
-  const vsPool = d?.vsPool ?? null;
+  // Against the pool's best response: no figure while it is missing, dimmed while it is of older hands.
+  const figure = poolFigure(me?.sizes.map((s) => s.pool) ?? [], computing);
+  const vsPool = figure.show ? (d?.vsPool ?? null) : null;
+  const label = figure.label === null ? null : figure.label === "outOfDate" ? t.me.outOfDate : figure.label === "noTable" ? t.me.noTable : t[figure.label];
   const spotRows = useMemo(() => [...(decisions ?? [])].sort(byLoss), [decisions]);
   const worst = useMemo(
     () =>
@@ -147,9 +155,11 @@ export function MeLeft({ me, decisions, size, all, onReplay }: LeftProps) {
           </div>
           <div>
             <dt>{t.me.toBest}</dt>
-            <dd className={vsPool ? lostTone(vsPool.evLostBb) : styles.zero}>
+            <dd className={`${vsPool ? lostTone(vsPool.evLostBb) : styles.zero} ${figure.stale ? styles.stale : ""}`}>
               {vsPool ? lostText(vsPool.evLostBb) : NONE}
-              <small>{vsPool ? t.inBb100(vsPool.evLostBb100 !== null ? lostText(vsPool.evLostBb100) : NONE) : t.notComputed}</small>
+              {d === null ? null : (
+                <small>{label ?? (vsPool ? t.inBb100(vsPool.evLostBb100 !== null ? lostText(vsPool.evLostBb100) : NONE) : NONE)}</small>
+              )}
             </dd>
           </div>
         </dl>
@@ -161,7 +171,7 @@ export function MeLeft({ me, decisions, size, all, onReplay }: LeftProps) {
             <span className={styles.spacer} />
             <span className={styles.note}>{t.me.worstNote}</span>
           </div>
-          <DecisionRows rows={worst} size={size} withSpot onReplay={onReplay} />
+          <DecisionRows rows={worst} size={size} withSpot poolStale={figure.stale} onReplay={onReplay} />
         </section>
       ) : (
         <section className={`${styles.panel} ${styles.listPanel}`}>
@@ -173,7 +183,7 @@ export function MeLeft({ me, decisions, size, all, onReplay }: LeftProps) {
             <span className={styles.note}>{t.me.bbLost}</span>
           </div>
           {spotRows.length > 0 ? (
-            <DecisionRows rows={spotRows} size={size} withSpot={false} onReplay={onReplay} />
+            <DecisionRows rows={spotRows} size={size} withSpot={false} poolStale={figure.stale} onReplay={onReplay} />
           ) : decisions !== null ? (
             <span className={`${styles.note} ${styles.listNote}`}>{t.me.notPlayed}</span>
           ) : null}
@@ -186,6 +196,8 @@ export function MeLeft({ me, decisions, size, all, onReplay }: LeftProps) {
 interface RightProps {
   /** Every size at the stake: results, sessions, the graph. */
   meAll: AofMe | null;
+  /** The stake has hands at more than one size: the results say they are of every size. */
+  everySize: boolean;
   decisions: AofJudged[] | null;
   views: Map<string, PoolSpotView>;
   size: TableSize;
@@ -198,7 +210,7 @@ interface RightProps {
 }
 
 /** Right: the spot's 13x13 with our hands, or the figures, the graph and the sessions. */
-export function MeRight({ meAll, decisions, views, size, spot, all, unit, onUnit, tierLabel, onFortune }: RightProps) {
+export function MeRight({ meAll, everySize, decisions, views, size, spot, all, unit, onUnit, tierLabel, onFortune }: RightProps) {
   const t = useT().aof;
   if (!all) {
     const view = views.get(spot);
@@ -251,7 +263,7 @@ export function MeRight({ meAll, decisions, views, size, spot, all, unit, onUnit
     );
   }
   if (!meAll) return null;
-  return <Results me={meAll} unit={unit} onUnit={onUnit} tierLabel={tierLabel} onFortune={onFortune} />;
+  return <Results me={meAll} everySize={everySize} unit={unit} onUnit={onUnit} tierLabel={tierLabel} onFortune={onFortune} />;
 }
 
 /** The lines in the toolbar's order (the standard colours: `stats-key--*`). */
@@ -259,29 +271,33 @@ const LINES: readonly SeriesKey[] = ["total", "allInEv", "showdown", "nonShowdow
 
 const SESSION_DAY = liveDateFormat({ day: "numeric", month: "short" });
 
-/** The Fortune counted: the wins entered when there are any, else the expected. */
-export function fortuneOf(results: AofResults): { value: AofMoney | null; entered: boolean } {
-  const entered = results.fortune.entries > 0;
-  return { value: entered ? results.fortune.entered : results.fortune.expected, entered };
+interface ResultsProps {
+  me: AofMe;
+  everySize: boolean;
+  unit: MeUnit;
+  onUnit: (unit: MeUnit) => void;
+  tierLabel: string | null;
+  onFortune: () => void;
 }
 
-/** "After everything", with the Fortune counted the same way. */
-export function afterOf(results: AofResults): AofMoney | null {
-  return results.fortune.entries > 0 ? results.afterEverything.entered : results.afterEverything.expected;
-}
-
-function Results({ me, unit, onUnit, tierLabel, onFortune }: { me: AofMe; unit: MeUnit; onUnit: (unit: MeUnit) => void; tierLabel: string | null; onFortune: () => void }) {
+function Results({ me, everySize, unit, onUnit, tierLabel, onFortune }: ResultsProps) {
   const t = useT().aof;
   const series = useUiStrings().winrateGraph.series;
   const [hidden, setHidden] = useState<ReadonlySet<SeriesKey>>(() => new Set());
   const r = me.results;
-  const currency = currencyOf(me.currency);
+  const code = me.currency;
+  const currency = currencyOf(code);
+  const symbol = currency.symbol;
+  const graphMoney = useMemo(() => {
+    const unit = currencyOf(code).symbol;
+    return { minorUnits: 100, format: (value: number) => signedCents(unit, Math.round(value * 100)) };
+  }, [code]);
   const inMoney = unit === "money";
-  /** An amount in the chosen unit, signed. */
+  /** An amount in the chosen unit, signed; money with its cents always. */
   const amount = (m: AofMoney | null | undefined, negate = false): string => {
     if (!m) return NONE;
     const sign = negate ? -1 : 1;
-    return inMoney ? signedMoney(currency, sign * m.cents) : signed(sign * m.bb, 1);
+    return inMoney ? signedCents(symbol, sign * m.cents) : signed(sign * m.bb, 1);
   };
   const toneOf = (m: AofMoney | null | undefined, negate = false): string | undefined =>
     m ? TONE[tone((negate ? -1 : 1) * (inMoney ? m.cents / 100 : m.bb), inMoney ? 2 : 1)] : styles.zero;
@@ -290,7 +306,7 @@ function Results({ me, unit, onUnit, tierLabel, onFortune }: { me: AofMe; unit: 
     return { text: t.inBb100(signed(v, 1)), tone: TONE[tone(v, 1)] };
   };
   const fortune = fortuneOf(r);
-  const after = afterOf(r);
+  const after = afterOf(r, fortune.entered);
   const evaluated = r.equityExact + r.equitySampled;
   const graph = useMemo(() => graphOf(me.series, me.bigBlind, evaluated), [me.series, me.bigBlind, evaluated]);
   const withEv = evaluated > 0;
@@ -303,8 +319,9 @@ function Results({ me, unit, onUnit, tierLabel, onFortune }: { me: AofMe; unit: 
       return next;
     });
   const f = t.me.figures;
-  const fee = r.feePerHand ? (inMoney ? money(currency, r.feePerHand.cents) : t.inBb(fixed(r.feePerHand.bb, 2))) : NONE;
-  const figures: { key: string; label: string; value: string; tone: string | undefined; sub: string; add?: boolean; big?: boolean }[] = [
+  const fee = r.feePerHand ? (inMoney ? cents(symbol, r.feePerHand.cents) : t.inBb(fixed(r.feePerHand.bb, 2))) : NONE;
+  // Three by three: the hands, the rewards, then what GG's balance moved by beside after everything.
+  const figures: { key: string; label: string; value: string; tone: string | undefined; sub: string; title?: string; add?: boolean; big?: boolean }[] = [
     { key: "net", label: f.net, value: amount(r.net), tone: toneOf(r.net), sub: rate(r.net, r.hands).text },
     { key: "ev", label: f.allInEv, value: amount(r.allInEv), tone: toneOf(r.allInEv), sub: rate(r.allInEv, r.hands).text },
     { key: "fees", label: f.fees, value: amount(r.fees, true), tone: toneOf(r.fees, true), sub: t.me.perHand(fee) },
@@ -331,14 +348,16 @@ function Results({ me, unit, onUnit, tierLabel, onFortune }: { me: AofMe; unit: 
       tone: toneOf(r.rakeback),
       sub: r.rakebackShare !== null && tierLabel !== null ? t.me.tier(tierLabel, r.rakebackShare) : NONE,
     },
+    { key: "balance", label: f.balance, value: amount(r.balance), tone: toneOf(r.balance), sub: rate(r.balance, r.hands).text, title: t.me.balanceTitle },
     { key: "after", label: f.after, value: amount(after), tone: toneOf(after), sub: rate(after, r.hands).text, big: true },
   ];
   const sessions = [...me.sessions].reverse();
   return (
     <>
+      {everySize ? <span className={styles.scope}>{t.me.everySize}</span> : null}
       <dl className={styles.figs}>
         {figures.map((fig) => (
-          <div key={fig.key} className={fig.big ? `${styles.fig} ${styles.figBig}` : styles.fig}>
+          <div key={fig.key} className={fig.big ? `${styles.fig} ${styles.figBig}` : styles.fig} title={fig.title}>
             <dt>
               {fig.label}
               {fig.add ? (
@@ -384,7 +403,7 @@ function Results({ me, unit, onUnit, tierLabel, onFortune }: { me: AofMe; unit: 
         <WinrateGraph
           graph={graph}
           unit={inMoney ? "money" : "bb"}
-          money={{ minorUnits: 100, format: (value: number) => signedMoney(currency, Math.round(value * 100)) }}
+          money={graphMoney}
           legend={false}
           hidden={hidden}
         />
@@ -398,7 +417,7 @@ function Results({ me, unit, onUnit, tierLabel, onFortune }: { me: AofMe; unit: 
             <span className={styles.r}>{t.me.columns.rate}</span>
           </div>
           {sessions.map((s) => {
-            const sAfter = afterOf(s);
+            const sAfter = afterOf(s, fortune.entered);
             const sRate = sAfter ? per100(sAfter.bb, s.hands) : null;
             return (
               <div key={`${s.start ?? 0}|${s.end ?? 0}`} className={`${styles.sessionRow} ${styles.sessionCols}`}>

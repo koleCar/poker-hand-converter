@@ -470,6 +470,7 @@ pub fn run() {
         aof::aof_set_settings,
         aof::aof_pool,
         aof::aof_adjust,
+        aof::aof_adjust_cancel,
         aof::aof_me,
         aof::aof_spot_decisions,
         aof::aof_hand,

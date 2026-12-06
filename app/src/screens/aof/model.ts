@@ -11,7 +11,10 @@ import type {
   AofAdjust,
   AofAdjustProgress,
   AofFlip,
+  AofMoney,
+  AofPoolEvsState,
   AofPoolSpot,
+  AofResults,
   AofSeries,
   AofShown,
   AofSpotChange,
@@ -36,13 +39,15 @@ export const LENSES: readonly Lens[] = ["pool", "adjust", "me"];
 
 // ------------------------------------------------------------ the stakes --
 
-/** A stake the screen offers: its hands per table size and whether it has a table there. */
+/** A stake the screen offers: its hands per table size, whether it has a table there, and the tier of the table used. */
 export interface StakeChoice {
   key: string;
   label: string;
   hands: number;
   bySize: Record<TableSize, number>;
   tables: Record<TableSize, boolean>;
+  /** The tier the table used at a size was solved for (not Settings' tier); `null` without one. */
+  tier: Record<TableSize, string | null>;
 }
 
 /** Every stake with AoF hands, the highest first (as `aof_status` lists them). */
@@ -57,6 +62,7 @@ export function stakeChoices(status: AofStatus): StakeChoice[] {
         hands: 0,
         bySize: { 3: 0, 4: 0 },
         tables: { 3: false, 4: false },
+        tier: { 3: null, 4: null },
       };
       out.push(choice);
     }
@@ -66,9 +72,19 @@ export function stakeChoices(status: AofStatus): StakeChoice[] {
   for (const set of status.tableSets) {
     if (set.kind !== "table" || set.stake === null) continue;
     const choice = out.find((c) => c.key === set.stake);
-    if (choice && (set.players === 3 || set.players === 4)) choice.tables[set.players] = true;
+    if (choice && (set.players === 3 || set.players === 4)) {
+      choice.tables[set.players] = true;
+      if (set.used) choice.tier[set.players] = set.tier;
+    }
   }
   return out;
+}
+
+/** The tier a stake is shown with: its table's at `size`, else the other size's; `null` without a table or a tier. */
+export function stakeTier(choice: StakeChoice, size: TableSize): string | null {
+  if (choice.tables[size]) return choice.tier[size];
+  const other: TableSize = size === 4 ? 3 : 4;
+  return choice.tables[other] ? choice.tier[other] : null;
 }
 
 /** The stake to show: the one remembered if it is still there, else the most played with a table. */
@@ -125,6 +141,21 @@ export function poolSpotView(spot: AofPoolSpot): PoolSpotView {
     range: spot.range,
     table: spot.table,
   };
+}
+
+/**
+ * The decimals our share and the interval print with together: `base`, more
+ * (two at most) while a marked spot's share would print inside or on the
+ * edge of its interval (`31%` beside `31%–59%`).
+ */
+export function markDigits(view: Pick<PoolSpotView, "ours" | "low" | "high" | "mark">, base = 0): number {
+  const { ours, low, high } = view;
+  if (!view.mark || ours === null || low === null || high === null) return base;
+  for (let digits = base; digits < 2; digits++) {
+    const at = (share: number) => Math.round(share * 100 * 10 ** digits);
+    if (at(ours) < at(low) || at(ours) > at(high)) return digits;
+  }
+  return 2;
 }
 
 /** The spots that differ, most different first; then the rest by their gap; too few last. */
@@ -252,6 +283,44 @@ export function secondsLeft(
   const elapsed = (now - since.at) / 1000;
   if (done <= 0 || elapsed <= 0) return null;
   return Math.max(0, ((progress.total - progress.done) * elapsed) / done);
+}
+
+// ------------------------------------------------------------ the results --
+
+/** The Fortune counted: the wins entered when the stake has any, else the expected. */
+export function fortuneOf(results: AofResults): { value: AofMoney | null; entered: boolean } {
+  const entered = results.fortune.entries > 0;
+  return { value: entered ? results.fortune.entered : results.fortune.expected, entered };
+}
+
+/**
+ * "After everything" with the Fortune `entered` or expected: the stake's
+ * basis ({@link fortuneOf}), for the stake and each session alike, so the
+ * sessions add up to the stake (a session without a win entered counts no
+ * Fortune when the stake has wins entered).
+ */
+export function afterOf(results: AofResults, entered: boolean): AofMoney | null {
+  return entered ? results.afterEverything.entered : results.afterEverything.expected;
+}
+
+/** How the judgement against the pool's best response shows: its figure (dimmed while stale) and a short word. */
+export interface PoolFigure {
+  /** No figure: the best response is missing at a size (or there is no table). */
+  show: boolean;
+  /** Of hands before the last ones: dimmed. */
+  stale: boolean;
+  /** `null`: the figure's own line. */
+  label: "computing" | "notComputed" | "noTable" | "outOfDate" | null;
+}
+
+/** The judgement against the pool from the sizes' states (`aof_me`'s `sizes`) and whether its job runs. */
+export function poolFigure(states: readonly AofPoolEvsState[], computing: boolean): PoolFigure {
+  if (states.some((s) => s.state === "noTable")) return { show: false, stale: false, label: "noTable" };
+  if (states.length === 0 || states.some((s) => s.state === "missing")) {
+    return { show: false, stale: false, label: computing ? "computing" : "notComputed" };
+  }
+  if (states.some((s) => s.state === "stale")) return { show: true, stale: true, label: computing ? "computing" : "outOfDate" };
+  return { show: true, stale: false, label: null };
 }
 
 // ------------------------------------------------------------- the graph --

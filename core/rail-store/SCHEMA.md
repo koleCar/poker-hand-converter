@@ -65,7 +65,7 @@ app's local data directory (`app_local_data_dir`): on macOS
 | 28 | `0028_analytics_pool.sql` | (docs/ANALYTICS.md Step 10) `pool_player_results`: each opponent's hands, result and result squared (hands the hero played, bomb pots and money-less hands out) and the hero's own rows under the same key; empty, the background pass sums it (`pool::pool_step`, `kv` `pool.counted_to`). On open the Analytics catalogue's rates are installed as custom statistics `an_<id>` (hidden from the user's list), which the custom pass counts into `custom_player_rollups` |
 | 33 | `0033_hand_marks_sync.sql` | (docs/WEB-PARITY.md S1) `hand_notes`, `hand_tags`, `saved_filters` rebuilt with `updated_at`, `dirty` (0 clean, 1 to send, 2 parked: refused by the server) and `deleted` (a tombstone until the sync sent it); `saved_filters.uuid` (the server's id) and the unique (screen, name) index on live rows only; `hand_tags_tag_idx` on live rows; `hand_tags_dirty_idx`, `hand_notes_dirty_idx`. Every existing row starts dirty (the first sync uploads it); a time the server would refuse becomes now. Rows kept, nothing to rebuild |
 | 34 | `0034_multiway_solves.sql` | (docs/MULTIWAY.md §5 M4) the Multiway solver: `node_lock_folders` rebuilt so `scope` takes `multiway` (rows kept, `node_lock_folders_parent` again); its solves are `node_locks` rows with `set_id = 'multiway'`, their chunk stored zstd-compressed (no column change); **never synced** |
-| 35 | `0035_aof.sql` | (docs/AOF-TRACKER.md §2-§3) the All-in or Fold tracker: `aof_hands` (`aof_hands_played_idx`, `aof_hands_file_idx`, `aof_hands_stake_idx`), `aof_decisions`, `aof_table_sets`, `aof_results`, `aof_fortune` (`aof_fortune_won_idx`); every `CREATE` `IF NOT EXISTS`. From this version the import keeps GG AoF hands out of `hands`; the AF hands already there move once, in the background pass (`aof::move_step`, `kv` `aof.moved_at`), not in the migration; **never synced** |
+| 35 | `0035_aof.sql` | (docs/AOF-TRACKER.md §2-§3) the All-in or Fold tracker: `aof_hands` (`aof_hands_played_idx`, `aof_hands_file_idx`, `aof_hands_stake_idx`), `aof_decisions`, `aof_table_sets`, `aof_results`, `aof_fortune` (`aof_fortune_won_idx`); every `CREATE` `IF NOT EXISTS`. From this version the import keeps GG AoF hands out of `hands`; the AF hands already there move once, in the background pass (`aof::move_step`, `kv` `aof.move_after` / `aof.moved_at`), not in the migration, and leave `hands` on this computer only (no deletion owed to the account; an unreadable one stays); **never synced** |
 
 No migration is reserved for a later step today; each lands as the next
 free number.
@@ -1440,15 +1440,32 @@ jam or fold, at about 8 bb): they are kept apart from the normal tracking.
   an AoF hand the account still has is never fetched or stored.
 - **The move.** An older build stored AF hands in `hands`. From this version
   the background pass's first step (`aof::move_step`, also
-  `WriterHandle::move_aof_hands`) moves them, 500 a transaction: each one's
-  AoF rows from its stored PHF (its `file_id` and `imported_at` kept, a
-  `standard:AF...` key stored as `ggpoker:AF...`), then the hands deleted
-  through the delete path (`delete::delete_hands`, the account's copy owed
-  its deletion, every sum taken back; their notes and tags go with them).
-  With none left it sets `kv` `aof.moved_at` (ms) and never runs again. Not
-  in the migration: the delete path works on some twenty tables that later
-  versions will change, and a migration's fill runs with the code of the
-  build that opens the store; here a failure leaves the store open.
+  `WriterHandle::move_aof_hands`) moves them, a page of 500 a transaction
+  in key order after the cursor `kv` `aof.move_after`: each one's AoF rows
+  from its stored PHF (its `file_id` and `imported_at` kept, a
+  `standard:AF...` key stored as `ggpoker:AF...`), each in its own
+  savepoint. A PHF that does not decompress, parse or prepare is logged and
+  its hand **stays in `hands` untouched**; the cursor pages past it, so the
+  move always ends. Only the keys in `aof_hands` afterwards are deleted,
+  through the delete path **locally** (`delete::delete_hands(.., false)`:
+  every sum, rollup, player and `hand_list` row taken back, a pending
+  `outbox` upload dropped by its cascade, their notes and tags with them,
+  and a `deleted_hands` row with `server = 0`, never sent). No deletion is
+  owed to the account: another computer applies the account's deletions
+  without moving its AF hands first (an older build, or a pull that lands
+  before its move), and its files are already read. The web copy stays
+  until a separate cleanup on the owner's word. With no key left after the
+  cursor it sets `kv` `aof.moved_at` (ms), drops the cursor, logs how many
+  AF hands stayed behind, and never runs again. Not in the migration: the
+  delete path works on some twenty tables that later versions will change,
+  and a migration's fill runs with the code of the build that opens the
+  store; here a failure leaves the store open.
+- **Delete all hands** (`WriterHandle::delete_all_hands`, Settings' Danger
+  zone) empties `aof_hands`, `aof_decisions` and `aof_results` as well
+  (`aof::delete_all`), and keeps `aof_table_sets` and `aof_fortune`. A wipe
+  pulled from the account (`apply_server_wipe`) leaves the AoF tables: they
+  were never on the server. The AoF tables read no tombstones, so importing
+  the files again brings the AoF hands back.
 - **Never synced**, like `node_locks`.
 
 ### `aof_hands`

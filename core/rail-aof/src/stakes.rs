@@ -37,6 +37,11 @@ use serde::{Deserialize, Serialize};
 /// GG's public stake table (`tests/scripts/aof/gg-stakes-2026-12-05.json`).
 pub const GG_STAKES_JSON: &str = include_str!("../data/gg-stakes.json");
 
+/// How far a table set's rakeback may be from a tier's and still be that
+/// tier's ([`GgStakes::tier_by_rakeback`]): under half the narrowest gap
+/// between two tiers (5 points).
+pub const TIER_NEAR: f64 = 0.02;
+
 /// The leaderboard's value per point when the stake's table has no estimate:
 /// the owner's $0.50/$1 figure (the low end of docs/research/GG-AOF-REWARDS.md
 /// §8.3's 0.02 to 0.05 bb per point), the Settings default.
@@ -237,6 +242,18 @@ impl GgStakes {
         )
     }
 
+    /// The tier a table set was solved for, from its `game.rakebackPct`: the
+    /// one whose [`Self::rakeback_share`] is nearest, if within
+    /// [`TIER_NEAR`] of it.
+    pub fn tier_by_rakeback(&self, rakeback_pct: f64) -> Option<&Tier> {
+        self.tiers
+            .iter()
+            .map(|tier| (tier, (self.rakeback_share(tier) - rakeback_pct).abs()))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .filter(|&(_, distance)| distance <= TIER_NEAR)
+            .map(|(tier, _)| tier)
+    }
+
     /// The All-In Fortune's expectation per all-in action at `stake`, in bb
     /// (`rewards.mjs`: low = low ρ over the loose field, high = high ρ over
     /// the tight field).
@@ -373,6 +390,17 @@ pub fn parse_stake_key(key: &str) -> Option<(i64, i64, String)> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rakeback_names_its_tier() {
+        let table = GgStakes::bundled();
+        for tier in &table.tiers {
+            let share = table.rakeback_share(tier);
+            assert_eq!(table.tier_by_rakeback(share).unwrap().id, tier.id);
+            assert_eq!(table.tier_by_rakeback(share + 0.01).unwrap().id, tier.id);
+        }
+        assert!(table.tier_by_rakeback(0.95).is_none());
+    }
 
     #[test]
     fn stake_keys_read_back() {

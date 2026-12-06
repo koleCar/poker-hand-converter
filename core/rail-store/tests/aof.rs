@@ -2,15 +2,18 @@
 //! the import keeps them in the `aof_*` tables, out of `hands`, the outbox
 //! and every statistic; a mixed file splits; a second read is a no-op; the
 //! AF hands an older build left in `hands` move out once, through the delete
-//! path, and the statistics are then what a store without them holds; an AF
-//! file still imports after that move; the pull leaves AF hands alone.
+//! path and locally only (no server tombstone, no upload left), and the
+//! statistics are then what a store without them holds; an unreadable one
+//! stays in `hands` and the move still ends; an AF file still imports after
+//! that move; the pull leaves AF hands alone; "delete all hands" here
+//! empties the AoF hands, the server's "every hand" does not.
 
 mod common;
 
 use std::path::{Path, PathBuf};
 
 use rail_core::phf::PhfHand;
-use rail_store::aof::{KV_MOVED_AT, Moved, is_aof_key};
+use rail_store::aof::{KV_MOVE_AFTER, KV_MOVED_AT, Moved, is_aof_key};
 use rail_store::batch::decompress_phf;
 use rail_store::import::{ImportOptions, path_key, whole_file_batch};
 use rail_store::{
@@ -418,11 +421,17 @@ fn the_af_hands_of_an_older_build_move_out_once() {
         ),
         0
     );
-    // Deleted through the delete path: the account's copy is owed it.
+    // Deleted through the delete path, locally only: tombstoned, the
+    // account's copy owed nothing, no upload left waiting.
     assert_eq!(
         count(&conn, "SELECT count(*) FROM deleted_hands WHERE server = 1"),
-        hands
+        0
     );
+    assert_eq!(
+        store.reader().deletions_owed(100).expect("owed"),
+        Vec::<String>::new()
+    );
+    assert_eq!(count(&conn, "SELECT count(*) FROM deleted_hands"), hands);
     assert_eq!(
         count(
             &conn,
@@ -430,6 +439,14 @@ fn the_af_hands_of_an_older_build_move_out_once() {
         ),
         1
     );
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM outbox WHERE hand_key GLOB '*:AF[0-9]*'"
+        ),
+        0
+    );
+    assert_eq!(store.reader().kv(KV_MOVE_AFTER).expect("kv"), None);
     assert_eq!(count(&conn, "SELECT count(*) FROM hand_notes"), 0);
     assert_integrity(&conn);
     let clean_conn = Connection::open(&clean_path).expect("open");
@@ -484,6 +501,311 @@ fn the_af_hands_of_an_older_build_move_out_once() {
     drop(writer);
     store.close();
     clean.close();
+}
+
+/// A store an older build filled: the AoF fixtures' hands in `hands` (the
+/// first as the generic reader keys it), the normal files beside them,
+/// drained; the move not started.
+fn older_build_store(name: &str) -> (Store, PathBuf) {
+    let path = scratch_dir(name).join("rail.db");
+    let store = Store::open(&path).expect("open");
+    let writer = store.writer().expect("writer");
+    writer.set_kv(KV_MOVED_AT, "1").expect("kv");
+    let source = store
+        .add_source(&path_key(&common::repo_root()), true, None)
+        .expect("folder");
+    for (i, (file, _)) in AOF_FILES.iter().enumerate() {
+        store
+            .import(old_build_batch(&corpus_file(file), Some(source), i == 0))
+            .expect("import");
+    }
+    for file in OTHER_FILES {
+        import_file(&store, &corpus_file(file), &options(Some(source))).expect("import");
+    }
+    drain(&store);
+    writer.delete_kv(KV_MOVED_AT).expect("kv");
+    drop(writer);
+    (store, path)
+}
+
+/// The AF keys in `hands`, in key order.
+fn af_keys_in_hands(conn: &Connection) -> Vec<String> {
+    conn.prepare("SELECT hand_key FROM hands WHERE hand_key GLOB '*:AF[0-9]*' ORDER BY 1")
+        .expect("prepare")
+        .query_map([], |row| row.get(0))
+        .expect("keys")
+        .collect::<Result<_, _>>()
+        .expect("rows")
+}
+
+/// The move never deletes a hand it did not store: a stored PHF that does
+/// not decompress, or decompresses to something that is no PHF, stays in
+/// `hands` untouched (its statistics, its tombstone-free key), the good
+/// ones move, and the move still ends, past pages of nothing but
+/// unreadable hands.
+#[test]
+fn unreadable_af_hands_stay_in_hands_and_the_move_ends() {
+    let (store, path) = older_build_store("aof-move-unreadable");
+    let conn = Connection::open(&path).expect("open");
+    let (hands, _) = golden_counts();
+    let keys = af_keys_in_hands(&conn);
+    assert_eq!(i64::try_from(keys.len()).expect("n"), hands);
+    // The first three in key order: with pages of two, the first page holds
+    // nothing movable.
+    let broken = keys[..3].to_vec();
+    let not_json = zstd::bulk::compress(b"not a hand", 3).expect("zstd");
+    conn.execute(
+        "UPDATE hands SET phf = x'00ff00ff', phf_size = 4 WHERE hand_key IN (?1, ?2)",
+        [&broken[0], &broken[1]],
+    )
+    .expect("corrupt");
+    conn.execute(
+        "UPDATE hands SET phf = ?1, phf_size = 10 WHERE hand_key = ?2",
+        rusqlite::params![not_json, broken[2]],
+    )
+    .expect("corrupt");
+    let stats_of = |key: &str| {
+        count(
+            &conn,
+            &format!("SELECT count(*) FROM hand_stats WHERE hand_key = '{key}'"),
+        )
+    };
+    let stored = |key: &str| -> (Vec<u8>, i64, i64, Option<i64>) {
+        conn.query_row(
+            "SELECT phf, phf_size, imported_at, file_id FROM hands WHERE hand_key = ?1",
+            [key],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .expect("stored")
+    };
+    let blobs_before: Vec<_> = broken.iter().map(|key| stored(key)).collect();
+    assert!(broken.iter().all(|key| stats_of(key) == 1));
+
+    let writer = store.writer().expect("writer");
+    let moved = writer.move_aof_hands_by(2).expect("move");
+    let good = u64::try_from(hands).expect("n") - 3;
+    assert_eq!(
+        moved,
+        Moved {
+            moved: good,
+            stored: good,
+            unreadable: 3,
+            done: true,
+            left: 3,
+        }
+    );
+    // The broken ones are where they were, as they were.
+    assert_eq!(af_keys_in_hands(&conn), broken);
+    let blobs_after: Vec<_> = broken.iter().map(|key| stored(key)).collect();
+    assert_eq!(blobs_after, blobs_before);
+    assert!(broken.iter().all(|key| stats_of(key) == 1));
+    assert!(
+        broken
+            .iter()
+            .all(|key| !store.reader().is_deleted(key).expect("tombstone"))
+    );
+    // The good ones moved, locally only.
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_hands"), hands - 3);
+    assert_eq!(
+        count(&conn, "SELECT count(*) FROM deleted_hands"),
+        hands - 3
+    );
+    assert_eq!(
+        count(&conn, "SELECT count(*) FROM deleted_hands WHERE server = 1"),
+        0
+    );
+    assert_integrity(&conn);
+    let status = store.reader().aof_status().expect("status");
+    assert!(status.moved_at.is_some());
+    assert_eq!(store.reader().kv(KV_MOVE_AFTER).expect("kv"), None);
+    // Done: nothing moves again, and the pass does not try.
+    assert_eq!(writer.move_aof_hands_by(2).expect("move"), Moved::default());
+    assert_eq!(drain(&store).moved, 0);
+    assert_eq!(af_keys_in_hands(&conn), broken);
+
+    // The background pass ends the same way, a page at a time.
+    let (other, other_path) = older_build_store("aof-move-unreadable-pass");
+    let other_conn = Connection::open(&other_path).expect("open");
+    let first = af_keys_in_hands(&other_conn).remove(0);
+    other_conn
+        .execute(
+            "UPDATE hands SET phf = x'00', phf_size = 1 WHERE hand_key = ?1",
+            [&first],
+        )
+        .expect("corrupt");
+    let drained = drain(&other);
+    assert_eq!(drained.moved, usize::try_from(hands - 1).expect("n"));
+    assert_eq!(af_keys_in_hands(&other_conn), [first]);
+    assert!(
+        other
+            .reader()
+            .aof_status()
+            .expect("status")
+            .moved_at
+            .is_some()
+    );
+    drop(writer);
+    store.close();
+    other.close();
+}
+
+/// The move sends nothing: an AF hand still waiting to be uploaded leaves
+/// the outbox with it, and no deletion is owed to the account.
+#[test]
+fn the_move_owes_the_server_nothing() {
+    let (store, path) = older_build_store("aof-move-local");
+    let conn = Connection::open(&path).expect("open");
+    let (hands, _) = golden_counts();
+    // The older build queued every hand for upload.
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM outbox WHERE hand_key GLOB '*:AF[0-9]*'"
+        ),
+        hands
+    );
+    let normal_queued = count(
+        &conn,
+        "SELECT count(*) FROM outbox WHERE hand_key NOT GLOB '*:AF[0-9]*'",
+    );
+    let writer = store.writer().expect("writer");
+    let moved = writer.move_aof_hands().expect("move");
+    assert_eq!(moved.moved, u64::try_from(hands).expect("n"));
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM outbox WHERE hand_key GLOB '*:AF[0-9]*'"
+        ),
+        0
+    );
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM outbox WHERE hand_key NOT GLOB '*:AF[0-9]*'"
+        ),
+        normal_queued
+    );
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM deleted_hands WHERE server <> 0"
+        ),
+        0
+    );
+    assert!(
+        store
+            .reader()
+            .deletions_owed(1_000)
+            .expect("owed")
+            .is_empty()
+    );
+    assert_eq!(store.reader().server_wipe_owed().expect("wipe"), None);
+    // The pull still never brings an AF key back into `hands`.
+    let keys = keys_of(AOF_FILES[2].0);
+    assert_eq!(
+        store.reader().hands_present(&keys).expect("present").len(),
+        keys.len()
+    );
+    let batch = old_build_batch(&corpus_file(AOF_FILES[2].0), None, false);
+    let outcome = writer
+        .import_pulled(batch.hands, None, rail_store::time::now_ms())
+        .expect("pull");
+    assert_eq!((outcome.inserted, outcome.present), (0, 4));
+    assert_eq!(af_keys_in_hands(&conn), Vec::<String>::new());
+    drop(writer);
+    store.close();
+}
+
+/// The `hands` keys of a file's AF hands, as an older build kept them.
+fn keys_of(file: &str) -> Vec<String> {
+    old_build_batch(&corpus_file(file), None, false)
+        .hands
+        .iter()
+        .map(|h| h.hand_key.clone())
+        .collect()
+}
+
+/// "Delete all hands" here empties the AoF hands, their decisions and the
+/// cached answers, and keeps the downloaded tables and the Fortune wins
+/// entered; the server's "every hand" (another computer's delete-all, or
+/// the web's) keeps the AoF hands even when it takes every hand of
+/// `hands`: the account never had them.
+#[test]
+fn delete_all_here_clears_the_aof_hands_and_a_server_wipe_does_not() {
+    let (store, path) = clean_store("aof-delete-all");
+    let conn = Connection::open(&path).expect("open");
+    for (file, _) in AOF_FILES {
+        import_file(&store, &corpus_file(file), &options(None)).expect("import");
+    }
+    let (hands, decisions) = golden_counts();
+    let writer = store.writer().expect("writer");
+    writer
+        .aof_store_downloaded(
+            vec![doc(
+                "four",
+                "table",
+                solver_table("aof-4max-8bb-gg-high.json"),
+                1,
+            )],
+            2,
+        )
+        .expect("tables");
+    writer
+        .aof_fortune_add(3, 250, "0.25/0.5 USD", None)
+        .expect("fortune");
+    writer
+        .aof_store_result(
+            "adjust",
+            "0.25/0.5 USD",
+            4,
+            rail_store::AofResultRow {
+                data_mark: "m".to_owned(),
+                table_version: "t".to_owned(),
+                result: "{}".to_owned(),
+                computed_at: 4,
+            },
+        )
+        .expect("result");
+
+    // Every hand of `hands` synced: the wipe takes them all (the bulk
+    // branch), and the AoF tables stay as they were.
+    let keys: Vec<String> = conn
+        .prepare("SELECT hand_key FROM hands")
+        .expect("prepare")
+        .query_map([], |row| row.get(0))
+        .expect("keys")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    store.outbox_mark_sent(keys.clone(), 100).expect("sent");
+    let applied = writer.apply_server_wipe(200, None, 5).expect("wipe");
+    assert_eq!(applied.deleted, u64::try_from(keys.len()).expect("n"));
+    assert_eq!(count(&conn, "SELECT count(*) FROM hands"), 0);
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_hands"), hands);
+    assert_eq!(
+        count(&conn, "SELECT count(*) FROM aof_decisions"),
+        decisions
+    );
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_results"), 1);
+
+    // "Delete all hands" here.
+    writer.delete_all_hands(6, false).expect("delete all");
+    for (table, left) in [
+        ("aof_hands", 0),
+        ("aof_decisions", 0),
+        ("aof_results", 0),
+        ("aof_table_sets", 1),
+        ("aof_fortune", 1),
+    ] {
+        assert_eq!(
+            count(&conn, &format!("SELECT count(*) FROM {table}")),
+            left,
+            "{table}"
+        );
+    }
+    assert_eq!(store.reader().aof_status().expect("status").hands, 0);
+    assert_integrity(&conn);
+    drop(writer);
+    store.close();
 }
 
 #[test]

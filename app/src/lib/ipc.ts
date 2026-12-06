@@ -477,6 +477,10 @@ export interface AofTableSet {
   bytes: number;
   updatedAt: number;
   fetchedAt: number;
+  /** The Ocean Rewards tier a table set was solved for (its label); `null` for rewards or when it says none. */
+  tier: string | null;
+  /** The set the screen uses for its stake and size (the tier nearest Settings', then the newest). */
+  used: boolean;
 }
 
 /** (AoF tracker) What the AoF screen's shell shows (`aof_status`). */
@@ -752,8 +756,10 @@ export interface AofAdjustProgress {
 /** (AoF tracker) The answer of `aof_adjust`. */
 export type AofAdjustAnswer =
   | { state: "ready"; result: AofAdjust; computedAt: number }
-  /** The job runs (started by this call if none did); the result computed before, if any. */
+  /** The job runs (started by this call if it was not the one wanted); the result computed before, if any. */
   | { state: "computing"; progress: AofAdjustProgress; previous: AofAdjust | null }
+  /** Out of date, and no job starts (a poker table is open); the result computed before, if any. */
+  | { state: "stopped"; previous: AofAdjust | null }
   | { state: "noTable" };
 
 /** (AoF tracker) One message of the `aof-adjust` event. */
@@ -761,6 +767,8 @@ export interface AofAdjustEvent extends AofAdjustProgress {
   stake: string;
   players: number;
   finished: boolean;
+  /** It ended because it was stopped (`aof_adjust_cancel`, another job asked for, a poker table open): nothing kept. */
+  cancelled: boolean;
   error: string | null;
 }
 
@@ -2439,8 +2447,13 @@ export const ipc = {
     invoke<AofSettings>("aof_set_settings", { tier, leaderboardBbPerPoint }),
   /** The pool at a stake key (`0.5/1 USD`) and table size (4 or 3), against our table there. */
   aofPool: (stake: string, players: number) => invoke<AofPool>("aof_pool", { stake, players }),
-  /** The adjustments: the cached result, or the job's progress (`aof-adjust` events until it ends). */
+  /**
+   * The adjustments: the cached result, or the job's progress (`aof-adjust` events until it ends). Only the job
+   * asked for last waits or runs: asking for another stake or size stops it.
+   */
   aofAdjust: (stake: string, players: number) => invoke<AofAdjustAnswer>("aof_adjust", { stake, players }),
+  /** Stop the adjustment job, waiting or running (the screen closed, a poker table opened); whether there was one. */
+  aofAdjustCancel: () => invoke<boolean>("aof_adjust_cancel"),
   /**
    * Our play and what we made at a stake key, one table size (2-4) or every size (`null`). Judged against the
    * pool where `aof_adjust` has kept its EVs (see `sizes[].pool`); it never starts that job itself.
