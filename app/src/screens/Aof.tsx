@@ -1,9 +1,18 @@
 /**
- * (AoF tracker AT7, docs/AOF-TRACKER.md §10) The All-in or Fold screen, for
- * accounts with AoF access only (`lib/aofRoutes.ts`; every `aof_*` command
- * refuses anyone else): design AT-B on the canvas page `ideas-aoftrack`. The spot matrix on
- * the left (14 spots at 4-max, 6 three-handed; 0 is every spot at once), and
- * the picked spot, or every spot, through one lens on the right:
+ * (AoF tracker AT7, docs/AOF-TRACKER.md §8, §10) The All-in or Fold section,
+ * for accounts with AoF access only (`lib/aofRoutes.ts`; every `aof_*`
+ * command refuses anyone else). Its tabs (`SectionTabs`):
+ *
+ *   - Tables: the equilibrium tables exactly as the web's /admin/aof shows
+ *     them, the shared view `@rail/ui/aof/AofScreen` on the app's own
+ *     source (`lib/aofSource.ts`: what the app keeps of `aof_tables`,
+ *     offline too). Mounted only while it is the tab, so its keys (it listens
+ *     on the window) never meet the tracker's. Mounted again when the AoF data
+ *     changed (`aof-changed`: a download), to list what came;
+ *   - Pool, Adjust, Me: the tracker, design AT-B on the canvas page
+ *     `ideas-aoftrack`. The spot matrix on the left (14 spots at 4-max, 6
+ *     three-handed; 0 is every spot at once), and the picked spot, or every
+ *     spot, through one lens on the right:
  *
  *   - Pool: the opponents' jams and calls against our table (`aof_pool`);
  *   - Adjust: the best response to the pool, or to one type in one seat
@@ -14,12 +23,15 @@
  *     `aof_spot_decisions`); a decision opens its hand in the replayer
  *     (`aof_hand`: AF hands never enter Hands).
  *
- * The keys are the board's (`?` lists them). The whole screen is hidden
- * while a poker table is open (`lib/duringPlay.ts`: `aof` is help during
- * play). What the screen shows (stake, size, lens, spot, opponent) is kept
- * between visits. Read again whenever the app says the AoF data changed
+ * The tracker's keys are the board's (`?` lists them; `[` and `]` step
+ * through its lenses, not to Tables, whose view takes them for its spots).
+ * The whole section, Tables included, is hidden while a poker table is open
+ * (`lib/duringPlay.ts`: `aof` is help during play). What it shows (the tab,
+ * and the tracker's stake, size, spot, opponent) is kept between visits.
+ * The tracker reads again whenever the app says the AoF data changed
  * (`aof-changed`) or hands arrived.
  */
+import { AofScreen } from "@rail/ui/aof/AofScreen";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import headerStyles from "../components/ScreenHeader.module.css";
@@ -37,16 +49,28 @@ import {
   type AofSettings,
   type AofStatus,
 } from "../lib/ipc";
+import { aofViewSource } from "../lib/aofSource";
 import { useTablesOpen } from "../lib/useTablesOpen";
 import { AdjustLeft, AdjustRight, adjustChip } from "./aof/AdjustLens";
 import styles from "./aof/Aof.module.css";
-import { Empty, Header, KeySheet, NoTable } from "./aof/Chrome";
+import { Empty, Header, KeySheet, NoTable, SectionTabs } from "./aof/Chrome";
 import { loadMeAll, loadMeSize, loadPool, loadSpot, resultOf, sizeKey, useAdjust, useLoaded } from "./aof/data";
 import { Fortune } from "./aof/Fortune";
 import { signed } from "./aof/format";
 import { Matrix, type ChipView } from "./aof/Matrix";
 import { MeLeft, MeRight, meChip, type MeUnit } from "./aof/MeLens";
-import { adjustSource, chooseSize, chooseStake, FISH_TYPES, LENSES, stakeChoices, type Against, type Lens } from "./aof/model";
+import {
+  adjustSource,
+  chooseSize,
+  chooseStake,
+  FISH_TYPES,
+  LENSES,
+  readTab,
+  stakeChoices,
+  type Against,
+  type Lens,
+  type Tab,
+} from "./aof/model";
 import { PoolLeft, PoolRight, poolChip, poolViews } from "./aof/PoolLens";
 import { Replay } from "./aof/Replay";
 import { matrixKey, orderedSpots, seatsOf, spotAtSize, toSeat, type TableSize } from "./aof/spots";
@@ -80,34 +104,102 @@ function useAofStatus(): [Load, number, () => void] {
   return [load, changes, reload];
 }
 
+/** Where the section keeps its tab. */
+const TAB_KEY = "rail.aof.tab";
+
+/** Where the Tables tab keeps the jackpot entered and the rakeback tier picked (`<prefix>.jackpot`, `<prefix>.tier`). */
+export const AOF_TABLES_STORAGE = "rail.aof.tables";
+
+/** The section's tab, kept between visits; Tables the first time. */
+function useTab(): [Tab, (tab: Tab) => void] {
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      return readTab(window.localStorage.getItem(TAB_KEY)) ?? "tables";
+    } catch {
+      return "tables";
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TAB_KEY, tab);
+    } catch {
+      // Not kept: the next visit opens on Tables.
+    }
+  }, [tab]);
+  return [tab, setTab];
+}
+
 export function Aof() {
   const t = useT();
-  const [load, changes, reload] = useAofStatus();
+  const [tab, setTab] = useTab();
   return (
     <>
       <h1 className={headerStyles.visuallyHidden}>{t.screens.aof.title}</h1>
       {!inApp ? (
         <StateMessage kind="empty">{t.aof.unavailable}</StateMessage>
-      ) : load.kind === "loading" ? (
-        <StateMessage kind="loading">{t.aof.loading}</StateMessage>
-      ) : load.kind === "failed" ? (
-        <StateMessage kind="error">{load.reason === AOF_NOT_ALLOWED ? t.aof.notAllowed : t.aof.failed(load.reason)}</StateMessage>
-      ) : load.status.stakes.length === 0 ? (
-        <NoHands status={load.status} onReload={reload} />
+      ) : tab === "tables" ? (
+        <TablesTab onTab={setTab} />
       ) : (
-        <Tracker status={load.status} changes={changes} onReload={reload} />
+        <TrackerTab lens={tab} onTab={setTab} />
       )}
     </>
   );
 }
 
+/** How many times the app said the AoF data changed (`aof-changed`). */
+function useAofChanges(): number {
+  const [changes, setChanges] = useState(0);
+  useEffect(() => onAofChanged(() => setChanges((n) => n + 1)), []);
+  return changes;
+}
+
+/**
+ * The Tables tab: the shared view, as on the web, on what the app keeps.
+ * Its load failures say what the commands' codes mean; a refusal is its
+ * denied state.
+ */
+function TablesTab({ onTab }: { onTab: (tab: Tab) => void }) {
+  const a = useT().aof;
+  const changes = useAofChanges();
+  const source = useMemo(() => aofViewSource(ipc, (code) => (code in a.viewErrors ? a.viewErrors[code as keyof typeof a.viewErrors] : null)), [a]);
+  return (
+    <div className={styles.screen}>
+      <div className={styles.head}>
+        <SectionTabs tab="tables" onTab={onTab} />
+      </div>
+      <AofScreen key={changes} source={source} storagePrefix={AOF_TABLES_STORAGE} />
+    </div>
+  );
+}
+
+/** The tracker's tabs: its states before the tracker, with the section's tabs above them. */
+function TrackerTab({ lens, onTab }: { lens: Lens; onTab: (tab: Tab) => void }) {
+  const t = useT();
+  const [load, changes, reload] = useAofStatus();
+  if (load.kind === "ready" && load.status.stakes.length === 0) return <NoHands status={load.status} lens={lens} onTab={onTab} onReload={reload} />;
+  if (load.kind === "ready") return <Tracker status={load.status} changes={changes} lens={lens} onTab={onTab} onReload={reload} />;
+  return (
+    <div className={styles.screen}>
+      <div className={styles.head}>
+        <SectionTabs tab={lens} onTab={onTab} />
+      </div>
+      {load.kind === "loading" ? (
+        <StateMessage kind="loading">{t.aof.loading}</StateMessage>
+      ) : (
+        <StateMessage kind="error">{load.reason === AOF_NOT_ALLOWED ? t.aof.notAllowed : t.aof.failed(load.reason)}</StateMessage>
+      )}
+    </div>
+  );
+}
+
 /** No AoF hands yet: the drop target, and the tables behind a small button. */
-function NoHands({ status, onReload }: { status: AofStatus; onReload: () => void }) {
+function NoHands({ status, lens, onTab, onReload }: { status: AofStatus; lens: Lens; onTab: (tab: Tab) => void; onReload: () => void }) {
   const t = useT().aof;
   const [manage, setManage] = useState(false);
   return (
     <div className={styles.screen}>
       <div className={styles.head}>
+        <SectionTabs tab={lens} onTab={onTab} />
         <span className={styles.spacer} />
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => setManage(true)}>
           {t.manage}
@@ -123,7 +215,6 @@ function NoHands({ status, onReload }: { status: AofStatus; onReload: () => void
 interface View {
   stake: string | null;
   size: TableSize | null;
-  lens: Lens;
   spot: string;
   all: boolean;
   against: Against;
@@ -133,7 +224,7 @@ interface View {
 
 const VIEW_KEY = "rail.aof.view";
 
-const FIRST_VIEW: View = { stake: null, size: null, lens: "pool", spot: "", all: false, against: "pool", fishSeat: "BB", unit: "bb" };
+const FIRST_VIEW: View = { stake: null, size: null, spot: "", all: false, against: "pool", fishSeat: "BB", unit: "bb" };
 
 function readView(): View {
   try {
@@ -143,7 +234,6 @@ function readView(): View {
     return {
       stake: typeof kept.stake === "string" ? kept.stake : null,
       size: kept.size === 3 || kept.size === 4 ? kept.size : null,
-      lens: LENSES.includes(kept.lens as Lens) ? (kept.lens as Lens) : "pool",
       spot: typeof kept.spot === "string" && /^[JF]{0,3}$/.test(kept.spot) ? kept.spot : "",
       all: kept.all === true,
       against: kept.against === "pool" || FISH_TYPES.includes(kept.against as never) ? (kept.against as Against) : "pool",
@@ -168,7 +258,19 @@ function useNow(ticking: boolean): number {
   return now;
 }
 
-function Tracker({ status, changes, onReload }: { status: AofStatus; changes: number; onReload: () => void }) {
+function Tracker({
+  status,
+  changes,
+  lens,
+  onTab,
+  onReload,
+}: {
+  status: AofStatus;
+  changes: number;
+  lens: Lens;
+  onTab: (tab: Tab) => void;
+  onReload: () => void;
+}) {
   const t = useT().aof;
   const choices = useMemo(() => stakeChoices(status), [status]);
   const [view, setView] = useState<View>(readView);
@@ -178,7 +280,7 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
   const [fortune, setFortune] = useState(false);
   const [replay, setReplay] = useState<{ hands: string[]; at: number } | null>(null);
   const [nudge, setNudge] = useState(0);
-  const [wantMe, setWantMe] = useState(view.lens === "me");
+  const [wantMe, setWantMe] = useState(lens === "me");
   const [meVersion, setMeVersion] = useState(0);
   const tablesOpen = useTablesOpen();
 
@@ -189,7 +291,7 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
   const seats = seatsOf(size);
   const spot = orderedSpots(size).includes(view.spot) ? view.spot : (orderedSpots(size)[0] as string);
   const fishSeat = seats.includes(view.fishSeat) ? view.fishSeat : (seats[seats.length - 1] as string);
-  const { lens, all, against } = view;
+  const { all, against } = view;
 
   useEffect(() => {
     try {
@@ -240,12 +342,12 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
     },
     [update],
   );
-  const setLens = useCallback(
-    (next: Lens) => {
+  const setTab = useCallback(
+    (next: Tab) => {
       if (next === "me") setWantMe(true);
-      update({ lens: next });
+      onTab(next);
     },
-    [update],
+    [onTab],
   );
   const setAgainst = useCallback(
     (next: Against) => {
@@ -299,7 +401,7 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
       }
       if (k === "[" || k === "]") {
         const i = LENSES.indexOf(lens);
-        setLens(LENSES[(i + (k === "]" ? 1 : LENSES.length - 1)) % LENSES.length] as Lens);
+        setTab(LENSES[(i + (k === "]" ? 1 : LENSES.length - 1)) % LENSES.length] as Lens);
         return done();
       }
       if (lens === "adjust" && lower === "t") {
@@ -319,7 +421,7 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [menu, sheet, all, lens, against, spot, size, seats, fishSeat, update, goSpot, setLens, setAgainst, setFishSeat, bump]);
+  }, [menu, sheet, all, lens, against, spot, size, seats, fishSeat, update, goSpot, setTab, setAgainst, setFishSeat, bump]);
 
   // ------------------------------------------------------------ figures --
   const chip = (id: string): ChipView =>
@@ -354,7 +456,7 @@ function Tracker({ status, changes, onReload }: { status: AofStatus; changes: nu
     <div className={styles.screen}>
       <Header
         lens={lens}
-        onLens={setLens}
+        onTab={setTab}
         meta={meta}
         size={size}
         onSize={setSize}

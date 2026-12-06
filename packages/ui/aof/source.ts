@@ -1,7 +1,9 @@
 /**
  * Where the AoF view's documents come from (`AofScreen`): the surface's own
  * client. The web reads `aof_tables` under its RLS
- * (`web/src/lib/db/aof.ts`, `aofSource`); the desktop app passes its own.
+ * (`web/src/lib/db/aof.ts`, `aofSource`); the desktop app reads what it
+ * keeps of them through its commands (`app/src/lib/aofSource.ts`,
+ * `aofViewSource`).
  *
  * A source that may refuse the caller (no admin) says so through
  * `isDenied`, and the view shows "Admins only" instead of the error. A source

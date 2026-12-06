@@ -501,6 +501,24 @@ export interface AofStatus {
   download: AofDownloadInfo;
 }
 
+/**
+ * (All-in or Fold, the Tables tab) A row of the shared view without its document (`aof::AofViewRowDto`): the
+ * web's `aofRows` row, camelCase; `lib/aofSource.ts` reads it with `@rail/ui/aof/document`'s `readRow`.
+ */
+export interface AofViewRow {
+  id: string;
+  kind: string;
+  label: string;
+  /** UTC ISO. */
+  updatedAt: string;
+  players: number | null;
+  source: string | null;
+  /** `game.stake` as served. */
+  stake: unknown;
+  /** A jackpot grid point's `jackpotGrid` (`{ base, poolUsd }`); `null` for every other row. */
+  grid: unknown;
+}
+
 /** (AoF tracker) What a download did (`aof_tables_download`). */
 export interface AofDownload {
   stored: string[];
@@ -2448,6 +2466,15 @@ export const ipc = {
   aofStatus: () => invoke<AofStatus>("aof_status"),
   /** Fetch the equilibrium tables now. Errors: `notAllowed`, `signedOut`, `unreachable`, ... */
   aofTablesDownload: () => invoke<AofDownload>("aof_tables_download"),
+  /**
+   * (The Tables tab) The shared view's rows, newest first: what is kept, and the jackpot grid's points listed. The
+   * first time it waits for a download. Errors: `notAllowed`, `signedOut`, `unreachable`, ...
+   */
+  aofViewRows: () => invoke<AofViewRow[]>("aof_view_rows"),
+  /** One document as stored, kept or (a jackpot grid's point) fetched and kept; `null`: none. Errors as above. */
+  aofViewDocument: (id: string) => invoke<unknown>("aof_view_document", { id }),
+  /** Every rewards summary kept, newest first. */
+  aofViewRewards: () => invoke<unknown[]>("aof_view_rewards"),
   /** GG's stakes (fees, Fortune, Jackpot, leaderboard) and Ocean Rewards tiers. */
   aofConfig: () => invoke<AofConfig>("aof_config"),
   aofSettings: () => invoke<AofSettings>("aof_settings"),

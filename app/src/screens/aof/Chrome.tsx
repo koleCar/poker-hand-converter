@@ -1,6 +1,7 @@
 /**
  * (AoF tracker AT7) The AoF screen's frame (design AT-B, AT-States): the
- * header (the lens tabs, the sample, 4-max | 3-handed, the stake menu with
+ * section's tabs (Tables, then the lenses), the tracker's header (the tabs,
+ * the sample, 4-max | 3-handed, the stake menu with
  * the equilibrium tables as its last item, the keyboard sheet's button), the
  * keyboard sheet, and the states before the tracker: no AoF hands yet (drop
  * or choose PokerCraft downloads), no table for the stake.
@@ -13,12 +14,26 @@ import { errorText, ipc } from "../../lib/ipc";
 import { go } from "../../lib/router";
 import { useDrop } from "../Import";
 import styles from "./Aof.module.css";
-import { LENSES, stakeTier, type Lens, type StakeChoice } from "./model";
+import { stakeTier, TABS, type Lens, type StakeChoice, type Tab } from "./model";
 import { seatsOf, type TableSize } from "./spots";
+
+/** The section's tabs: Tables (the web's /admin/aof), then the tracker's Pool, Adjust and Me. */
+export function SectionTabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
+  const t = useT().aof;
+  return (
+    <div className={styles.tabs} role="tablist" aria-label={t.lensLabel}>
+      {TABS.map((id) => (
+        <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => onTab(id)}>
+          {id === "tables" ? t.tablesTab : t.lenses[id]}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 interface HeaderProps {
   lens: Lens;
-  onLens: (lens: Lens) => void;
+  onTab: (tab: Tab) => void;
   meta: string | null;
   size: TableSize;
   onSize: (size: TableSize) => void;
@@ -33,7 +48,7 @@ interface HeaderProps {
 }
 
 export function Header(props: HeaderProps) {
-  const { lens, onLens, meta, size, onSize, stakes, stake, menu, onMenu, onStake, onManage, sheet, onSheet } = props;
+  const { lens, onTab, meta, size, onSize, stakes, stake, menu, onMenu, onStake, onManage, sheet, onSheet } = props;
   const t = useT().aof;
   // The tier of the table each stake uses, not Settings' tier (that one is the rakeback's).
   const label = (choice: StakeChoice) => {
@@ -42,13 +57,7 @@ export function Header(props: HeaderProps) {
   };
   return (
     <div className={styles.head}>
-      <div className={styles.tabs} role="tablist" aria-label={t.lensLabel}>
-        {LENSES.map((id) => (
-          <button key={id} type="button" role="tab" aria-selected={lens === id} onClick={() => onLens(id)}>
-            {t.lenses[id]}
-          </button>
-        ))}
-      </div>
+      <SectionTabs tab={lens} onTab={onTab} />
       <span className={styles.hint} title={t.lensKeys}>
         <kbd className={styles.key}>[</kbd> <kbd className={styles.key}>]</kbd>
       </span>

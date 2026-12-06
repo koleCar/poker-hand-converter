@@ -35,7 +35,21 @@ export type Against = "pool" | FishType;
 
 export type Lens = "pool" | "adjust" | "me";
 
+/** The tracker's lenses, in the order `[` and `]` step through them. */
 export const LENSES: readonly Lens[] = ["pool", "adjust", "me"];
+
+/**
+ * The section's tabs: the equilibrium tables (the web's /admin/aof,
+ * `@rail/ui/aof/AofScreen`) first, then the tracker's lenses.
+ */
+export type Tab = "tables" | Lens;
+
+export const TABS: readonly Tab[] = ["tables", ...LENSES];
+
+/** A kept tab, if it is one. */
+export function readTab(value: unknown): Tab | null {
+  return TABS.includes(value as Tab) ? (value as Tab) : null;
+}
 
 // ------------------------------------------------------------ the stakes --
 

@@ -71,8 +71,9 @@ function uiStrings(
     analytics,
     // One hand's analysis: the package's words and the web's analysis sheet's (`analysis/sheetWords.ts`).
     handAnalysis,
-    // All-in or Fold (the web's /admin/aof, `@rail/ui/aof/AofScreen`): the package's words.
-    aof: locale === "hr" ? aofUiHr : aofUiEn,
+    // All-in or Fold (the web's /admin/aof, `@rail/ui/aof/AofScreen`, the section's Tables tab): the package's
+    // words; a refusal says what the app says of it (admins and approved Pro accounts see it), not "Admins only".
+    aof: { ...(locale === "hr" ? aofUiHr : aofUiEn), denied: dict.aof.notAllowed },
   };
 }
 

@@ -94,7 +94,7 @@ export const hr: Dict = {
     hud: "HUD",
     tables: "Stolovi",
     import: "Uvoz",
-    aof: "AoF",
+    aof: "All-in or Fold",
     settings: "Postavke",
     search: "Traži…",
     collapse: "Sažmi izbornik",
@@ -188,7 +188,7 @@ export const hr: Dict = {
     aof: {
       title: "All-in or Fold",
       /** Not shown: the command palette's keywords. */
-      lead: "GG All-in or Fold: pool protiv ravnoteže, kako se prilagoditi, tvoja igra. Samo za admine.",
+      lead: "GG All-in or Fold: tablice ravnoteže, pool protiv njih, kako se prilagoditi, tvoja igra. Za admine i odobrene Pro račune.",
     },
     settings: {
       title: "Postavke",
@@ -233,8 +233,14 @@ export const hr: Dict = {
       dropping: "Ispusti za uvoz",
     },
 
-    lensLabel: "Pogled",
+    lensLabel: "All-in or Fold",
+    tablesTab: "Tablice",
     lenses: { pool: "Pool", adjust: "Prilagodba", me: "Ja" },
+    viewErrors: {
+      signedOut: "prijavi se da se tablice preuzmu.",
+      unreachable: "Rail ne može doći do poslužitelja. Tablice se pokažu kad se preuzmu.",
+      unavailable: "račun još nije spreman.",
+    },
     lensKeys: "Prethodni · sljedeći",
     meta: (count, decisions) =>
       `${ruku(count)} · ${n(decisions)} ${plural(decisions, "odluka", "odluke", "odluka")} protivnika`,

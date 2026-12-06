@@ -78,7 +78,7 @@ export const en = {
     hud: "HUD",
     tables: "Tables",
     import: "Import",
-    aof: "AoF",
+    aof: "All-in or Fold",
     settings: "Settings",
     search: "Search…",
     collapse: "Collapse sidebar",
@@ -174,7 +174,7 @@ export const en = {
     aof: {
       title: "All-in or Fold",
       /** Not shown: the command palette's keywords. */
-      lead: "GG All-in or Fold: the pool against the equilibrium, how to adjust, your own play. Admins only.",
+      lead: "GG All-in or Fold: the equilibrium tables, the pool against them, how to adjust, your own play. Admins and approved Pro accounts.",
     },
     settings: {
       title: "Settings",
@@ -226,9 +226,16 @@ export const en = {
       dropping: "Drop to import",
     },
 
-    /** The header. */
-    lensLabel: "Lens",
+    /** The header: the section's tabs, the tables first, then the tracker's lenses. */
+    lensLabel: "All-in or Fold",
+    tablesTab: "Tables",
     lenses: { pool: "Pool", adjust: "Adjust", me: "Me" },
+    /** The Tables tab's load failures, by the commands' codes (the view adds its retry). */
+    viewErrors: {
+      signedOut: "sign in to fetch the tables.",
+      unreachable: "Rail could not reach the server. The tables show once they are fetched.",
+      unavailable: "the account is not ready yet.",
+    },
     lensKeys: "Previous · next",
     meta: (count: number, decisions: number) => `${hands(count)} · ${n(decisions)} opponent decisions`,
     sizeLabel: "Table size",

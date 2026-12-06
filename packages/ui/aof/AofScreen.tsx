@@ -2,7 +2,8 @@
 
 /**
  * The All-in or Fold tables view (docs/AOF-DATA.md): the web's `/admin/aof`,
- * and the desktop app's once it mounts it.
+ * and the desktop app's All-in or Fold section's Tables tab
+ * (`app/src/screens/Aof.tsx`, source `app/src/lib/aofSource.ts`).
  *
  * MOUNT POINT. `<AofScreen source={…} />` is the whole view: the toolbar
  * (stake, size switch, jackpot field + Calculate, view switch, the "?" sheet
@@ -14,7 +15,9 @@
  *   - the words: `UiStrings.aof` under its `UiStringsProvider`
  *     (`strings/aof.{en,hr}.ts`, spread in by both surfaces' builders);
  *   - the page around it: the view is one column as wide as its parent, and
- *     listens to the window's keys while mounted.
+ *     listens to the window's keys while mounted (none with a modifier, none
+ *     typed into a field or inside a `<dialog>`), so a surface mounts it
+ *     only while it is shown (the app: its Tables tab).
  * `storagePrefix` names where this browser keeps the jackpot entered and
  * the rakeback tier picked (`<prefix>.jackpot`, `<prefix>.tier`; default
  * `rail.admin.aof`).
@@ -293,6 +296,8 @@ function AofBody({ source, rows, storagePrefix }: { source: AofSource; rows: Aof
       ) {
         return;
       }
+      // A dialog over the page (the desktop app's palette, a prompt) keeps its keys.
+      if (target instanceof Element && target.closest("dialog")) return;
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
       const row = rowSpots(players, spot.length);
       const inRow = row.indexOf(spot);

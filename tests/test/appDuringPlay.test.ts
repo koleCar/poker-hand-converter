@@ -125,8 +125,8 @@ describe("A10: no help during play", () => {
 
   it("(R3.10) the sidebar, the palette's list and its shortcuts all ask the gate", () => {
     const sidebar = readFileSync(join(APP_SRC, "components/Sidebar.tsx"), "utf8");
-    // (AoF tracker) Then the admin-only screens for an admin alone.
-    expect(sidebar).toMatch(/allowedScreens\(offeredScreens\(SCREENS, tablesOpen\), admin\)\.map/);
+    // (AoF tracker) Then the AoF screen for an account with AoF access alone.
+    expect(sidebar).toMatch(/allowedScreens\(offeredScreens\(SCREENS, tablesOpen\), aof\)\.map/);
     expect(sidebar).not.toMatch(/\{SCREENS\.map/);
     const palette = readFileSync(join(APP_SRC, "components/Palette.tsx"), "utf8");
     // The list of screens and the Cmd/Ctrl + digit shortcut.

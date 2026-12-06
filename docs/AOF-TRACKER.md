@@ -7,7 +7,10 @@ He chose the desktop app. His choices are in [§9](#9-choices).
 
 **Status, 2026-12-06:** AT1–AT7 are built on `prestaging`. The steps and
 their commits are in [§10](#10-steps), and what is still open is in
-[§11](#11-open). Nothing is released yet.
+[§11](#11-open). Nothing is released yet. The tracker now lives in one
+**All-in or Fold** section of the app, whose first tab, **Tables**, is the
+web's `/admin/aof` view ([§8](#8-the-screen-and-who-sees-it)), for admins
+and admin-approved Pro accounts.
 
 Background: [AOF-PLAN.md](AOF-PLAN.md) (the study, the solver, the stake
 tables) and [AOF-DATA.md](AOF-DATA.md) (the `rail-aof/1` table format).
@@ -165,7 +168,41 @@ Per stake, 4-handed and 3-handed:
 
 ## 8. The screen and who sees it
 
-- **One screen, "AoF"**, in design B (§9.1).
+- **One section, "All-in or Fold"** (the sidebar and the palette name it so,
+  en and hr), with four tabs in one strip: **Tables**, then the tracker's
+  **Pool · Adjust · Me** (`app/src/screens/Aof.tsx`, `SectionTabs`). The tab
+  is kept between visits (`rail.aof.tab`); the first visit opens on Tables.
+- **Tables** is the equilibrium tables view exactly as the web's
+  `/admin/aof` shows it: the shared `@rail/ui/aof/AofScreen`, unchanged, on
+  the app's own source (`app/src/lib/aofSource.ts`, `aofViewSource`). Stake,
+  4-max | 3-handed, the jackpot field with Calculate, the rakeback tier, the
+  strategy / EV / all-in − fold grid, the cell panel and the rewards, with
+  the view's own keys and `?` sheet; the jackpot and tier entered are kept
+  under `rail.aof.tables.*`.
+  - **Where the data comes from.** What the app keeps of `aof_tables`
+    (`aof_table_sets`, §3), so the tab works offline with the last
+    download. `aof_view_rows` lists it: our equilibria and the rewards
+    summaries kept, and the jackpot grid's points the download listed
+    (`kv` `aof.grid_index`), newest first; on a computer that never
+    downloaded, it waits for a download first. `aof_view_document`
+    answers a document from the store; a grid point (~34 of ~200 KB each,
+    not part of the download) is fetched the first time it is asked for,
+    kept, and fetched again only when the list names a newer one; offline,
+    a kept copy is shown. `aof_view_rewards` returns the rewards
+    summaries. A download that changes the data (`aof-changed`) mounts the
+    view again.
+  - **Refusals.** The three commands are gated by `profile::aof_allowed`
+    like every `aof_*` command; their `notAllowed` is the view's denied
+    state (`isDenied`), worded as the app words it ("not enabled for this
+    account", not the web's "Admins only"). Other codes (`signedOut`, `unreachable`) become the
+    app's sentences, shown with the view's retry.
+  - **Keys.** The view listens on the window, so it is mounted only while
+    Tables is the tab; the tracker's keys are mounted only on its tabs.
+    Neither takes a key with a modifier (the palette's ⌘K, ⌘1–9, the
+    sidebar's ⌘B), typed into a field, or (the view) inside a `<dialog>`.
+    The tracker's `[` and `]` step through Pool · Adjust · Me only; on
+    Tables the view takes them for the previous and next spot.
+- **The tracker tabs**, in design B (§9.1).
   - The spot matrix is on the left. Key 0 selects all spots, and 1–4 pick the
     seat.
   - The panel on the right shows the selected spot or all spots through
@@ -175,7 +212,8 @@ Per stake, 4-handed and 3-handed:
     only `aof_hands`). The dialog has no tags, notes, share or delete, so
     nothing writes AF hands into the normal tables.
   - Fortune wins are entered in a dialog.
-  - "Equilibrium tables…" in the stake menu shows the downloaded tables.
+  - "Equilibrium tables…" in the stake menu shows the downloaded tables
+    (and the jackpot grid points the Tables tab fetched).
   - The adjust job starts by itself when its result is missing or stale, and
     never while a poker table is open. Only the stake and size asked for last
     runs or waits. Leaving the screen or a poker table opening stops it
@@ -193,11 +231,12 @@ Per stake, 4-handed and 3-handed:
   read by `AccountProfile::aof` and kept by the app (`profile::aof_allowed`,
   the command `account_aof_allowed`, the hook `useAofAccess`), which closes
   the section by itself at that end. The sidebar, the palette and Settings
-  show it only then, and every `aof_*` command refuses others (`notAllowed`).
+  show it only then, and every `aof_*` command refuses others (`notAllowed`),
+  the Tables tab's `aof_view_*` included.
   The tables come from `aof_tables`, whose RLS (`has_aof_access`) lets only
   those accounts read anyway.
-- **Hidden during play.** The screen is classified in `SCREEN_HELP`, so it
-  disappears while a poker table is open. GG forbids consulting charts
+- **Hidden during play.** The section is classified in `SCREEN_HELP`, so
+  all of it, Tables included, disappears while a poker table is open. GG forbids consulting charts
   during play (policy §2.3), and the tracker is for study between sessions.
 - **No HUD.** The tracker never feeds the HUD or the RNG box, because GG
   bans third-party tools that augment the client (from 2026-12-01).
@@ -251,6 +290,10 @@ locally, because prestaging PRs run no Rust CI.
 
 ## 11. Open
 
+- **Tables tab, signed in.** Checked in a browser preview of the app's
+  frontend on the commands' real answers from the local test stack, against
+  the web page on the same data (identical inside the view); the real
+  signed-in window is the owner's to check.
 - **The signed-in check.** The admin gate and the real window can only be
   checked with the owner signed in, because the session is in the keychain
   under the app's identifier.
