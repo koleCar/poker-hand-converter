@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RailMark } from "@rail/ui/brand/RailMark";
 import { Icon, type IconName } from "@rail/ui/icon/Icon";
 import { useT } from "../i18n";
-import { allowedScreens } from "../lib/adminRoutes";
+import { allowedScreens } from "../lib/aofRoutes";
 import { offeredScreens } from "../lib/duringPlay";
 import { SCREENS, screenHref, type Screen } from "../lib/router";
 import { useAccount } from "../lib/useAccount";
@@ -78,9 +78,9 @@ const shortcut = (key: string) => `${MOD_KEY}${MOD_KEY === "⌘" ? "" : "+"}${ke
  * help with play. At the foot, a newer Rail whenever there is one, with its
  * download and install, and who is signed in (R1.7). Collapsed, it keeps only the icons: every label is still
  * there, clipped, so a screen reader names each link the same in both states,
- * and the pointer gets a tooltip. (AoF tracker) An admin-only screen is listed
- * for an admin alone (`admin`: the kept answer, `null` until it is read). */
-export function Sidebar({ current, tablesOpen, admin }: { current: Screen; tablesOpen: boolean; admin: boolean | null }) {
+ * and the pointer gets a tooltip. (AoF tracker) An AoF screen is listed only
+ * for an account with AoF access (`aof`: the kept answer, `null` until it is read). */
+export function Sidebar({ current, tablesOpen, aof }: { current: Screen; tablesOpen: boolean; aof: boolean | null }) {
   const t = useT();
   const [collapsed, toggle] = useCollapsed();
   const toggleLabel = `${collapsed ? t.nav.expand : t.nav.collapse} (${shortcut(TOGGLE_KEY)})`;
@@ -128,7 +128,7 @@ export function Sidebar({ current, tablesOpen, admin }: { current: Screen; table
       {/* The one kind of game every screen shows (cash or tournaments). */}
       <SidebarKind collapsed={collapsed} />
       <ul className={styles.list}>
-        {allowedScreens(offeredScreens(SCREENS, tablesOpen), admin).map((screen) => (
+        {allowedScreens(offeredScreens(SCREENS, tablesOpen), aof).map((screen) => (
           <li key={screen}>
             <a
               className={screen === current ? `${styles.link} ${styles.active}` : styles.link}

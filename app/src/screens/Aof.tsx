@@ -1,7 +1,7 @@
 /**
  * (AoF tracker AT7, docs/AOF-TRACKER.md §10) The All-in or Fold screen, for
- * admins only (`lib/adminRoutes.ts`; every `aof_*` command refuses anyone
- * else): design AT-B on the canvas page `ideas-aoftrack`. The spot matrix on
+ * accounts with AoF access only (`lib/aofRoutes.ts`; every `aof_*` command
+ * refuses anyone else): design AT-B on the canvas page `ideas-aoftrack`. The spot matrix on
  * the left (14 spots at 4-max, 6 three-handed; 0 is every spot at once), and
  * the picked spot, or every spot, through one lens on the right:
  *
@@ -26,7 +26,7 @@ import headerStyles from "../components/ScreenHeader.module.css";
 import { StateMessage } from "../components/StateMessage";
 import { useT } from "../i18n";
 import {
-  AOF_NOT_ADMIN,
+  AOF_NOT_ALLOWED,
   errorText,
   inApp,
   ipc,
@@ -91,7 +91,7 @@ export function Aof() {
       ) : load.kind === "loading" ? (
         <StateMessage kind="loading">{t.aof.loading}</StateMessage>
       ) : load.kind === "failed" ? (
-        <StateMessage kind="error">{load.reason === AOF_NOT_ADMIN ? t.aof.notAdmin : t.aof.failed(load.reason)}</StateMessage>
+        <StateMessage kind="error">{load.reason === AOF_NOT_ALLOWED ? t.aof.notAllowed : t.aof.failed(load.reason)}</StateMessage>
       ) : load.status.stakes.length === 0 ? (
         <NoHands status={load.status} onReload={reload} />
       ) : (

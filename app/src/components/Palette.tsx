@@ -9,7 +9,7 @@
  *   store's prefix search, most hands together first, R2.7c) - asked of the
  *   store as the reader types (debounced);
  * - **screens** (the first nine with their Cmd/Ctrl + 1-9 shortcut; an
- *   admin-only one for an admin alone, `adminRoutes.ts`), the **reports'**
+ *   AoF one only with AoF access, `aofRoutes.ts`), the **reports'**
  *   breakdowns (`#/reports/<tab>`, R2.7b), **saved filters** of Hands and
  *   Reports (applied to their screen), the **Settings sections**
  *   (`#/settings/<section>`; the refused hands and the HUD at the tables,
@@ -31,7 +31,7 @@ import { rankItems } from "@rail/ui/palette/fuzzy";
 
 import { useT, type Dict } from "../i18n";
 import { openFeedback } from "./Feedback";
-import { routeAllowed } from "../lib/adminRoutes";
+import { routeAllowed } from "../lib/aofRoutes";
 import { screenOffered } from "../lib/duringPlay";
 import { adoptSettings, getAppearance, setAppearance } from "../lib/appearance";
 import { inApp, ipc, type Density, type HandRow, type PlayerRow, type SavedFilter, type Theme } from "../lib/ipc";
@@ -108,9 +108,9 @@ function remember(entry: Recent): void {
  * Mounted once by the app: listens for Cmd/Ctrl + K (and + 1-9) and opens the
  * palette. (A10, R3.10) While a poker table is open (`tablesOpen`), a screen
  * that helps with play is not listed and its shortcut does nothing; (AoF
- * tracker) nor is an admin-only screen for anyone but an admin (`admin`).
+ * tracker) nor is an AoF screen without AoF access (`aof`).
  */
-export function Palette({ tablesOpen, admin }: { tablesOpen: boolean; admin: boolean | null }) {
+export function Palette({ tablesOpen, aof }: { tablesOpen: boolean; aof: boolean | null }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -123,7 +123,7 @@ export function Palette({ tablesOpen, admin }: { tablesOpen: boolean; admin: boo
       }
       const digit = Number(key);
       const screen = Number.isInteger(digit) && digit >= 1 ? SCREENS[digit - 1] : undefined;
-      if (screen && screenOffered(screen, tablesOpen) && routeAllowed(screen, admin)) {
+      if (screen && screenOffered(screen, tablesOpen) && routeAllowed(screen, aof)) {
         event.preventDefault();
         setOpen(false);
         go(screen);
@@ -136,8 +136,8 @@ export function Palette({ tablesOpen, admin }: { tablesOpen: boolean; admin: boo
       window.removeEventListener("keydown", onKey);
       window.removeEventListener(OPEN_EVENT, onOpen);
     };
-  }, [tablesOpen, admin]);
-  return open ? <PaletteDialog tablesOpen={tablesOpen} admin={admin} onClose={() => setOpen(false)} /> : null;
+  }, [tablesOpen, aof]);
+  return open ? <PaletteDialog tablesOpen={tablesOpen} aof={aof} onClose={() => setOpen(false)} /> : null;
 }
 
 /** What the app looks like when the palette opens: which commands make sense now. */
@@ -190,14 +190,14 @@ const words = (text: string): string[] => text.split(" ").filter((word) => word 
  * Every item that does not need the store: screens, reports, settings, saved
  * filters, commands. (A10) While a table is open, a screen that helps with
  * play is left out (its shortcut keeps its number: the others do not move);
- * (AoF tracker) so is an admin-only screen for anyone but an admin. Only the
+ * (AoF tracker) so is an AoF screen without AoF access. Only the
  * first nine screens have a Cmd/Ctrl + digit shortcut.
  */
-function localItems(t: Dict, context: Context, tablesOpen: boolean, admin: boolean | null): PaletteItem[] {
+function localItems(t: Dict, context: Context, tablesOpen: boolean, aof: boolean | null): PaletteItem[] {
   const p = t.palette;
   const appearance = getAppearance();
   const items: PaletteItem[] = SCREENS.flatMap((screen, index) =>
-    screenOffered(screen, tablesOpen) && routeAllowed(screen, admin)
+    screenOffered(screen, tablesOpen) && routeAllowed(screen, aof)
       ? [
           {
             id: `screen:${screen}`,
@@ -281,7 +281,7 @@ function recentItem(t: Dict, recent: Recent, local: readonly PaletteItem[]): Pal
   return { id: recent.id, label, group: p.recent, ...(recent.detail === undefined ? {} : { detail: recent.detail }) };
 }
 
-function PaletteDialog({ onClose, tablesOpen, admin }: { onClose: () => void; tablesOpen: boolean; admin: boolean | null }) {
+function PaletteDialog({ onClose, tablesOpen, aof }: { onClose: () => void; tablesOpen: boolean; aof: boolean | null }) {
   const t = useT();
   const p = t.palette;
   const context = useContextOnOpen();
@@ -314,7 +314,7 @@ function PaletteDialog({ onClose, tablesOpen, admin }: { onClose: () => void; ta
     };
   }, [trimmed]);
 
-  const local = useMemo(() => localItems(t, context, tablesOpen, admin), [t, context, tablesOpen, admin]);
+  const local = useMemo(() => localItems(t, context, tablesOpen, aof), [t, context, tablesOpen, aof]);
   const busy = inApp && trimmed !== "" && (hands.query !== trimmed || players.query !== trimmed);
 
   const items = useMemo<PaletteItem[]>(() => {

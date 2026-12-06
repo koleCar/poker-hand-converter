@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { adminSetPlan, adminSetUsername, type AdminUserDetail } from "../../lib/db/admin";
+import { adminSetAofAccess, adminSetPlan, adminSetUsername, type AdminUserDetail } from "../../lib/db/admin";
 import { banUser, setRole, unbanUser } from "../../lib/db/moderation";
 import { useDict } from "../../lib/i18n/client";
 import { isFuture, useAdminFormat } from "./format";
@@ -50,7 +50,7 @@ function useSave(onSaved: () => void) {
 
 /**
  * The admin's edits to one account: the plan (Free, or Pro until a day or with
- * no end), the username, the role and a ban. Each row saves on its own; the
+ * no end), All-in or Fold access, the username, the role and a ban. Each row saves on its own; the
  * page reloads the account after a save.
  */
 export function UserEdit({ user, onSaved }: { user: AdminUserDetail; onSaved: () => void }) {
@@ -59,6 +59,7 @@ export function UserEdit({ user, onSaved }: { user: AdminUserDetail; onSaved: ()
   return (
     <div className={styles.editRows}>
       <PlanRow user={user} onSaved={onSaved} />
+      <AofRow id={user.id} role={p.role} approved={p.aofAccess} allowed={p.aofAllowed} onSaved={onSaved} />
       <UsernameRow id={user.id} username={p.username} onSaved={onSaved} />
       <RoleRow username={p.username} role={p.role as Role} onSaved={onSaved} />
       <BanRow username={p.username} bannedUntil={p.bannedUntil} onSaved={onSaved} />
@@ -131,6 +132,53 @@ function PlanRow({ user, onSaved }: { user: AdminUserDetail; onSaved: () => void
         {e.save}
       </button>
       {stripe ? <span className={styles.dim}>{e.stripe}</span> : null}
+    </EditRow>
+  );
+}
+
+/**
+ * All-in or Fold access: the admin's approval. It counts while the account
+ * has Pro; an admin has it anyway. The line under it is the server's rule now.
+ */
+function AofRow({
+  id,
+  role,
+  approved,
+  allowed,
+  onSaved,
+}: {
+  id: string;
+  role: string;
+  approved: boolean;
+  allowed: boolean;
+  onSaved: () => void;
+}) {
+  const e = useDict().admin.user.edit;
+  const [next, setNext] = useState(approved);
+  const [save, run, reset] = useSave(onSaved);
+  const note = role === "admin" ? e.aofAdmin : approved && !allowed ? e.aofNoPro : allowed ? e.aofLive : null;
+  return (
+    <EditRow label={e.aof} save={save}>
+      <div className={styles.segmented} role="group" aria-label={e.aof}>
+        {([false, true] as const).map((value) => (
+          <button
+            key={String(value)}
+            type="button"
+            className={next === value ? `${styles.segment} ${styles.segmentOn}` : styles.segment}
+            aria-pressed={next === value}
+            onClick={() => {
+              setNext(value);
+              reset();
+            }}
+          >
+            {value ? e.aofOn : e.aofOff}
+          </button>
+        ))}
+      </div>
+      <button type="button" className="btn btn--sm" disabled={next === approved || save.status === "saving"} onClick={() => run(() => adminSetAofAccess(id, next))}>
+        {e.save}
+      </button>
+      {note ? <span className={styles.dim}>{note}</span> : null}
     </EditRow>
   );
 }

@@ -190,7 +190,7 @@ export const en = {
   aof: {
     unavailable: "The All-in or Fold tracker is only available inside the Rail app.",
     loading: "Loading…",
-    notAdmin: "Admins only.",
+    notAllowed: "All-in or Fold is not enabled for this account.",
     failed: (reason: string) => `Could not read the All-in or Fold tracker: ${reason}`,
 
     /** The hands kept and the tables downloaded (the stake menu's last item). */

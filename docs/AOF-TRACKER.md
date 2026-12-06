@@ -182,10 +182,19 @@ Per stake, 4-handed and 3-handed:
     (`aof_adjust_cancel`; the job also checks for an open table between runs
     and inside them). A stopped job keeps nothing: the result before it
     stays, dimmed, and the job resumes when the screen asks again.
-- **Owner only.** `rail_sync::ingest::AccountProfile` gains `role` (the
-  server's `my_profile()` already returns it). The sidebar shows the screen
-  only for `role = 'admin'`, and every `aof_*` command refuses other users.
-  The tables come from `aof_tables`, which only admins can read anyway.
+- **AoF access only** (2026-12-06, `20271206120000_aof_access.sql`; was
+  admins only). Access is an admin, or a Pro account an admin approved
+  (`profiles.aof_access`, the "AoF access" row of the admin's Edit card,
+  `admin_set_aof_access`), while it has Pro. "Pro" is the account's own plan
+  whatever the enforcement switch says, so a Pro that ends takes the access
+  and leaves the approval. The server's rule is `aof_access_of`;
+  `my_profile()` returns `aofAccess` and `aofAccessUntil` (the Pro's end),
+  read by `AccountProfile::aof` and kept by the app (`profile::aof_allowed`,
+  the command `account_aof_allowed`, the hook `useAofAccess`), which closes
+  the section by itself at that end. The sidebar, the palette and Settings
+  show it only then, and every `aof_*` command refuses others (`notAllowed`).
+  The tables come from `aof_tables`, whose RLS (`has_aof_access`) lets only
+  those accounts read anyway.
 - **Hidden during play.** The screen is classified in `SCREEN_HELP`, so it
   disappears while a poker table is open. GG forbids consulting charts
   during play (policy §2.3), and the tracker is for study between sessions.

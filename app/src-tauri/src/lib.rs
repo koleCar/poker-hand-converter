@@ -81,10 +81,11 @@
 //!   stored turn re-solved when opened (`multiway_river_solve`, §5 M6); a
 //!   turn re-solved live with finer sizes on the solve slot
 //!   (`multiway_turn_solve`, §5 M7).
-//! - (AoF tracker, docs/AOF-TRACKER.md) the admin gate ([`profile`]: the
-//!   account's role, kept) and the All-in or Fold commands ([`aof`]): the
-//!   tracker's counts, the equilibrium tables downloaded with the admin's
-//!   token, GG's stakes and tiers, and their Settings. Admins only.
+//! - (AoF tracker, docs/AOF-TRACKER.md) the AoF access gate ([`profile`]:
+//!   an admin, or Pro and approved by an admin; kept) and the All-in or Fold
+//!   commands ([`aof`]): the tracker's counts, the equilibrium tables
+//!   downloaded with the account's token, GG's stakes and tiers, and their
+//!   Settings. Accounts with AoF access only.
 
 use std::sync::Mutex;
 
@@ -360,9 +361,9 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     // it - at once while enforcement is off, as before - and holds sync
     // when it does not; then it checks with the server.
     entitlements::setup(app);
-    // (AoF tracker) Whether the account is an admin: kept from the last
-    // answer, checked in the background; an admin's AoF tables are fetched
-    // when the kept copy is a day old.
+    // (AoF tracker) Whether the account has AoF access (an admin, or Pro and
+    // approved): kept from the last answer, checked in the background; its
+    // AoF tables are fetched when the kept copy is a day old.
     app.manage(aof::AofState::default());
     profile::setup(app);
     // A recompute's swap tells the window (R2.11).
@@ -462,7 +463,7 @@ pub fn run() {
         account::account_open_web_page,
         profile::account_profile,
         profile::account_set_username,
-        profile::account_admin,
+        profile::account_aof_allowed,
         aof::aof_status,
         aof::aof_tables_download,
         aof::aof_config,

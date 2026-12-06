@@ -199,7 +199,7 @@ export const hr: Dict = {
   aof: {
     unavailable: "All-in or Fold tracker radi samo u aplikaciji Rail.",
     loading: "Učitavanje…",
-    notAdmin: "Samo za admine.",
+    notAllowed: "All-in or Fold nije uključen za ovaj račun.",
     failed: (reason) => `All-in or Fold tracker se nije učitao: ${reason}`,
 
     manage: "Tablice ravnoteže…",

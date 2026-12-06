@@ -13,6 +13,13 @@
 //! (`role = 'admin'`, not banned: what the server's `is_admin()` checks): the
 //! app shows the admin-only All-in or Fold screen and runs its commands
 //! only then ([`AccountProfile::is_admin`]).
+//!
+//! (2026-12-06, `20271206120000_aof_access.sql`) The section is no longer
+//! the admins' alone: an admin, or a Pro account an admin approved, while it
+//! has Pro. The server works that out (`aof_access_of`) and says
+//! `aofAccess` and `aofAccessUntil` (when the Pro it rests on ends, UTC;
+//! null: no end known); [`AccountProfile::aof`] reads them into an
+//! [`AofAccess`], which [`AofAccess::holds_at`] asks at a given instant.
 
 use serde::Deserialize;
 
@@ -33,6 +40,33 @@ pub struct AccountProfile {
     /// Set only while a ban lasts (ISO time).
     #[serde(default)]
     pub banned_until: Option<String>,
+    /// The server's All-in or Fold rule, at the call: an admin, or Pro now
+    /// and approved by an admin. Absent from an older server: no (an admin
+    /// still has it, [`AccountProfile::aof`]).
+    #[serde(default)]
+    pub aof_access: bool,
+    /// When the Pro that [`AccountProfile::aof_access`] rests on ends
+    /// (`2027-01-31T23:59:59.000Z`); `None`: no end known, or an admin.
+    #[serde(default)]
+    pub aof_access_until: Option<String>,
+}
+
+/// All-in or Fold access as the server last said it: whether, and until
+/// when (Unix ms; `None`: no end known).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AofAccess {
+    pub allowed: bool,
+    #[serde(default)]
+    pub until_ms: Option<i64>,
+}
+
+impl AofAccess {
+    /// The rule on the app's side: allowed, and its end (the Pro's) not
+    /// reached at `now_ms`.
+    pub fn holds_at(&self, now_ms: i64) -> bool {
+        self.allowed && self.until_ms.is_none_or(|until| now_ms < until)
+    }
 }
 
 impl AccountProfile {
@@ -40,6 +74,31 @@ impl AccountProfile {
     /// no ban in force.
     pub fn is_admin(&self) -> bool {
         self.role.as_deref() == Some("admin") && self.banned_until.is_none()
+    }
+
+    /// All-in or Fold access: an admin always (no end), else the server's
+    /// `aofAccess` until `aofAccessUntil`. An end that does not read is no
+    /// access (the server always writes `...Z`).
+    pub fn aof(&self) -> AofAccess {
+        if self.is_admin() {
+            return AofAccess {
+                allowed: true,
+                until_ms: None,
+            };
+        }
+        match self.aof_access_until.as_deref() {
+            None => AofAccess {
+                allowed: self.aof_access,
+                until_ms: None,
+            },
+            Some(text) => match rail_store::time::ms_from_iso(text) {
+                Some(until_ms) => AofAccess {
+                    allowed: self.aof_access,
+                    until_ms: Some(until_ms),
+                },
+                None => AofAccess::default(),
+            },
+        }
     }
 }
 
@@ -172,6 +231,8 @@ mod tests {
                 provisional: false,
                 role: Some("member".into()),
                 banned_until: None,
+                aof_access: false,
+                aof_access_until: None,
             })
         );
         assert!(!profile.unwrap().is_admin());
@@ -198,6 +259,56 @@ mod tests {
         assert!(!read(r#"{"username":"a","provisional":false,"role":"moderator"}"#).is_admin());
         assert!(!read(r#"{"username":"a","provisional":false,"role":"Admin"}"#).is_admin());
         assert!(!read(r#"{"username":"a","provisional":false}"#).is_admin());
+    }
+
+    /// (2026-12-06) AoF access: an admin always; otherwise the server's
+    /// `aofAccess` until `aofAccessUntil`; an older server says nothing (no
+    /// access but an admin's).
+    #[test]
+    fn aof_access_is_the_servers_rule_until_the_pro_ends() {
+        let read = |json: &str| serde_json::from_str::<AccountProfile>(json).unwrap().aof();
+        let admin = read(r#"{"username":"a","provisional":false,"role":"admin"}"#);
+        assert_eq!(
+            admin,
+            AofAccess {
+                allowed: true,
+                until_ms: None
+            }
+        );
+        let older = read(r#"{"username":"a","provisional":false,"role":"member"}"#);
+        assert_eq!(older, AofAccess::default());
+        let no_end = read(
+            r#"{"username":"a","provisional":false,"role":"member","aofAccess":true,"aofAccessUntil":null}"#,
+        );
+        assert!(no_end.holds_at(i64::MAX));
+        let until = read(
+            r#"{"username":"a","provisional":false,"role":"member","aofAccess":true,"aofAccessUntil":"2027-01-31T23:59:59.000Z"}"#,
+        );
+        let end = rail_store::time::ms_from_iso("2027-01-31T23:59:59Z").unwrap();
+        assert_eq!(
+            until,
+            AofAccess {
+                allowed: true,
+                until_ms: Some(end)
+            }
+        );
+        assert!(until.holds_at(end - 1));
+        assert!(!until.holds_at(end), "the Pro ended");
+        let refused =
+            read(r#"{"username":"a","provisional":false,"role":"member","aofAccess":false}"#);
+        assert!(!refused.holds_at(0));
+        let unreadable = read(
+            r#"{"username":"a","provisional":false,"role":"member","aofAccess":true,"aofAccessUntil":"31.1.2027."}"#,
+        );
+        assert!(
+            !unreadable.holds_at(0),
+            "an end that does not read is no access"
+        );
+        // A banned admin is no admin: the server's rule decides.
+        let banned = read(
+            r#"{"username":"a","provisional":false,"role":"admin","bannedUntil":"2099-01-01T00:00:00+00:00","aofAccess":false}"#,
+        );
+        assert!(!banned.holds_at(0));
     }
 
     #[test]

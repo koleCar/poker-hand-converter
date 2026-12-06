@@ -1,7 +1,8 @@
 //! (AoF tracker AT3, docs/AOF-TRACKER.md §3, §9.4) The equilibrium tables
 //! the desktop's All-in or Fold tracker uses, read from `public.aof_tables`
 //! (`20271205090000_aof_tables.sql`) with the account's own token. Row level
-//! security lets only an admin read a row; anyone else gets none.
+//! security lets an admin and an approved Pro account read a row
+//! (`has_aof_access`, `20271206120000_aof_access.sql`); anyone else gets none.
 //!
 //! Two reads, each one `GET /rest/v1/aof_tables`:
 //!
@@ -56,7 +57,7 @@ const FILTERS: [&[(&str, &str)]; 2] = [
 
 impl IngestClient {
     /// Our equilibrium table sets and every rewards summary the account may
-    /// read (none unless it is an admin), table sets first, each by id.
+    /// read (none without AoF access), table sets first, each by id.
     pub async fn aof_tables(&self, token: &Secret) -> Result<Vec<AofTableRow>, IngestError> {
         let mut rows = Vec::new();
         for filters in FILTERS {

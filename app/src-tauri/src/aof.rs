@@ -2,18 +2,19 @@
 //! thin, over `rail_store::aof`, `rail_aof::stakes` and the download of the
 //! equilibrium tables (`rail_sync::ingest::aof`).
 //!
-//! - **Admin only.** Every `aof_*` command answers [`NOT_ADMIN`] unless the
-//!   kept profile says the account signed in now is an admin
-//!   (`crate::profile::is_admin`; signed out is never one).
+//! - **AoF access only.** Every `aof_*` command answers [`NOT_ALLOWED`]
+//!   unless the kept profile says the account signed in now may see All-in
+//!   or Fold: an admin, or Pro and approved by an admin, until that Pro ends
+//!   (`crate::profile::aof_allowed`; signed out never may).
 //! - **Async** (`Result<_, String>`): a sync command that reaches a window
 //!   builder deadlocks on Windows (#387); none here does, but every read is
 //!   async, as in `analytics.rs`.
 //! - **The tables** come from `public.aof_tables` with the account's own
-//!   token (RLS: admins only): our equilibria (`source` `solve`) and every
-//!   rewards summary, checked and kept in `aof_table_sets`
+//!   token (RLS: `has_aof_access`): our equilibria (`source` `solve`) and
+//!   every rewards summary, checked and kept in `aof_table_sets`
 //!   (`WriterHandle::aof_store_downloaded`). On demand
-//!   ([`aof_tables_download`]), and by itself once the profile says admin
-//!   (at start, after a sign-in) when the kept copy is older than
+//!   ([`aof_tables_download`]), and by itself once the profile says it has
+//!   AoF access (at start, after a sign-in) when the kept copy is older than
 //!   [`STALE_AFTER_MS`] ([`refresh_if_stale`]): in the background, never
 //!   holding up the start. One download at a time.
 //! - **Settings**: the Ocean Rewards tier and the leaderboard's value per
@@ -66,8 +67,8 @@ use crate::commands::{SettingsState, StoreState};
 use crate::profile::{self, SIGNED_OUT, UNAVAILABLE};
 use crate::settings::AofSettings;
 
-/// The answer of every `aof_*` command to anyone but an admin.
-pub const NOT_ADMIN: &str = "notAdmin";
+/// The answer of every `aof_*` command to an account without AoF access.
+pub const NOT_ALLOWED: &str = "notAllowed";
 
 /// The window event when [`aof_status`] would answer differently, or
 /// [`aof_me`] (a Fortune win entered or removed).
@@ -137,12 +138,13 @@ impl AofState {
     }
 }
 
-/// The gate: [`NOT_ADMIN`] unless the account signed in now is an admin.
-fn admin<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    if profile::is_admin(app) {
+/// The gate: [`NOT_ALLOWED`] unless the account signed in now has AoF
+/// access ([`profile::aof_allowed`]).
+fn allowed<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    if profile::aof_allowed(app) {
         Ok(())
     } else {
-        Err(NOT_ADMIN.to_owned())
+        Err(NOT_ALLOWED.to_owned())
     }
 }
 
@@ -300,7 +302,7 @@ pub async fn aof_status<R: Runtime>(
     settings: State<'_, SettingsState>,
     state: State<'_, AofState>,
 ) -> Result<AofStatusDto, String> {
-    admin(&app)?;
+    allowed(&app)?;
     let reader = open(&store)?.reader();
     let status = reader.aof_status().map_err(text)?;
     let mut table_sets: Vec<TableSetDto> = reader
@@ -362,7 +364,7 @@ impl From<TablesStored> for DownloadDto {
 
 /// Fetch, check and keep the tables (one download at a time).
 async fn download<R: Runtime>(app: &AppHandle<R>) -> Result<TablesStored, String> {
-    admin(app)?;
+    allowed(app)?;
     let state = app
         .try_state::<AofState>()
         .ok_or_else(|| UNAVAILABLE.to_owned())?;
@@ -394,11 +396,11 @@ async fn fetch_and_keep<R: Runtime>(app: &AppHandle<R>) -> Result<TablesStored, 
         .aof_tables_as(account.as_ref())
         .await
         .map_err(profile::code_of)?;
-    // Signed out, switched, or no longer an admin while it ran: not kept.
+    // Signed out, switched, or no longer allowed while it ran: not kept.
     if account.user().map(|(id, _)| id).as_deref() != Some(user_id.as_str()) {
         return Err(SIGNED_OUT.to_owned());
     }
-    admin(app)?;
+    allowed(app)?;
     let fetched_at = rail_store::time::now_ms();
     let docs: Vec<DownloadedDoc> = rows
         .into_iter()
@@ -425,11 +427,11 @@ async fn fetch_and_keep<R: Runtime>(app: &AppHandle<R>) -> Result<TablesStored, 
     Ok(done)
 }
 
-/// Fetch the tables in the background when the account is an admin and the
+/// Fetch the tables in the background when the account has AoF access and the
 /// kept copy is older than [`STALE_AFTER_MS`] (or there is none). After the
 /// profile check at start and after a sign-in.
 pub fn refresh_if_stale<R: Runtime>(app: &AppHandle<R>) {
-    if !profile::is_admin(app) {
+    if !profile::aof_allowed(app) {
         return;
     }
     let fetched_at = app
@@ -522,7 +524,7 @@ pub struct AofConfigDto {
 /// Rewards tiers (rakeback share).
 #[tauri::command]
 pub async fn aof_config<R: Runtime>(app: AppHandle<R>) -> Result<AofConfigDto, String> {
-    admin(&app)?;
+    allowed(&app)?;
     let table = GgStakes::bundled();
     Ok(AofConfigDto {
         as_of: table.as_of.clone(),
@@ -600,7 +602,7 @@ pub async fn aof_settings<R: Runtime>(
     app: AppHandle<R>,
     settings: State<'_, SettingsState>,
 ) -> Result<AofSettings, String> {
-    admin(&app)?;
+    allowed(&app)?;
     Ok(settings.get().aof)
 }
 
@@ -612,7 +614,7 @@ pub async fn aof_set_settings<R: Runtime>(
     tier: String,
     leaderboard_bb_per_point: f64,
 ) -> Result<AofSettings, String> {
-    admin(&app)?;
+    allowed(&app)?;
     let next = checked(&tier, leaderboard_bb_per_point)?;
     settings
         .update(move |s| s.aof = next)
@@ -710,7 +712,7 @@ pub async fn aof_pool<R: Runtime>(
     stake: String,
     players: u32,
 ) -> Result<PoolDto, String> {
-    admin(&app)?;
+    allowed(&app)?;
     let players = table_size(players)?;
     let settings = settings.get().aof;
     let handle = app.clone();
@@ -833,7 +835,7 @@ pub async fn aof_adjust<R: Runtime>(
     stake: String,
     players: u32,
 ) -> Result<AdjustAnswer, String> {
-    admin(&app)?;
+    allowed(&app)?;
     let players = table_size(players)?;
     let settings = settings.get().aof;
     let handle = app.clone();
@@ -908,7 +910,7 @@ pub async fn aof_adjust_cancel<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, AofState>,
 ) -> Result<bool, String> {
-    admin(&app)?;
+    allowed(&app)?;
     let cancelled = state.cancel();
     if cancelled {
         log::info!("AoF adjust: cancelled");
@@ -1328,7 +1330,7 @@ pub async fn aof_me<R: Runtime>(
     stake: String,
     players: Option<u32>,
 ) -> Result<MeDto, String> {
-    admin(&app)?;
+    allowed(&app)?;
     if let Some(p) = players
         && !(2..=4).contains(&p)
     {
@@ -1403,7 +1405,7 @@ pub async fn aof_spot_decisions<R: Runtime>(
     players: u32,
     spot: String,
 ) -> Result<Vec<rail_aof::me::Judged>, String> {
-    admin(&app)?;
+    allowed(&app)?;
     let players = table_size(players)?;
     let settings = settings.get().aof;
     let handle = app.clone();
@@ -1439,7 +1441,7 @@ pub async fn aof_hand<R: Runtime>(
     store: State<'_, StoreState>,
     hand_key: String,
 ) -> Result<Option<String>, String> {
-    admin(&app)?;
+    allowed(&app)?;
     open(&store)?.reader().aof_phf(&hand_key).map_err(text)
 }
 
@@ -1481,7 +1483,7 @@ pub async fn aof_fortune_list<R: Runtime>(
     store: State<'_, StoreState>,
     stake: Option<String>,
 ) -> Result<Vec<FortuneDto>, String> {
-    admin(&app)?;
+    allowed(&app)?;
     let rows = open(&store)?
         .reader()
         .aof_fortune(stake.as_deref())
@@ -1501,7 +1503,7 @@ pub async fn aof_fortune_add<R: Runtime>(
     stake: String,
     note: Option<String>,
 ) -> Result<FortuneDto, String> {
-    admin(&app)?;
+    allowed(&app)?;
     if rail_aof::stakes::parse_stake_key(&stake).is_none() {
         return Err(format!("{stake}: not a stake key"));
     }
@@ -1527,7 +1529,7 @@ pub async fn aof_fortune_delete<R: Runtime>(
     store: State<'_, StoreState>,
     id: i64,
 ) -> Result<bool, String> {
-    admin(&app)?;
+    allowed(&app)?;
     let writer = open(&store)?.writer().map_err(text)?;
     let deleted = tauri::async_runtime::spawn_blocking(move || writer.aof_fortune_delete(id))
         .await

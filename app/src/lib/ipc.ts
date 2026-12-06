@@ -436,10 +436,14 @@ export interface AccountProfile {
   role: string | null;
   /** Set only while a ban lasts (ISO time). */
   bannedUntil: string | null;
+  /** (AoF access) The server's rule at the call: an admin, or Pro now and approved by an admin. */
+  aofAccess: boolean;
+  /** When the Pro that access rests on ends (UTC ISO); `null`: no end known, or an admin. */
+  aofAccessUntil: string | null;
 }
 
-/** (AoF tracker) The answer of every `aof_*` command to anyone but an admin. */
-export const AOF_NOT_ADMIN = "notAdmin";
+/** (AoF tracker) The answer of every `aof_*` command to an account without AoF access. */
+export const AOF_NOT_ALLOWED = "notAllowed";
 
 /** (AoF tracker) A download of the tables (`aof::DownloadInfo`). */
 export interface AofDownloadInfo {
@@ -2434,11 +2438,15 @@ export const ipc = {
    * sentence (taken, not available, already chosen, ...).
    */
   accountSetUsername: (username: string) => invoke<string>("account_set_username", { username }),
-  /** (AoF tracker) Whether the account signed in now is an admin (the kept profile, no network). */
-  accountAdmin: () => invoke<boolean>("account_admin"),
-  /** (AoF tracker) Admins only (else `notAdmin`): the shell's counts and the tables kept. */
+  /**
+   * (AoF tracker) Whether the account signed in now may see All-in or Fold: an
+   * admin, or Pro and approved by an admin, until that Pro ends (the kept
+   * profile, no network).
+   */
+  accountAofAllowed: () => invoke<boolean>("account_aof_allowed"),
+  /** (AoF tracker) AoF access only (else `notAllowed`): the shell's counts and the tables kept. */
   aofStatus: () => invoke<AofStatus>("aof_status"),
-  /** Fetch the equilibrium tables now. Errors: `notAdmin`, `signedOut`, `unreachable`, ... */
+  /** Fetch the equilibrium tables now. Errors: `notAllowed`, `signedOut`, `unreachable`, ... */
   aofTablesDownload: () => invoke<AofDownload>("aof_tables_download"),
   /** GG's stakes (fees, Fortune, Jackpot, leaderboard) and Ocean Rewards tiers. */
   aofConfig: () => invoke<AofConfig>("aof_config"),
@@ -2860,7 +2868,7 @@ export function onAccountChanged(onChange: () => void): () => void {
   return onAppEvent("account-changed", onChange);
 }
 
-/** (AoF tracker) Call `onChange` whenever whether the account is an admin may have changed. */
+/** (AoF tracker) Call `onChange` whenever whether the account has AoF access may have changed. */
 export function onProfileChanged(onChange: () => void): () => void {
   return onAppEvent("profile-changed", onChange);
 }

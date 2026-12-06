@@ -779,7 +779,7 @@ pub use marks::{
     MARK_ROWS_PER_PUT, RemoteFilter, RemoteMark, filter_body, jsonb_text_len, mark_fits,
 };
 pub use plan::FlopOpen;
-pub use profile::{AccountProfile, SetUsernameError};
+pub use profile::{AccountProfile, AofAccess, SetUsernameError};
 pub use pull::{PHF_IDS_PER_CALL, RemoteHand, RemoteKey};
 pub use share::{ShareRequest, is_share_slug};
 pub use trainer::{TRAINER_ROWS_PER_CALL, TrainerResultRow};
