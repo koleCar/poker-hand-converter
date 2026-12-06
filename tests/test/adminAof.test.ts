@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readRow, readTableSet, type AofHand, type AofNode, type AofRow, type AofStake, type AofTableSet } from "@rail/ui/aof/document";
-import { AOF_TIERS, aofTier, blendSets, bracket, jackpotGrid, optimalSets, parseJackpot, withRakeback } from "@rail/ui/aof/model";
+import { AOF_TIERS, aofStakes, aofTier, blendSets, bracket, jackpotGrid, optimalSets, parseJackpot, stakeKey, withRakeback } from "@rail/ui/aof/model";
 
 const nl50: AofStake = { sb: 0.25, bb: 0.5, currency: "USD" };
 const nl100: AofStake = { sb: 0.5, bb: 1, currency: "USD" };
@@ -64,6 +64,24 @@ describe("optimalSets", () => {
 
   it("is empty without an equilibrium of ours", () => {
     expect(optimalSets(rows.filter((row) => row.source !== "solve"))).toEqual([]);
+  });
+});
+
+describe("stakes", () => {
+  it("lists the stakes our equilibrium is solved at, the lowest first, nothing else's", () => {
+    expect(aofStakes(rows).map(stakeKey)).toEqual(["0.25/0.5/USD", "0.5/1/USD", "1/2/USD"]);
+  });
+
+  it("offers the sets of the stake picked", () => {
+    expect(optimalSets(rows, nl50).map((row) => row.id)).toEqual(["rail-4max-8bb-nl50-turtle"]);
+    expect(optimalSets(rows, { sb: 1, bb: 2, currency: "USD" }).map((row) => row.id)).toEqual(["rail-4max-8bb-nl200-turtle"]);
+  });
+
+  it("falls back to the newest one's stake where the stake picked is not solved", () => {
+    expect(optimalSets(rows, { sb: 5, bb: 10, currency: "USD" }).map((row) => row.id)).toEqual([
+      "rail-4max-8bb-nl100-crab",
+      "rail-3max-8bb-nl100-crab",
+    ]);
   });
 });
 
