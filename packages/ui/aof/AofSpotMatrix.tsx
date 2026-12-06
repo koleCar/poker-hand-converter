@@ -10,8 +10,8 @@
 
 import { jamShare, spotRows } from "./model";
 import { useAofFormat } from "./format";
-import type { AofTableSet } from "../../../lib/db/aof";
-import { useDict } from "../../../lib/i18n/client";
+import type { AofTableSet } from "./document";
+import { useUiStrings } from "../i18n";
 import styles from "./aof.module.css";
 
 export function AofSpotMatrix({
@@ -29,7 +29,7 @@ export function AofSpotMatrix({
   /** Bumped when a key does nothing here: the spot shown shakes. */
   nudge: number;
 }) {
-  const t = useDict().admin.aof;
+  const t = useUiStrings().aof;
   const fmt = useAofFormat();
   const positions = set.positions;
   const rows = spotRows(positions.length);

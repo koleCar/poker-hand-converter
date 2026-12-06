@@ -36,6 +36,9 @@ export const SCREEN_HELP: Readonly<Record<Route, PlayHelp | null>> = {
   hud: null,
   tables: null,
   import: null,
+  // (AoF tracker) The All-in or Fold equilibrium charts, the pool's leaks and
+  // the adjustments: GG forbids consulting charts during play (policy §2.3).
+  aof: "charts",
   settings: null,
   setup: null,
   refused: null,

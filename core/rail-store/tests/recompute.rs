@@ -219,6 +219,13 @@ const NOT_DERIVED: &[&str] = &[
     "fx_rates",
     // The Custom solver's saved ranges (version 31): the user's own.
     "range_presets",
+    // Version 35 (docs/AOF-TRACKER.md): the All-in or Fold tracker's, never
+    // from `hands`; `rail_aof::hh`'s facts, no statistics definition.
+    "aof_hands",
+    "aof_decisions",
+    "aof_table_sets",
+    "aof_results",
+    "aof_fortune",
 ];
 
 #[test]

@@ -669,6 +669,7 @@ impl FileReader {
                 last_error: None,
             },
             hands: Vec::new(),
+            aof: Vec::new(),
             refusals: Vec::new(),
             unrecognized: None,
         })?;
@@ -697,6 +698,7 @@ impl FileReader {
                 last_error: None,
             },
             hands: Vec::new(),
+            aof: Vec::new(),
             refusals: Vec::new(),
             unrecognized: None,
         })?;
@@ -1168,6 +1170,8 @@ impl FileReader {
                         total.file_id = outcome.file_id;
                         total.inserted += outcome.inserted;
                         total.duplicates += outcome.duplicates;
+                        total.aof_inserted += outcome.aof_inserted;
+                        total.aof_duplicates += outcome.aof_duplicates;
                         total.quarantined += outcome.quarantined;
                         total.unrecognized |= outcome.unrecognized;
                         done = Some((done.map_or(piece.from, |(from, _)| from), piece.to));

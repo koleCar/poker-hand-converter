@@ -761,6 +761,7 @@ fn is_uuid(text: &str) -> bool {
         })
 }
 
+mod aof;
 mod delete;
 mod hud;
 mod marks;
@@ -770,6 +771,7 @@ mod pull;
 mod share;
 mod trainer;
 
+pub use aof::{AOF_GRID_COLUMNS, AOF_TABLE_COLUMNS, AofGridRow, AofTableRow, AofTables};
 pub use delete::{DELETE_KEYS_PER_CALL, KeysDeleted, Tombstone, WipeStep};
 pub use hud::{HUD_ROWS_PER_PAGE, HUD_ROWS_PER_PUT, PutOutcome};
 pub use marks::{
@@ -777,7 +779,7 @@ pub use marks::{
     MARK_ROWS_PER_PUT, RemoteFilter, RemoteMark, filter_body, jsonb_text_len, mark_fits,
 };
 pub use plan::FlopOpen;
-pub use profile::{AccountProfile, SetUsernameError};
+pub use profile::{AccountProfile, AofAccess, SetUsernameError};
 pub use pull::{PHF_IDS_PER_CALL, RemoteHand, RemoteKey};
 pub use share::{ShareRequest, is_share_slug};
 pub use trainer::{TRAINER_ROWS_PER_CALL, TrainerResultRow};

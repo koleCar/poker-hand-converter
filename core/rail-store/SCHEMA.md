@@ -65,6 +65,7 @@ app's local data directory (`app_local_data_dir`): on macOS
 | 28 | `0028_analytics_pool.sql` | (docs/ANALYTICS.md Step 10) `pool_player_results`: each opponent's hands, result and result squared (hands the hero played, bomb pots and money-less hands out) and the hero's own rows under the same key; empty, the background pass sums it (`pool::pool_step`, `kv` `pool.counted_to`). On open the Analytics catalogue's rates are installed as custom statistics `an_<id>` (hidden from the user's list), which the custom pass counts into `custom_player_rollups` |
 | 33 | `0033_hand_marks_sync.sql` | (docs/WEB-PARITY.md S1) `hand_notes`, `hand_tags`, `saved_filters` rebuilt with `updated_at`, `dirty` (0 clean, 1 to send, 2 parked: refused by the server) and `deleted` (a tombstone until the sync sent it); `saved_filters.uuid` (the server's id) and the unique (screen, name) index on live rows only; `hand_tags_tag_idx` on live rows; `hand_tags_dirty_idx`, `hand_notes_dirty_idx`. Every existing row starts dirty (the first sync uploads it); a time the server would refuse becomes now. Rows kept, nothing to rebuild |
 | 34 | `0034_multiway_solves.sql` | (docs/MULTIWAY.md §5 M4) the Multiway solver: `node_lock_folders` rebuilt so `scope` takes `multiway` (rows kept, `node_lock_folders_parent` again); its solves are `node_locks` rows with `set_id = 'multiway'`, their chunk stored zstd-compressed (no column change); **never synced** |
+| 35 | `0035_aof.sql` | (docs/AOF-TRACKER.md §2-§3) the All-in or Fold tracker: `aof_hands` (`aof_hands_played_idx`, `aof_hands_file_idx`, `aof_hands_stake_idx`), `aof_decisions`, `aof_table_sets`, `aof_results`, `aof_fortune` (`aof_fortune_won_idx`); every `CREATE` `IF NOT EXISTS`. From this version the import keeps GG AoF hands out of `hands`; the AF hands already there move once, in the background pass (`aof::move_step`, `kv` `aof.move_after` / `aof.moved_at`), not in the migration, and leave `hands` on this computer only (no deletion owed to the account; an unreadable one stays); **never synced** |
 
 No migration is reserved for a later step today; each lands as the next
 free number.
@@ -1415,3 +1416,153 @@ this computer's clock: a hand synced in the same moment on a computer whose
 clock runs ahead may stay) - a hand still in the outbox stays and is sent.
 The worker skips the tombstone of its own delete-all (`kv`
 `sync.own_wipe.<user>`).
+
+## All-in or Fold tracker (version 35, docs/AOF-TRACKER.md §2-§3)
+
+GG's All-in or Fold cash hands are a game of their own (one decision each,
+jam or fold, at about 8 bb): they are kept apart from the normal tracking.
+`rail_store::aof`; the facts by `rail_aof::hh` (a port of the study's
+`parse.mjs`, held to it by `core/rail-aof/tests/hh_parity.rs`).
+
+- **The split.** A hand whose id is `AF` + digits, from GG's parser or the
+  generic reader (`ggpoker` or `standard`), is an AoF hand
+  (`aof::is_aof`). `ImportBatch::from_conversion` puts it in `batch.aof`,
+  not `batch.hands`; the writer stores it here in the same transaction as
+  the file's offset, deduplicated by `hand_key` (`ON CONFLICT DO NOTHING`),
+  and counts it in `ImportOutcome::aof_inserted` / `aof_duplicates`, never
+  in `inserted`. The folder watcher, a manual import and `import_file` all
+  take this path. Nothing of an AoF hand reaches `hands`, `outbox`, the
+  statistics, `hand_list`, `players`, the Pool tab or the analysis;
+  `files.hands` and `source_days` count only the normal hands.
+- **Not consulted: `deleted_hands`.** Its tombstones are the normal
+  tracking's; an AF file imports into these tables whatever they hold.
+- **The pull** (`import_pulled`, `hands_present`) treats an AF key as held:
+  an AoF hand the account still has is never fetched or stored.
+- **The move.** An older build stored AF hands in `hands`. From this version
+  the background pass's first step (`aof::move_step`, also
+  `WriterHandle::move_aof_hands`) moves them, a page of 500 a transaction
+  in key order after the cursor `kv` `aof.move_after`: each one's AoF rows
+  from its stored PHF (its `file_id` and `imported_at` kept, a
+  `standard:AF...` key stored as `ggpoker:AF...`), each in its own
+  savepoint. A PHF that does not decompress, parse or prepare is logged and
+  its hand **stays in `hands` untouched**; the cursor pages past it, so the
+  move always ends. Only the keys in `aof_hands` afterwards are deleted,
+  through the delete path **locally** (`delete::delete_hands(.., false)`:
+  every sum, rollup, player and `hand_list` row taken back, a pending
+  `outbox` upload dropped by its cascade, their notes and tags with them,
+  and a `deleted_hands` row with `server = 0`, never sent). No deletion is
+  owed to the account: another computer applies the account's deletions
+  without moving its AF hands first (an older build, or a pull that lands
+  before its move), and its files are already read. The web copy stays
+  until a separate cleanup on the owner's word. With no key left after the
+  cursor it sets `kv` `aof.moved_at` (ms), drops the cursor, logs how many
+  AF hands stayed behind, and never runs again. Not in the migration: the
+  delete path works on some twenty tables that later versions will change,
+  and a migration's fill runs with the code of the build that opens the
+  store; here a failure leaves the store open.
+- **Delete all hands** (`WriterHandle::delete_all_hands`, Settings' Danger
+  zone) empties `aof_hands`, `aof_decisions` and `aof_results` as well
+  (`aof::delete_all`), and keeps `aof_table_sets` and `aof_fortune`. A wipe
+  pulled from the account (`apply_server_wipe`) leaves the AoF tables: they
+  were never on the server. The AoF tables read no tombstones, so importing
+  the files again brings the AoF hands back.
+- **Never synced**, like `node_locks`.
+
+### `aof_hands`
+
+| Column | Type | |
+| --- | --- | --- |
+| `hand_key` | TEXT PK | `ggpoker:<id>` (`aof::aof_key`), whichever reader read it |
+| `site_hand_id` | TEXT | `AF...` |
+| `played_at` | INTEGER | ms; the time as printed, written as UTC (the PHF's `playedAt`) |
+| `variant` | TEXT | the PHF's `game.variant` (Hold'em; GG's AoF Omaha is split off too) |
+| `currency`, `small_blind`, `big_blind` | TEXT, INTEGER | minor units |
+| `table_name` | TEXT | |
+| `players` | INTEGER | seats dealt in |
+| `button_seat` | INTEGER | |
+| `hero_position` | TEXT | `BTN`, `SB`, `BB`, `CO`; NULL without a hero |
+| `hero_net`, `hero_contributed` | INTEGER | the hero's result and what they put in, minor units (GG's fee is not taken off) |
+| `showdown` | INTEGER | 0/1: two or more players showed |
+| `jackpot` | INTEGER | 0/1: a shown hand made a straight flush with both its hole cards on a full board |
+| `hero_jackpot` | INTEGER | 0/1: the hero's |
+| `irregular` | INTEGER | 0/1: the preflop actions do not follow the expected order |
+| `phf`, `phf_size` | BLOB, INTEGER | the canonical PHF, zstd-compressed (as `hands.phf`) |
+| `file_id` | INTEGER | `files.id`, `ON DELETE SET NULL` |
+| `imported_at` | INTEGER | ms |
+
+### `aof_decisions`
+
+One row per preflop decision, in order. STRICT, WITHOUT ROWID; deleted with
+its hand.
+
+| Column | Type | |
+| --- | --- | --- |
+| `hand_key`, `ord` | TEXT, INTEGER | PK |
+| `node` | TEXT | the decisions before it, `J`/`F` (`""` the first actor): the equilibrium tables' node id |
+| `position`, `player` | TEXT | |
+| `class` | INTEGER | 0-168 (`rail_aof::cards::class_of`); NULL when the cards were not seen |
+| `act` | TEXT | `J` (jam: call, bet or raise) or `F` |
+| `eff_bb` | REAL | the effective stack in big blinds against the live players |
+| `on_tree` | INTEGER | 0/1: three or four dealt in, a regular hand, a position, and every live effective stack within 8 bb ± 0.5 |
+
+### `aof_table_sets`, `aof_results`, `aof_fortune`
+
+`aof_results` (AT5-AT6) keeps computed answers as JSON:
+- kind `adjust`, the best responses (`app/src-tauri/src/aof.rs`), out of date
+  when `Reader::aof_data_mark` or the table version with `ADJUST_VERSION`
+  moves on;
+- kind `me-equity` (`EQUITY_KIND`), the all-in EVs of our showdowns, one row
+  per stake with `players` 0, which only grows.
+
+`aof_fortune` (AT6) holds the Fortune wins entered in the AoF screen.
+`aof_table_sets` (AT3) mirrors what an account with AoF access may read of
+`public.aof_tables`: our equilibria (`kind = 'table'`, `data->>source =
+'solve'`, no `jackpotGrid`) and every rewards summary, fetched by the app
+(`WriterHandle::aof_store_downloaded`). Each document is checked first
+(`rail_aof::doc`); one that fails is dropped and its old copy kept. `stake`
+is the stake key (`0.5/1 USD`, `rail_aof::stakes::stake_key`; NULL for a
+chip-EV set), `players` a table set's size (3 or 4, NULL for rewards),
+`data` the document as compact JSON. Ids the server no longer serves (or,
+for a jackpot grid point, lists) are removed, unless the download served no
+document. `kv` `aof.tables_fetched_at` (ms) is when it last stored; the app
+fetches again when that is more than a day old.
+
+The jackpot grid's points (table sets re-solved at another AoF Jackpot
+pool, `data.jackpotGrid` set; the All-in or Fold section's Tables tab) are
+not downloaded with the rest: the download lists them in `kv`
+`aof.grid_index` (JSON, `AofListedRow`s: id, label, `updated_at`, players,
+source, stake, `jackpotGrid`), and a point's document is fetched when the
+tab asks for it and kept here (`WriterHandle::aof_store_document`; fetched
+again when the list names a newer one). The tracker never takes a grid
+point for a stake's table (`Reader::aof_table_docs`).
+
+| Table | Columns |
+| --- | --- |
+| `aof_table_sets` | `id` TEXT PK, `kind` (`table` or `rewards`), `label`, `stake`, `players`, `data` (JSON), `updated_at`, `fetched_at` (ms): the equilibrium tables downloaded from `/admin/aof` |
+| `aof_results` | PK (`kind`, `stake`, `players`), `data_mark`, `table_version`, `result` (JSON), `computed_at`: cached answers, stale when the hands or the table moved on |
+| `aof_fortune` | `id` INTEGER PK, `won_at`, `amount`, `currency`, `stake`, `note`, `created_at`: Fortune wins entered by hand (index `aof_fortune_won_idx`) |
+
+### Reading them (`rail_store::aof`)
+
+| Call | What |
+| --- | --- |
+| `Reader::aof_status()` | hands, decisions, decisions on the tree, when the move finished |
+| `Reader::aof_hands(limit)` | the newest hands, without their PHF |
+| `Reader::aof_decisions(hand_key)` | a hand's decisions in order |
+| `Reader::aof_phf(hand_key)` | a hand's PHF JSON (the replayer's) |
+| `Reader::aof_stake_counts()` | (AT3) hands per stake and players dealt in, the biggest blind first |
+| `Reader::aof_table_sets()` | (AT3) the kept table sets, then the rewards summaries, without their documents (`bytes` instead) |
+| `Reader::aof_table_set(id)` | (AT3) one kept document's JSON |
+| `Reader::aof_tables_fetched_at()` | (AT3) `kv` `aof.tables_fetched_at` |
+| `Reader::aof_table_kept(id)` | (Tables tab) one kept document's JSON and `updated_at` |
+| `Reader::aof_grid_index()` | (Tables tab) `kv` `aof.grid_index`: the jackpot grid's points listed |
+| `Reader::aof_view_rows()` | (Tables tab) the rows the shared view lists: kept documents that are no grid point, then the grid's points, newest first, then by id |
+| `Reader::aof_rewards_docs()` | (Tables tab) every kept rewards summary's JSON, newest first |
+| `Reader::aof_pool_decisions(stake, players)` | (AT4) every preflop decision at a stake and table size, oldest hand first, for `rail_aof::pool` |
+| `Reader::aof_data_mark(stake, players)` | (AT4) `count:played:imported`, the mark a cached answer is checked against |
+| `Reader::aof_table_docs(stake, players)` | (AT4) the kept table documents for a stake and size, jackpot grid points left out |
+| `Reader::aof_result(kind, stake, players)` / `WriterHandle::aof_store_result` | (AT5) a cached answer, and keeping one |
+| `Reader::aof_me_hands(stake, players)` | (AT6) our hands with our decision, oldest first, for `rail_aof::me` |
+| `Reader::aof_stake_mark(stake)` | (AT6) the data mark of every size together |
+| `aof_fill_all_in_evs(...)` | (AT6) the all-in EVs from the `me-equity` cache, the rest computed from the PHF |
+| `Reader::aof_fortune(stake)` / `WriterHandle::aof_fortune_add` / `aof_fortune_delete` | (AT6) the Fortune wins entered, newest first |

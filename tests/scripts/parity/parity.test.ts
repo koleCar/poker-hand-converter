@@ -322,6 +322,13 @@ const timings: Record<string, number> = {};
 const report: Record<string, unknown> = { corpus: CORPUS, files: files.length };
 const fileOf = (key: unknown) => [...(keyFiles.get(String(key)) ?? [])].join(", ") || "(not in the web run)";
 
+/**
+ * Whether a hand key (`<site>:<id>`, the site lower-cased) is a GG All-in or
+ * Fold hand's, as the app's store tells (rail-aof `is_aof_id`): `AF` and
+ * digits, read by the GG parser or the generic reader.
+ */
+const isAofKey = (key: string) => /^(ggpoker|standard):AF\d+$/.test(key);
+
 const describeStack = CONFIGURED ? describe : describe.skip;
 
 describeStack("web/app parity (R4.4)", () => {
@@ -478,6 +485,22 @@ describeStack("web/app parity (R4.4)", () => {
     expect(progress.state).toBe("done");
     expect(progress.refused).toBe(0);
     expect(progress.inserted).toBe(keyFiles.size);
+
+    // The app keeps GG All-in or Fold hands out of `hands` (AT1,
+    // docs/AOF-TRACKER.md §2): its own AoF tables, never synced. The web still
+    // stores them, so the web's are removed here and the rest compared.
+    const aofKeys = [...keyFiles.keys()].filter(isAofKey);
+    if (aofKeys.length > 0) {
+      await psql(`
+delete from public.hands
+ where owner_id = '${webUser.id}'
+   and hand_key in (select jsonb_array_elements_text($k$${JSON.stringify(aofKeys)}$k$::jsonb));`);
+      for (const key of aofKeys) {
+        keyFiles.delete(key);
+        copies.delete(key);
+      }
+    }
+    (report.web as Record<string, unknown>).aofLeftOut = aofKeys.length;
   });
 
   it("stored hands: every column byte for byte", async () => {

@@ -1,0 +1,1511 @@
+{
+ "format": "rail-aof-pool-golden/1",
+ "tables": {
+  "3": "rail-3max-8bb-gg-high-lb",
+  "4": "rail-4max-8bb-gg-high-lb"
+ },
+ "weaken": {
+  "3": [
+   {
+    "fJam": 1,
+    "fCall": 1,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 83.948967,
+      "weighted": 4606.9477,
+      "edge": {
+       "class": "K7o",
+       "freq": 0.948967
+      }
+     },
+     {
+      "id": "F",
+      "sum": 125.019,
+      "weighted": 8434.223,
+      "edge": {
+       "class": "76o",
+       "freq": 0.019
+      }
+     },
+     {
+      "id": "J",
+      "sum": 69.550817,
+      "weighted": 3476.0291,
+      "edge": {
+       "class": "A2o",
+       "freq": 0.550817
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 101.1332,
+      "weighted": 6046.5924,
+      "edge": {
+       "class": "J5s",
+       "freq": 0.1332
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 84.9926,
+      "weighted": 4581.6818,
+      "edge": {
+       "class": "Q6s",
+       "freq": 0.9926
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 71.9116,
+      "weighted": 3586.9116,
+      "edge": {
+       "class": "22",
+       "freq": 0.9116
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 1.5,
+    "fCall": 1.5,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 119.006783,
+      "weighted": 7734.0785,
+      "edge": {
+       "class": "K2o",
+       "freq": 0.006783
+      }
+     },
+     {
+      "id": "F",
+      "sum": 166.2785,
+      "weighted": 13911.231,
+      "edge": {
+       "class": "62o",
+       "freq": 0.2785
+      }
+     },
+     {
+      "id": "J",
+      "sum": 102.228675,
+      "weighted": 6058.1579,
+      "edge": {
+       "class": "42s",
+       "freq": 0.228675
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 143.3166,
+      "weighted": 10619.2082,
+      "edge": {
+       "class": "95o",
+       "freq": 0.3166
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 120.2463,
+      "weighted": 7874.3689,
+      "edge": {
+       "class": "97o",
+       "freq": 0.2463
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 100.6837,
+      "weighted": 5848.8202,
+      "edge": {
+       "class": "A3o",
+       "freq": 0.6837
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 1,
+    "fCall": 2,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 83.948967,
+      "weighted": 4606.9477,
+      "edge": {
+       "class": "K7o",
+       "freq": 0.948967
+      }
+     },
+     {
+      "id": "F",
+      "sum": 125.019,
+      "weighted": 8434.223,
+      "edge": {
+       "class": "76o",
+       "freq": 0.019
+      }
+     },
+     {
+      "id": "J",
+      "sum": 129.8049,
+      "weighted": 8861.6116,
+      "edge": {
+       "class": "93s",
+       "freq": 0.8049
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "JF",
+      "sum": 148.161733,
+      "weighted": 11164.039,
+      "edge": {
+       "class": "J2o",
+       "freq": 0.161733
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 125.4116,
+      "weighted": 8241.0992,
+      "edge": {
+       "class": "Q6o",
+       "freq": 0.4116
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 2,
+    "fCall": 1,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 147.397933,
+      "weighted": 11054.9148,
+      "edge": {
+       "class": "T4o",
+       "freq": 0.397933
+      }
+     },
+     {
+      "id": "F",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "J",
+      "sum": 69.550817,
+      "weighted": 3476.0291,
+      "edge": {
+       "class": "A2o",
+       "freq": 0.550817
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 101.1332,
+      "weighted": 6046.5924,
+      "edge": {
+       "class": "J5s",
+       "freq": 0.1332
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 84.9926,
+      "weighted": 4581.6818,
+      "edge": {
+       "class": "Q6s",
+       "freq": 0.9926
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 71.9116,
+      "weighted": 3586.9116,
+      "edge": {
+       "class": "22",
+       "freq": 0.9116
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 0.6,
+    "fCall": 0.6,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 51.10814,
+      "weighted": 2152.1663,
+      "edge": {
+       "class": "54s",
+       "freq": 0.10814
+      }
+     },
+     {
+      "id": "F",
+      "sum": 76.8342,
+      "weighted": 3908.3628,
+      "edge": {
+       "class": "K2s",
+       "freq": 0.8342
+      }
+     },
+     {
+      "id": "J",
+      "sum": 45.063823,
+      "weighted": 1554.2547,
+      "edge": {
+       "class": "A7o",
+       "freq": 0.063823
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 60.45328,
+      "weighted": 2730.9066,
+      "edge": {
+       "class": "33",
+       "freq": 0.45328
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 51.09852,
+      "weighted": 2073.2017,
+      "edge": {
+       "class": "A4o",
+       "freq": 0.09852
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 43.87348,
+      "weighted": 1848.6375,
+      "edge": {
+       "class": "A9o",
+       "freq": 0.87348
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 1.25,
+    "fCall": 0.8,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 101.433625,
+      "weighted": 5992.9468,
+      "edge": {
+       "class": "Q3s",
+       "freq": 0.433625
+      }
+     },
+     {
+      "id": "F",
+      "sum": 147.64875,
+      "weighted": 11089.5275,
+      "edge": {
+       "class": "T4o",
+       "freq": 0.64875
+      }
+     },
+     {
+      "id": "J",
+      "sum": 56.92196,
+      "weighted": 2493.8149,
+      "edge": {
+       "class": "K8s",
+       "freq": 0.92196
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 81.468853,
+      "weighted": 4222.2952,
+      "edge": {
+       "class": "K4o",
+       "freq": 0.468853
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 66.63136,
+      "weighted": 3293.7757,
+      "edge": {
+       "class": "QTo",
+       "freq": 0.63136
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 57.99392,
+      "weighted": 2682.5075,
+      "edge": {
+       "class": "96s",
+       "freq": 0.99392
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 0.3,
+    "fCall": 4,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 25.93469,
+      "weighted": 725.1671,
+      "edge": {
+       "class": "A9o",
+       "freq": 0.93469
+      }
+     },
+     {
+      "id": "F",
+      "sum": 39.889033,
+      "weighted": 1262.12,
+      "edge": {
+       "class": "KTo",
+       "freq": 0.889033
+      }
+     },
+     {
+      "id": "J",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "FJ",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "JF",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "JJ",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     }
+    ]
+   }
+  ],
+  "4": [
+   {
+    "fJam": 1,
+    "fCall": 1,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 71.268717,
+      "weighted": 3585.1538,
+      "edge": {
+       "class": "K9o",
+       "freq": 0.268717
+      }
+     },
+     {
+      "id": "F",
+      "sum": 81.4201,
+      "weighted": 4361.9276,
+      "edge": {
+       "class": "Q9o",
+       "freq": 0.4201
+      }
+     },
+     {
+      "id": "J",
+      "sum": 50.017217,
+      "weighted": 2025.0675,
+      "edge": {
+       "class": "KTo",
+       "freq": 0.017217
+      }
+     },
+     {
+      "id": "FF",
+      "sum": 123.453467,
+      "weighted": 8279.1131,
+      "edge": {
+       "class": "Q3o",
+       "freq": 0.453467
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 67.5766,
+      "weighted": 3324.7046,
+      "edge": {
+       "class": "96s",
+       "freq": 0.5766
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 61.05295,
+      "weighted": 2746.3011,
+      "edge": {
+       "class": "64s",
+       "freq": 0.05295
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 51.6066,
+      "weighted": 2400.33,
+      "edge": {
+       "class": "QJo",
+       "freq": 0.6066
+      }
+     },
+     {
+      "id": "FFJ",
+      "sum": 100.0187,
+      "weighted": 5984.0472,
+      "edge": {
+       "class": "J6s",
+       "freq": 0.0187
+      }
+     },
+     {
+      "id": "FJF",
+      "sum": 81.3324,
+      "weighted": 4355.2624,
+      "edge": {
+       "class": "Q9o",
+       "freq": 0.3324
+      }
+     },
+     {
+      "id": "FJJ",
+      "sum": 69.9432,
+      "weighted": 3462.0808,
+      "edge": {
+       "class": "T6s",
+       "freq": 0.9432
+      }
+     },
+     {
+      "id": "JFF",
+      "sum": 76.9682,
+      "weighted": 4094.4208,
+      "edge": {
+       "class": "43s",
+       "freq": 0.9682
+      }
+     },
+     {
+      "id": "JFJ",
+      "sum": 66.35025,
+      "weighted": 3199.4767,
+      "edge": {
+       "class": "74s",
+       "freq": 0.35025
+      }
+     },
+     {
+      "id": "JJF",
+      "sum": 66.09935,
+      "weighted": 3185.9805,
+      "edge": {
+       "class": "K6s",
+       "freq": 0.09935
+      }
+     },
+     {
+      "id": "JJJ",
+      "sum": 62.8501,
+      "weighted": 3164.0633,
+      "edge": {
+       "class": "52s",
+       "freq": 0.8501
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 1.5,
+    "fCall": 1.5,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 101.986408,
+      "weighted": 6017.3282,
+      "edge": {
+       "class": "K5o",
+       "freq": 0.986408
+      }
+     },
+     {
+      "id": "F",
+      "sum": 115.546817,
+      "weighted": 7374.7753,
+      "edge": {
+       "class": "T7o",
+       "freq": 0.546817
+      }
+     },
+     {
+      "id": "J",
+      "sum": 70.275825,
+      "weighted": 3466.6528,
+      "edge": {
+       "class": "JTo",
+       "freq": 0.275825
+      }
+     },
+     {
+      "id": "FF",
+      "sum": 164.9302,
+      "weighted": 13685.5528,
+      "edge": {
+       "class": "82o",
+       "freq": 0.9302
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 99.871633,
+      "weighted": 5827.447,
+      "edge": {
+       "class": "T8o",
+       "freq": 0.871633
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 87.693142,
+      "weighted": 4765.0651,
+      "edge": {
+       "class": "T9o",
+       "freq": 0.693142
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 75.4099,
+      "weighted": 3719.2514,
+      "edge": {
+       "class": "A8o",
+       "freq": 0.4099
+      }
+     },
+     {
+      "id": "FFJ",
+      "sum": 142.75935,
+      "weighted": 10547.7155,
+      "edge": {
+       "class": "65o",
+       "freq": 0.75935
+      }
+     },
+     {
+      "id": "FJF",
+      "sum": 114.7486,
+      "weighted": 7378.6086,
+      "edge": {
+       "class": "J7o",
+       "freq": 0.7486
+      }
+     },
+     {
+      "id": "FJJ",
+      "sum": 99.4716,
+      "weighted": 5730.8536,
+      "edge": {
+       "class": "A3o",
+       "freq": 0.4716
+      }
+     },
+     {
+      "id": "JFF",
+      "sum": 109.7023,
+      "weighted": 6856.2611,
+      "edge": {
+       "class": "32s",
+       "freq": 0.7023
+      }
+     },
+     {
+      "id": "JFJ",
+      "sum": 96.008458,
+      "weighted": 5381.7358,
+      "edge": {
+       "class": "K8o",
+       "freq": 0.008458
+      }
+     },
+     {
+      "id": "JJF",
+      "sum": 96.216342,
+      "weighted": 5355.4708,
+      "edge": {
+       "class": "T8o",
+       "freq": 0.216342
+      }
+     },
+     {
+      "id": "JJJ",
+      "sum": 89.67505,
+      "weighted": 4854.3038,
+      "edge": {
+       "class": "Q9o",
+       "freq": 0.67505
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 1,
+    "fCall": 2,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 71.268717,
+      "weighted": 3585.1538,
+      "edge": {
+       "class": "K9o",
+       "freq": 0.268717
+      }
+     },
+     {
+      "id": "F",
+      "sum": 81.4201,
+      "weighted": 4361.9276,
+      "edge": {
+       "class": "Q9o",
+       "freq": 0.4201
+      }
+     },
+     {
+      "id": "J",
+      "sum": 90.2011,
+      "weighted": 5010.9089,
+      "edge": {
+       "class": "K7o",
+       "freq": 0.2011
+      }
+     },
+     {
+      "id": "FF",
+      "sum": 123.453467,
+      "weighted": 8279.1131,
+      "edge": {
+       "class": "Q3o",
+       "freq": 0.453467
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 127.217733,
+      "weighted": 8567.257,
+      "edge": {
+       "class": "86o",
+       "freq": 0.217733
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 113.201967,
+      "weighted": 7117.8026,
+      "edge": {
+       "class": "97o",
+       "freq": 0.201967
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 95.7132,
+      "weighted": 5301.0104,
+      "edge": {
+       "class": "A5o",
+       "freq": 0.7132
+      }
+     },
+     {
+      "id": "FFJ",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "FJF",
+      "sum": 143.498133,
+      "weighted": 10517.7648,
+      "edge": {
+       "class": "T5o",
+       "freq": 0.498133
+      }
+     },
+     {
+      "id": "FJJ",
+      "sum": 123.1288,
+      "weighted": 8023.88,
+      "edge": {
+       "class": "Q7o",
+       "freq": 0.1288
+      }
+     },
+     {
+      "id": "JFF",
+      "sum": 137.4788,
+      "weighted": 9800.244,
+      "edge": {
+       "class": "65o",
+       "freq": 0.4788
+      }
+     },
+     {
+      "id": "JFJ",
+      "sum": 118.7335,
+      "weighted": 7563.355,
+      "edge": {
+       "class": "65o",
+       "freq": 0.7335
+      }
+     },
+     {
+      "id": "JJF",
+      "sum": 115.899567,
+      "weighted": 7271.9437,
+      "edge": {
+       "class": "65o",
+       "freq": 0.899567
+      }
+     },
+     {
+      "id": "JJJ",
+      "sum": 110.7334,
+      "weighted": 6617.8058,
+      "edge": {
+       "class": "K8o",
+       "freq": 0.7334
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 2,
+    "fCall": 1,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 130.1123,
+      "weighted": 8918.4332,
+      "edge": {
+       "class": "93s",
+       "freq": 0.1123
+      }
+     },
+     {
+      "id": "F",
+      "sum": 143.673533,
+      "weighted": 10551.3152,
+      "edge": {
+       "class": "54o",
+       "freq": 0.673533
+      }
+     },
+     {
+      "id": "J",
+      "sum": 50.017217,
+      "weighted": 2025.0675,
+      "edge": {
+       "class": "KTo",
+       "freq": 0.017217
+      }
+     },
+     {
+      "id": "FF",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "FJ",
+      "sum": 67.5766,
+      "weighted": 3324.7046,
+      "edge": {
+       "class": "96s",
+       "freq": 0.5766
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 61.05295,
+      "weighted": 2746.3011,
+      "edge": {
+       "class": "64s",
+       "freq": 0.05295
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 51.6066,
+      "weighted": 2400.33,
+      "edge": {
+       "class": "QJo",
+       "freq": 0.6066
+      }
+     },
+     {
+      "id": "FFJ",
+      "sum": 100.0187,
+      "weighted": 5984.0472,
+      "edge": {
+       "class": "J6s",
+       "freq": 0.0187
+      }
+     },
+     {
+      "id": "FJF",
+      "sum": 81.3324,
+      "weighted": 4355.2624,
+      "edge": {
+       "class": "Q9o",
+       "freq": 0.3324
+      }
+     },
+     {
+      "id": "FJJ",
+      "sum": 69.9432,
+      "weighted": 3462.0808,
+      "edge": {
+       "class": "T6s",
+       "freq": 0.9432
+      }
+     },
+     {
+      "id": "JFF",
+      "sum": 76.9682,
+      "weighted": 4094.4208,
+      "edge": {
+       "class": "43s",
+       "freq": 0.9682
+      }
+     },
+     {
+      "id": "JFJ",
+      "sum": 66.35025,
+      "weighted": 3199.4767,
+      "edge": {
+       "class": "74s",
+       "freq": 0.35025
+      }
+     },
+     {
+      "id": "JJF",
+      "sum": 66.09935,
+      "weighted": 3185.9805,
+      "edge": {
+       "class": "K6s",
+       "freq": 0.09935
+      }
+     },
+     {
+      "id": "JJJ",
+      "sum": 62.8501,
+      "weighted": 3164.0633,
+      "edge": {
+       "class": "52s",
+       "freq": 0.8501
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 0.6,
+    "fCall": 0.6,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 46.255793,
+      "weighted": 1743.7674,
+      "edge": {
+       "class": "44",
+       "freq": 0.255793
+      }
+     },
+     {
+      "id": "F",
+      "sum": 49.918727,
+      "weighted": 2007.06,
+      "edge": {
+       "class": "A6o",
+       "freq": 0.918727
+      }
+     },
+     {
+      "id": "J",
+      "sum": 29.476997,
+      "weighted": 889.1719,
+      "edge": {
+       "class": "KQo",
+       "freq": 0.476997
+      }
+     },
+     {
+      "id": "FF",
+      "sum": 75.738747,
+      "weighted": 3860.1448,
+      "edge": {
+       "class": "Q9o",
+       "freq": 0.738747
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 43.84596,
+      "weighted": 1528.8258,
+      "edge": {
+       "class": "76s",
+       "freq": 0.84596
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 37.61059,
+      "weighted": 1225.5107,
+      "edge": {
+       "class": "A8o",
+       "freq": 0.61059
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 31.130627,
+      "weighted": 1321.7026,
+      "edge": {
+       "class": "KQo",
+       "freq": 0.130627
+      }
+     },
+     {
+      "id": "FFJ",
+      "sum": 60.00748,
+      "weighted": 2730.015,
+      "edge": {
+       "class": "33",
+       "freq": 0.00748
+      }
+     },
+     {
+      "id": "FJF",
+      "sum": 48.532773,
+      "weighted": 1911.0319,
+      "edge": {
+       "class": "KTo",
+       "freq": 0.532773
+      }
+     },
+     {
+      "id": "FJJ",
+      "sum": 43.38864,
+      "weighted": 1812.7594,
+      "edge": {
+       "class": "A9o",
+       "freq": 0.38864
+      }
+     },
+     {
+      "id": "JFF",
+      "sum": 48.920613,
+      "weighted": 1845.8412,
+      "edge": {
+       "class": "33",
+       "freq": 0.920613
+      }
+     },
+     {
+      "id": "JFJ",
+      "sum": 41.603383,
+      "weighted": 1748.5658,
+      "edge": {
+       "class": "KJo",
+       "freq": 0.603383
+      }
+     },
+     {
+      "id": "JJF",
+      "sum": 41.45961,
+      "weighted": 1795.8189,
+      "edge": {
+       "class": "J8s",
+       "freq": 0.45961
+      }
+     },
+     {
+      "id": "JJJ",
+      "sum": 36.91006,
+      "weighted": 1775.5716,
+      "edge": {
+       "class": "K9s",
+       "freq": 0.91006
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 1.25,
+    "fCall": 0.8,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 87.882687,
+      "weighted": 4783.8382,
+      "edge": {
+       "class": "Q5s",
+       "freq": 0.882687
+      }
+     },
+     {
+      "id": "F",
+      "sum": 98.150125,
+      "weighted": 5673.3611,
+      "edge": {
+       "class": "J8o",
+       "freq": 0.150125
+      }
+     },
+     {
+      "id": "J",
+      "sum": 40.24132,
+      "weighted": 1400.4758,
+      "edge": {
+       "class": "65s",
+       "freq": 0.24132
+      }
+     },
+     {
+      "id": "FF",
+      "sum": 146.525167,
+      "weighted": 10932.0989,
+      "edge": {
+       "class": "54o",
+       "freq": 0.525167
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 55.487093,
+      "weighted": 2442.3547,
+      "edge": {
+       "class": "QJo",
+       "freq": 0.487093
+      }
+     },
+     {
+      "id": "JF",
+      "sum": 50.94236,
+      "weighted": 2116.6395,
+      "edge": {
+       "class": "86s",
+       "freq": 0.94236
+      }
+     },
+     {
+      "id": "JJ",
+      "sum": 40.85584,
+      "weighted": 1893.845,
+      "edge": {
+       "class": "64s",
+       "freq": 0.85584
+      }
+     },
+     {
+      "id": "FFJ",
+      "sum": 81.171653,
+      "weighted": 4182.1732,
+      "edge": {
+       "class": "K4o",
+       "freq": 0.171653
+      }
+     },
+     {
+      "id": "FJF",
+      "sum": 63.432587,
+      "weighted": 3076.444,
+      "edge": {
+       "class": "K9o",
+       "freq": 0.432587
+      }
+     },
+     {
+      "id": "FJJ",
+      "sum": 56.05456,
+      "weighted": 2474.4194,
+      "edge": {
+       "class": "96s",
+       "freq": 0.05456
+      }
+     },
+     {
+      "id": "JFF",
+      "sum": 62.224853,
+      "weighted": 2878.8285,
+      "edge": {
+       "class": "A3o",
+       "freq": 0.224853
+      }
+     },
+     {
+      "id": "JFJ",
+      "sum": 54.526733,
+      "weighted": 2529.6574,
+      "edge": {
+       "class": "KTo",
+       "freq": 0.526733
+      }
+     },
+     {
+      "id": "JJF",
+      "sum": 53.926493,
+      "weighted": 2491.5605,
+      "edge": {
+       "class": "A9o",
+       "freq": 0.926493
+      }
+     },
+     {
+      "id": "JJJ",
+      "sum": 50.29336,
+      "weighted": 2528.895,
+      "edge": {
+       "class": "ATo",
+       "freq": 0.29336
+      }
+     }
+    ]
+   },
+   {
+    "fJam": 0.3,
+    "fCall": 4,
+    "nodes": [
+     {
+      "id": "",
+      "sum": 21.691845,
+      "weighted": 597.982,
+      "edge": {
+       "class": "QTs",
+       "freq": 0.691845
+      }
+     },
+     {
+      "id": "F",
+      "sum": 25.37603,
+      "weighted": 683.8262,
+      "edge": {
+       "class": "A9o",
+       "freq": 0.37603
+      }
+     },
+     {
+      "id": "J",
+      "sum": 153.9022,
+      "weighted": 11972.308,
+      "edge": {
+       "class": "84o",
+       "freq": 0.9022
+      }
+     },
+     {
+      "id": "FF",
+      "sum": 39.619373,
+      "weighted": 1245.4011,
+      "edge": {
+       "class": "KTo",
+       "freq": 0.619373
+      }
+     },
+     {
+      "id": "FJ",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "JF",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "JJ",
+      "sum": 151.593067,
+      "weighted": 11656.7264,
+      "edge": {
+       "class": "T5o",
+       "freq": 0.593067
+      }
+     },
+     {
+      "id": "FFJ",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "FJF",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "FJJ",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "JFF",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "JFJ",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "JJF",
+      "sum": 169,
+      "weighted": 14365,
+      "edge": null
+     },
+     {
+      "id": "JJJ",
+      "sum": 168.300133,
+      "weighted": 14249.5219,
+      "edge": {
+       "class": "72o",
+       "freq": 0.300133
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "pool": {
+  "spots": [
+   {
+    "spot": "4:",
+    "n": 5,
+    "k": 1,
+    "observedPct": 20,
+    "oursPct": 33.9,
+    "pVsOurs": 0.668
+   },
+   {
+    "spot": "4:F",
+    "n": 3,
+    "k": 2,
+    "observedPct": 66.7,
+    "oursPct": 38.8,
+    "pVsOurs": 0.564
+   },
+   {
+    "spot": "4:J",
+    "n": 0,
+    "k": 0,
+    "observedPct": null,
+    "oursPct": 21.6,
+    "pVsOurs": null
+   },
+   {
+    "spot": "4:FF",
+    "n": 2,
+    "k": 1,
+    "observedPct": 50,
+    "oursPct": 64.2,
+    "pVsOurs": 1
+   },
+   {
+    "spot": "4:FJ",
+    "n": 4,
+    "k": 4,
+    "observedPct": 100,
+    "oursPct": 32.6,
+    "pVsOurs": 0.011
+   },
+   {
+    "spot": "4:JF",
+    "n": 1,
+    "k": 1,
+    "observedPct": 100,
+    "oursPct": 28.1,
+    "pVsOurs": 0.281
+   },
+   {
+    "spot": "4:JJ",
+    "n": 0,
+    "k": 0,
+    "observedPct": null,
+    "oursPct": 21.1,
+    "pVsOurs": null
+   },
+   {
+    "spot": "4:FFJ",
+    "n": 1,
+    "k": 1,
+    "observedPct": 100,
+    "oursPct": 52,
+    "pVsOurs": 1
+   },
+   {
+    "spot": "4:FJF",
+    "n": 0,
+    "k": 0,
+    "observedPct": null,
+    "oursPct": 38.8,
+    "pVsOurs": null
+   },
+   {
+    "spot": "4:FJJ",
+    "n": 3,
+    "k": 1,
+    "observedPct": 33.3,
+    "oursPct": 30.8,
+    "pVsOurs": 1
+   },
+   {
+    "spot": "4:JFF",
+    "n": 0,
+    "k": 0,
+    "observedPct": null,
+    "oursPct": 36.6,
+    "pVsOurs": null
+   },
+   {
+    "spot": "4:JFJ",
+    "n": 1,
+    "k": 0,
+    "observedPct": 0,
+    "oursPct": 29.1,
+    "pVsOurs": 1
+   },
+   {
+    "spot": "4:JJF",
+    "n": 0,
+    "k": 0,
+    "observedPct": null,
+    "oursPct": 28.4,
+    "pVsOurs": null
+   },
+   {
+    "spot": "4:JJJ",
+    "n": 0,
+    "k": 0,
+    "observedPct": null,
+    "oursPct": 24.8,
+    "pVsOurs": null
+   },
+   {
+    "spot": "3:",
+    "n": 3,
+    "k": 1,
+    "observedPct": 33.3,
+    "oursPct": 40.5,
+    "pVsOurs": 1
+   },
+   {
+    "spot": "3:F",
+    "n": 1,
+    "k": 0,
+    "observedPct": 0,
+    "oursPct": 65,
+    "pVsOurs": 0.35
+   },
+   {
+    "spot": "3:J",
+    "n": 0,
+    "k": 0,
+    "observedPct": null,
+    "oursPct": 33.5,
+    "pVsOurs": null
+   },
+   {
+    "spot": "3:FJ",
+    "n": 1,
+    "k": 1,
+    "observedPct": 100,
+    "oursPct": 52.4,
+    "pVsOurs": 1
+   },
+   {
+    "spot": "3:JF",
+    "n": 0,
+    "k": 0,
+    "observedPct": null,
+    "oursPct": 40.9,
+    "pVsOurs": null
+   },
+   {
+    "spot": "3:JJ",
+    "n": 1,
+    "k": 1,
+    "observedPct": 100,
+    "oursPct": 31.5,
+    "pVsOurs": 0.315
+   }
+  ],
+  "firstIn": {
+   "n": 14,
+   "k": 5,
+   "observedPct": 35.7,
+   "oursPct": 42.9,
+   "zVsOurs": -0.56
+  },
+  "vsJam": {
+   "n": 12,
+   "k": 9,
+   "observedPct": 75,
+   "oursPct": 34.7,
+   "zVsOurs": 2.99
+  },
+  "offTreeLeftOut": 6,
+  "shown": [
+   {
+    "spot": "4:FF",
+    "class": "76o",
+    "hands": [
+     "AF1398813201"
+    ]
+   },
+   {
+    "spot": "4:JF",
+    "class": "JTo",
+    "hands": [
+     "AF1398688174"
+    ]
+   },
+   {
+    "spot": "4:",
+    "class": "K5s",
+    "hands": [
+     "AF1398688174"
+    ]
+   }
+  ]
+ }
+}

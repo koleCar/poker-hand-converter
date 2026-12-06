@@ -86,6 +86,11 @@ describe("dictionaries", () => {
       "Custom", "Rake",
       // The Multiway tab (docs/MULTIWAY.md §5 M5): its name, as the owner wrote it.
       "Multiway",
+      // The AoF tracker (docs/AOF-TRACKER.md): GG's game's name, and "stake", said in English in Croatian too.
+      "AoF", "All-in or Fold", "Stake",
+      // The AoF screen (AT7): the game's words, GG's rewards and the player types, said in English in Croatian too.
+      "All-in or Fold · .txt", "4-max", "jam", "call", "all-in", "fold", "All-in EV", "Fortune", "Jackpot", "Leaderboard",
+      "Rakeback", "Station", "Loose", "Jammer", "Nit", "Reg", "station", "loose", "jammer", "nit", "reg",
     ]);
     const english = new Map(leaves(en as unknown as Node));
     const untranslated = leaves(hr as unknown as Node).filter(([path, text]) => {

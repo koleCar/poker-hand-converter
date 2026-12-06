@@ -239,6 +239,8 @@ fn changed<R: Runtime>(app: &AppHandle<R>) {
     }
     // (R6.4) And the plan: another account, or none, has another one.
     crate::entitlements::check_soon(app);
+    // (AoF tracker) And whether it is an admin.
+    crate::profile::check_soon(app);
 }
 
 /// The tray's account line.
@@ -325,6 +327,8 @@ fn web_page_path(page: &str) -> Option<&'static str> {
         "delete-account" => Some("/settings/delete-account"),
         "your-data" => Some("/settings#your-data"),
         "privacy" => Some("/privacy"),
+        // (AoF tracker) The equilibrium tables, solved and published there.
+        "admin-aof" => Some("/admin/aof"),
         _ => None,
     }
 }
@@ -385,6 +389,12 @@ mod tests {
                 .expect("privacy")
                 .as_str(),
             "http://localhost:3000/privacy"
+        );
+        assert_eq!(
+            web_page_url(DEFAULT_WEB_URL, "admin-aof")
+                .expect("admin-aof")
+                .as_str(),
+            "https://poker-hand-converter.vercel.app/admin/aof"
         );
         assert!(web_page_url(DEFAULT_WEB_URL, "https://evil.example/").is_err());
         assert!(web_page_url(DEFAULT_WEB_URL, "../admin").is_err());

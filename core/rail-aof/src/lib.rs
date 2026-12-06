@@ -13,7 +13,13 @@
 //! solver     chance-sampled discounted CFR, parallel and deterministic
 //! evaluate   EVs, summary, best responses and exploitability of a profile
 //! profile    strategy profiles and locks, read from `rail-aof/1` tables
+//! pool       the pool we play against: frequencies, ranges, style, type mix
+//! adjust     best responses to the pool and to one type in one seat
+//! me         our play against the table and the pool, results, sessions
 //! table      the `rail-aof/1` table set writer
+//! doc        checking downloaded table sets and rewards summaries
+//! stakes     GG's stakes: fees, Fortune, Jackpot, leaderboard, tiers' rakeback
+//! hh         a GG All-in or Fold hand (PHF) as the tracker's facts
 //! hu         the heads-up check: exact 169x169 equities, exact CFR+
 //! check      the slow self-checks behind `aof check`
 //! ```
@@ -35,16 +41,22 @@
     clippy::neg_cmp_op_on_partial_ord
 )]
 
+pub mod adjust;
 pub mod bonus;
 pub mod cards;
 pub mod check;
 pub mod config;
+pub mod doc;
 pub mod eval7;
 pub mod evaluate;
 pub mod game;
+pub mod hh;
 pub mod hu;
+pub mod me;
+pub mod pool;
 pub mod profile;
 pub mod sim;
 pub mod solver;
+pub mod stakes;
 pub mod table;
 pub mod tree;

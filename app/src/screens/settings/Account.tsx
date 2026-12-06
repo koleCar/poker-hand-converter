@@ -96,7 +96,18 @@ function useProfile(signedInAs: string | null): ProfileState {
     notice: current ? notice : null,
     reload: () => setAttempt((value) => value + 1),
     saved: (name) => {
-      setState({ for: signedInAs, profile: { username: name, provisional: false }, failed: false });
+      setState((was) => ({
+        for: signedInAs,
+        profile: {
+          role: was.profile?.role ?? null,
+          bannedUntil: was.profile?.bannedUntil ?? null,
+          aofAccess: was.profile?.aofAccess ?? false,
+          aofAccessUntil: was.profile?.aofAccessUntil ?? null,
+          username: name,
+          provisional: false,
+        },
+        failed: false,
+      }));
       setNotice(n.saved(name));
     },
   };

@@ -506,7 +506,8 @@ fn background_pass(db: &Path, budget: Option<u64>, report: &mut Report) {
         let step_started = Instant::now();
         match background::step(reader, &writer, true).expect("step") {
             // Not timed here: the custom counts (R2.10, the Analytics rates among them), the checker and pool passes.
-            Step::Rebuilt(_)
+            Step::Moved(_)
+            | Step::Rebuilt(_)
             | Step::Counted(_)
             | Step::Checked(_)
             | Step::Pooled(_)

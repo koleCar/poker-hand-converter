@@ -5,7 +5,7 @@
 --     callers only select;
 --   * the service role's upsert (tests/scripts/aof/to-sql.mjs) is idempotent;
 --   * an admin reads every document; a member, a moderator, a banned admin
---     and anon read nothing;
+--     and anon read nothing (approved Pro accounts: aof_access.test.sql);
 --   * nobody writes through the API, admins included.
 
 begin;
@@ -63,8 +63,8 @@ select ok(
 select is(
   (select array_agg(p.policyname::text order by 1) from pg_policies p
     where p.schemaname = 'public' and p.tablename = 'aof_tables'),
-  array['aof_tables_admin_read'],
-  'one policy, the admins'' read');
+  array['aof_tables_read'],
+  'one policy, the read has_aof_access lets through (admins and approved Pro: aof_access.test.sql)');
 
 -- ---------------------------------------------------------------------------
 -- The service role's upsert (as tests/scripts/aof/to-sql.mjs prints it)

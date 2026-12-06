@@ -3742,6 +3742,7 @@ dependencies = [
  "keyring",
  "log",
  "open",
+ "rail-aof",
  "rail-config",
  "rail-core",
  "rail-hud",
@@ -3899,6 +3900,7 @@ name = "rail-store"
 version = "0.0.0"
 dependencies = [
  "log",
+ "rail-aof",
  "rail-config",
  "rail-core",
  "rail-equity",

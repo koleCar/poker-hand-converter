@@ -32,6 +32,8 @@ export interface Settings {
   firstRunDone: boolean;
   /** Settings, Updates: look for a newer Rail by itself (`updates.rs`). */
   checkForUpdates: boolean;
+  /** (AoF tracker) Read and saved through `aof_settings` / `aof_set_settings` (admins only). */
+  aof: AofSettings;
 }
 
 /** `updates::Stage`: which update step failed. */
@@ -423,12 +425,573 @@ export interface SyncStatus {
 }
 
 /** (R6.5) The web pages the app opens (`account::web_page_path`). */
-export type WebPage = "your-data" | "delete-account" | "privacy";
+/** (AoF tracker) `admin-aof`: the web's equilibrium tables, where a missing stake is solved. */
+export type WebPage = "your-data" | "delete-account" | "privacy" | "admin-aof";
 
 /** The account's public name (`my_profile()`): chosen once; `provisional` until then. */
 export interface AccountProfile {
   username: string;
   provisional: boolean;
+  /** `member`, `moderator` or `admin` (AoF tracker: the admin gate); `null` from an older server. */
+  role: string | null;
+  /** Set only while a ban lasts (ISO time). */
+  bannedUntil: string | null;
+  /** (AoF access) The server's rule at the call: an admin, or Pro now and approved by an admin. */
+  aofAccess: boolean;
+  /** When the Pro that access rests on ends (UTC ISO); `null`: no end known, or an admin. */
+  aofAccessUntil: string | null;
+}
+
+/** (AoF tracker) The answer of every `aof_*` command to an account without AoF access. */
+export const AOF_NOT_ALLOWED = "notAllowed";
+
+/** (AoF tracker) A download of the tables (`aof::DownloadInfo`). */
+export interface AofDownloadInfo {
+  running: boolean;
+  /** When the last one ended (Unix ms), and why it failed if it did. */
+  endedAtMs: number | null;
+  error: string | null;
+}
+
+/** (AoF tracker) The AoF hands of one stake and table size (`aof::StakeHandsDto`). */
+export interface AofStakeHands {
+  /** The stake key, `0.5/1 USD` (`rail_aof::stakes::stake_key`). */
+  stake: string;
+  /** GG's stake, `nl100` / `$0.50/$1`, when the blinds are one of them. */
+  stakeId: string | null;
+  stakeLabel: string | null;
+  currency: string;
+  /** Cents. */
+  smallBlind: number;
+  bigBlind: number;
+  /** Players dealt in (2-4). */
+  players: number;
+  hands: number;
+}
+
+/** (AoF tracker) A kept table set or rewards summary, without its document (`aof::TableSetDto`). */
+export interface AofTableSet {
+  id: string;
+  kind: "table" | "rewards";
+  label: string;
+  /** The stake key; `null` without a stake. */
+  stake: string | null;
+  /** A table set's size (3 or 4); `null` for rewards. */
+  players: number | null;
+  bytes: number;
+  updatedAt: number;
+  fetchedAt: number;
+  /** The Ocean Rewards tier a table set was solved for (its label); `null` for rewards or when it says none. */
+  tier: string | null;
+  /** The set the screen uses for its stake and size (the tier nearest Settings', then the newest). */
+  used: boolean;
+}
+
+/** (AoF tracker) What the AoF screen's shell shows (`aof_status`). */
+export interface AofStatus {
+  hands: number;
+  decisions: number;
+  onTree: number;
+  /** When the AF hands an older build kept in Hands were moved out (ms); `null` until then. */
+  movedAt: number | null;
+  stakes: AofStakeHands[];
+  tableSets: AofTableSet[];
+  /** When the tables were last stored (ms), if ever. */
+  tablesFetchedAt: number | null;
+  download: AofDownloadInfo;
+}
+
+/**
+ * (All-in or Fold, the Tables tab) A row of the shared view without its document (`aof::AofViewRowDto`): the
+ * web's `aofRows` row, camelCase; `lib/aofSource.ts` reads it with `@rail/ui/aof/document`'s `readRow`.
+ */
+export interface AofViewRow {
+  id: string;
+  kind: string;
+  label: string;
+  /** UTC ISO. */
+  updatedAt: string;
+  players: number | null;
+  source: string | null;
+  /** `game.stake` as served. */
+  stake: unknown;
+  /** A jackpot grid point's `jackpotGrid` (`{ base, poolUsd }`); `null` for every other row. */
+  grid: unknown;
+}
+
+/** (AoF tracker) What a download did (`aof_tables_download`). */
+export interface AofDownload {
+  stored: string[];
+  dropped: { id: string; error: string }[];
+  removed: string[];
+}
+
+/** (AoF tracker) A figure with its low and high estimate (`rail_aof::stakes::Spread`). */
+export interface AofSpread {
+  low: number;
+  high: number;
+  mid: number;
+}
+
+/** (AoF tracker) One of GG's stakes as the tracker counts it, amounts in bb (`aof::StakeDto`). */
+export interface AofStakeConfig {
+  id: string;
+  key: string;
+  label: string;
+  sb: number;
+  bb: number;
+  stackBb: number;
+  feeBb: number;
+  rakeBb: number;
+  jackpotFeeBb: number;
+  fortuneFeeBb: number;
+  fortunePerAllInBb: AofSpread;
+  jackpotPayoutBb: number;
+  leaderboardDefaultBbPerPoint: number;
+}
+
+/** (AoF tracker) An Ocean Rewards tier; rakeback is a share of the fee's rake part. */
+export interface AofTier {
+  id: string;
+  label: string;
+  rakebackShare: number;
+}
+
+/** (AoF tracker) GG's stakes and tiers (`aof_config`). */
+export interface AofConfig {
+  asOf: string;
+  stakes: AofStakeConfig[];
+  tiers: AofTier[];
+  defaultTier: string;
+  defaultLeaderboardBbPerPoint: number;
+  maxLeaderboardBbPerPoint: number;
+}
+
+/** (AoF tracker) Settings: the Ocean Rewards tier and the leaderboard's value (`settings::AofSettings`). */
+export interface AofSettings {
+  tier: string;
+  leaderboardBbPerPoint: number;
+}
+
+/** (AoF tracker) The table a pool or an adjustment was computed against (`rail_aof::pool::TableRef`). */
+export interface AofTableRef {
+  id: string;
+  label: string;
+}
+
+/** (AoF tracker) A class shown down at a spot that our table never plays there (`rail_aof::pool::Shown`). */
+export interface AofShown {
+  /** `AKs`, `72o`, `TT`. */
+  class: string;
+  count: number;
+  /** Our table's frequency for it there (under 0.05). */
+  ours: number;
+  /** The hands (store keys), for the replayer. */
+  hands: string[];
+}
+
+/**
+ * (AoF tracker) One spot of the pool: a node of the table (`rail_aof::pool::Spot`).
+ * Shares are 0..1; the 169-long ranges are in class order (`AA AKs AQs ...`,
+ * the 13x13 grid by rows).
+ */
+export interface AofPoolSpot {
+  /** The node id: the actions before the actor (`""` first in, `"FJ"`, ...). */
+  id: string;
+  actor: string;
+  /** Opponents' chances and all-ins (jams or calls) here. */
+  n: number;
+  k: number;
+  /** `k / n` and its Wilson 95% interval; `null` without a chance. */
+  share: number | null;
+  low: number | null;
+  high: number | null;
+  /** Our table's share (combo-weighted); `null` without a table. */
+  ours: number | null;
+  gap: number | null;
+  /** The interval misses our share: the only spots to mark. */
+  differs: boolean;
+  /** Exact two-sided binomial test against our share. */
+  p: number | null;
+  /** The share the adjustments use here: `measured` (n >= spotMinChances) or `style` (overall factor x ours). */
+  model: number | null;
+  modelFrom: "measured" | "style" | null;
+  /** The range the pool plays at its measured share, and ours. */
+  range: number[] | null;
+  table: number[] | null;
+  shown: AofShown[];
+}
+
+/** (AoF tracker) First-in spots or those facing a jam, together (`rail_aof::pool::Group`). */
+export interface AofPoolGroup {
+  n: number;
+  k: number;
+  share: number | null;
+  low: number | null;
+  high: number | null;
+  /** What our table expects over these chances, and the z of k against it. */
+  ours: number | null;
+  z: number | null;
+  /** The fitted factor: jams first in, calls facing a jam (1 = our table). */
+  factor: number | null;
+}
+
+/** (AoF tracker) The kinds of players in the pool: counts and shares only, never a player (`rail_aof::pool::TypeMix`). */
+export interface AofTypeMix {
+  priorChances: number;
+  minChances: number;
+  ids: number;
+  tooFew: number;
+  classified: number;
+  types: { id: "reg" | "station" | "loose" | "jammer" | "nit"; fJam: number; fCall: number; count: number; share: number }[];
+}
+
+/** (AoF tracker) The pool at one stake and table size (`aof_pool`). */
+export interface AofPool {
+  stake: string;
+  players: number;
+  hands: number;
+  /** Opponents' decisions counted (on the 8 bb tree), and those left out. */
+  decisions: number;
+  offTree: number;
+  /** `null`: the stake has no table at this size (frequencies only). */
+  table: AofTableRef | null;
+  spots: AofPoolSpot[];
+  firstIn: AofPoolGroup;
+  vsJam: AofPoolGroup;
+  types: AofTypeMix | null;
+  /** Opponent ids seen, and of them those seen on two or more days (do PokerCraft's hashes stay the same?). */
+  opponents: number;
+  opponentsOnSeveralDays: number;
+  spotMinChances: number;
+}
+
+/** (AoF tracker) A class the best response plays the other way from our table (`rail_aof::adjust::Flip`). */
+export interface AofFlip {
+  class: string;
+  table: number;
+  best: number;
+  jMinusF: number | null;
+  gainBb100: number;
+}
+
+/** (AoF tracker) The best response against our table at one spot (`rail_aof::adjust::SpotChange`). */
+export interface AofSpotChange {
+  id: string;
+  actor: string;
+  reach: number;
+  /** Weighted by how often the spot comes up; a row's spots sum to its gain. */
+  gainBb100: number;
+  added: AofFlip[];
+  dropped: AofFlip[];
+}
+
+/** (AoF tracker) The hero in one seat, bb/100 while in it. */
+export interface AofSeatResult {
+  seat: string;
+  tableBb100: number;
+  bestBb100: number;
+  gainBb100: number;
+}
+
+/** (AoF tracker) The hero in one seat with the fish in another (bb/100 while in that seat). */
+export interface AofHeroSeat extends AofSeatResult {
+  noFishBb100: number;
+  spots: AofSpotChange[];
+}
+
+/** (AoF tracker) The fish in one seat: means over the hero's seats. */
+export interface AofFishSeat {
+  seat: string;
+  noFishBb100: number;
+  tableBb100: number;
+  bestBb100: number;
+  gainBb100: number;
+  fishAddsBb100: number;
+  fishBb100: number;
+  heroes: AofHeroSeat[];
+}
+
+/** (AoF tracker) One type in one seat: rotation means over every fish seat and hero seat. */
+export interface AofTypeAdjust {
+  id: "station" | "loose" | "jammer" | "nit";
+  fJam: number;
+  fCall: number;
+  noFishBb100: number;
+  tableBb100: number;
+  bestBb100: number;
+  gainBb100: number;
+  fishBb100: number;
+  fishSeats: AofFishSeat[];
+}
+
+/** (AoF tracker) The adjustments at one stake and table size, bb/100 (`aof::AdjustResult`). */
+export interface AofAdjust {
+  stake: string;
+  players: number;
+  table: AofTableRef;
+  tableVersion: string;
+  dataMark: string;
+  jamFactor: number | null;
+  callFactor: number | null;
+  model: { id: string; n: number; share: number | null; from: "measured" | "style" | null }[];
+  threads: number;
+  millis: number;
+  /** Deals a run, and of the run the pool's best responses are picked on. */
+  deals: number;
+  poolPickDeals: number;
+  others: "pool" | "equilibrium";
+  /** Everyone on our table: measured, and the table set's own summary. */
+  equilibriumBb100: number;
+  tableSummaryBb100: number | null;
+  pool: {
+    tableBb100: number;
+    bestBb100: number;
+    gainBb100: number;
+    seats: AofSeatResult[];
+    spots: AofSpotChange[];
+    /** Every spot's EVs against the pool (what `aof_me` judges our decisions with). */
+    nodeEvs: AofNodeEvs[];
+  };
+  types: AofTypeAdjust[];
+}
+
+/**
+ * (AoF tracker) One spot's EVs against the pool, bb for the whole hand (`rail_aof::adjust::NodeEvs`):
+ * 169 per action in class order (`AA AKs AQs ...`); `null` where no deal reached the class.
+ */
+export interface AofNodeEvs {
+  id: string;
+  actor: string;
+  j: (number | null)[];
+  f: (number | null)[];
+}
+
+/** (AoF tracker) An adjustment job's progress (`aof::AdjustProgress`). */
+export interface AofAdjustProgress {
+  done: number;
+  total: number;
+  /** Waiting for another job to finish. */
+  queued: boolean;
+}
+
+/** (AoF tracker) The answer of `aof_adjust`. */
+export type AofAdjustAnswer =
+  | { state: "ready"; result: AofAdjust; computedAt: number }
+  /** The job runs (started by this call if it was not the one wanted); the result computed before, if any. */
+  | { state: "computing"; progress: AofAdjustProgress; previous: AofAdjust | null }
+  /** Out of date, and no job starts (a poker table is open); the result computed before, if any. */
+  | { state: "stopped"; previous: AofAdjust | null }
+  | { state: "noTable" };
+
+/** (AoF tracker) One message of the `aof-adjust` event. */
+export interface AofAdjustEvent extends AofAdjustProgress {
+  stake: string;
+  players: number;
+  finished: boolean;
+  /** It ended because it was stopped (`aof_adjust_cancel`, another job asked for, a poker table open): nothing kept. */
+  cancelled: boolean;
+  error: string | null;
+}
+
+/** (AoF tracker) An amount: cents of the stake's currency, and bb of its big blind (`rail_aof::me::Money`). */
+export interface AofMoney {
+  cents: number;
+  bb: number;
+}
+
+/** (AoF tracker) A decision judged against the best response to the pool (`rail_aof::me::PoolJudged`). */
+export interface AofPoolJudged {
+  evJ: number;
+  evF: number;
+  /** The best response's action (on an exact tie, the table's). */
+  best: "J" | "F";
+  evLostBb: number;
+  /** Worse by more than 0.01 bb. */
+  mistake: boolean;
+  /** The class flips here: the best response plays it the other way from the table. */
+  flip: boolean;
+}
+
+/** (AoF tracker) One of our decisions judged against our table (`rail_aof::me::Judged`). */
+export interface AofJudged {
+  /** For the replayer. */
+  handKey: string;
+  playedAt: number | null;
+  /** The spot: table size and node id. */
+  players: number;
+  spot: string;
+  actor: string;
+  class: string;
+  action: "J" | "F";
+  /** The table's all-in frequency and EVs (bb). */
+  freq: number;
+  evJ: number;
+  evF: number;
+  /** How often the table takes the action taken. */
+  actionFreq: number;
+  evLostBb: number;
+  /** Worse by more than 0.01 bb, or an action the table takes under 5% of the time. */
+  mistake: boolean;
+  /** analyse.mjs's mismatch: an action the table takes under half the time. */
+  mismatch: boolean;
+  /** Against the pool, where the size has the adjustment's EVs. */
+  pool: AofPoolJudged | null;
+}
+
+/** (AoF tracker) Sums against the pool (`rail_aof::me::PoolSums`). */
+export interface AofPoolSums {
+  decisions: number;
+  mistakes: number;
+  evLostBb: number;
+  evLostBb100: number | null;
+  /** Decisions in a class that flips at its spot, and of them those played the best response's way. */
+  flips: number;
+  followed: number;
+}
+
+/** (AoF tracker) One spot's sums (`rail_aof::me::SpotSums`); bb/100 over every hand of the report. */
+export interface AofSpotSums {
+  players: number;
+  id: string;
+  actor: string;
+  decisions: number;
+  mistakes: number;
+  evLostBb: number;
+  evLostBb100: number | null;
+  pool: AofPoolSums | null;
+}
+
+/** (AoF tracker) Our decisions against our table and the pool (`rail_aof::me::Decisions`). */
+export interface AofDecisions {
+  /** Hands of ours: the bb/100 are over them. */
+  hands: number;
+  decisions: number;
+  mistakes: number;
+  evLostBb: number;
+  evLostBb100: number | null;
+  mistakesEvLostBb: number;
+  /** Counted, not judged: off the 8 bb tree; at a size without a table (heads-up). */
+  offTree: number;
+  noTable: number;
+  /** `null` until `aof_adjust` has kept the pool's EVs for a size. */
+  vsPool: AofPoolSums | null;
+  vsPoolNotJudged: number;
+  /** Every spot of each size with a table, larger size first. */
+  spots: AofSpotSums[];
+  /** The worst decisions, most EV lost against the table first (150 worst by either judgement). */
+  worst: AofJudged[];
+  /** Decisions that lost anything, by either judgement. */
+  losing: number;
+}
+
+/** (AoF tracker) The All-In Fortune (`rail_aof::me::FortuneSums`). */
+export interface AofFortuneSums {
+  perAllInBb: AofSpread | null;
+  /** Our all-in actions times the Fortune per all-in (its mean, low and high). */
+  expected: AofMoney | null;
+  expectedLow: AofMoney | null;
+  expectedHigh: AofMoney | null;
+  /** The wins entered by hand; `null` for one table size (a win is the stake's). */
+  entered: AofMoney | null;
+  entries: number;
+  /** The stake's wins entered outside the hands' days (not counted). */
+  outsidePeriod: number;
+}
+
+/** (AoF tracker) What a run of hands made (`rail_aof::me::Results`); `null`s at a stake GG's table does not list. */
+export interface AofResults {
+  hands: number;
+  /** The hand histories' net, and with each all-in showdown's pots shared by equity (every board). */
+  net: AofMoney;
+  allInEv: AofMoney;
+  /** The net of the hands we went to a showdown with, and of the rest. */
+  showdown: AofMoney;
+  nonShowdown: AofMoney;
+  allIns: number;
+  allInShowdowns: number;
+  equityExact: number;
+  equitySampled: number;
+  equityMissing: number;
+  /** GG's fixed fee per hand dealt, and times the hands (not in the hand history). */
+  feePerHand: AofMoney | null;
+  fees: AofMoney | null;
+  fortune: AofFortuneSums;
+  /** Hands meeting the AoF Jackpot condition, worth the stake's payout. */
+  jackpot: { hits: number; value: AofMoney | null };
+  /** One point per all-in showdown, at Settings' bb per point. */
+  leaderboard: { points: number; bbPerPoint: number | null; value: AofMoney | null };
+  rakebackShare: number | null;
+  rakeback: AofMoney | null;
+  /** net − fees + entered Fortune + Jackpot: what GG's balance moved by. */
+  balance: AofMoney | null;
+  afterEverything: {
+    /** "With Fortune entered": balance + leaderboard + rakeback. */
+    entered: AofMoney | null;
+    /** "With Fortune expected": the same with the expected Fortune instead of the entered wins. */
+    expected: AofMoney | null;
+  };
+}
+
+/** (AoF tracker) One session: no gap of 30 minutes or more between its hands. */
+export interface AofSession extends AofResults {
+  start: number | null;
+  end: number | null;
+}
+
+/**
+ * (AoF tracker) The graph: one point per hand, oldest first, running sums in cents. Colours: winnings green,
+ * allInEv yellow, showdown blue, nonShowdown red.
+ */
+export interface AofSeries {
+  playedAt: (number | null)[];
+  winnings: number[];
+  allInEv: number[];
+  showdown: number[];
+  nonShowdown: number[];
+}
+
+/** (AoF tracker) Where the judgement against the pool comes from at one size (`aof::PoolEvsState`). */
+export type AofPoolEvsState =
+  | { state: "ready"; computedAt: number }
+  /** Hands arrived since `aof_adjust` kept it: still used until it is computed again. */
+  | { state: "stale"; computedAt: number }
+  /** Run `aof_adjust` for this size. */
+  | { state: "missing" }
+  | { state: "noTable" };
+
+/** (AoF tracker) Our play and what we made at a stake (`aof_me`). */
+export interface AofMe {
+  stake: string;
+  stakeId: string | null;
+  stakeLabel: string | null;
+  currency: string;
+  /** Settings' tier the rewards are counted at. */
+  tier: string;
+  sizes: { players: number; table: AofTableRef | null; pool: AofPoolEvsState }[];
+  /** All-in showdowns, of them all-in EVs read from the cache and computed by this call. */
+  equity: { hands: number; cached: number; computed: number };
+  /** The size asked for; `null`: every size. */
+  players: number | null;
+  /** Cents: the bb are of it. */
+  bigBlind: number;
+  decisions: AofDecisions;
+  results: AofResults;
+  sessions: AofSession[];
+  series: AofSeries;
+}
+
+/** (AoF tracker) A Fortune win entered by hand (`aof::FortuneDto`). */
+export interface AofFortune {
+  id: number;
+  /** Ms, the time as printed (like a hand's time); a date alone is its midnight. */
+  wonAt: number;
+  /** Cents of `currency`. */
+  amount: number;
+  currency: string;
+  stake: string | null;
+  note: string | null;
+  createdAt: number;
 }
 
 /** `rail_sync::auth::AccountStatus`: the desktop account (R1.7). */
@@ -1807,6 +2370,8 @@ export interface ManualImportStatus {
   inserted: number;
   /** Hands the store already had. */
   duplicates: number;
+  /** GG All-in or Fold hands, stored apart from the normal tracking (not in `inserted`). */
+  aof: number;
   /** Hands refused (quarantine). */
   refused: number;
   /** Files no parser reads. */
@@ -1891,6 +2456,56 @@ export const ipc = {
    * sentence (taken, not available, already chosen, ...).
    */
   accountSetUsername: (username: string) => invoke<string>("account_set_username", { username }),
+  /**
+   * (AoF tracker) Whether the account signed in now may see All-in or Fold: an
+   * admin, or Pro and approved by an admin, until that Pro ends (the kept
+   * profile, no network).
+   */
+  accountAofAllowed: () => invoke<boolean>("account_aof_allowed"),
+  /** (AoF tracker) AoF access only (else `notAllowed`): the shell's counts and the tables kept. */
+  aofStatus: () => invoke<AofStatus>("aof_status"),
+  /** Fetch the equilibrium tables now. Errors: `notAllowed`, `signedOut`, `unreachable`, ... */
+  aofTablesDownload: () => invoke<AofDownload>("aof_tables_download"),
+  /**
+   * (The Tables tab) The shared view's rows, newest first: what is kept, and the jackpot grid's points listed. The
+   * first time it waits for a download. Errors: `notAllowed`, `signedOut`, `unreachable`, ...
+   */
+  aofViewRows: () => invoke<AofViewRow[]>("aof_view_rows"),
+  /** One document as stored, kept or (a jackpot grid's point) fetched and kept; `null`: none. Errors as above. */
+  aofViewDocument: (id: string) => invoke<unknown>("aof_view_document", { id }),
+  /** Every rewards summary kept, newest first. */
+  aofViewRewards: () => invoke<unknown[]>("aof_view_rewards"),
+  /** GG's stakes (fees, Fortune, Jackpot, leaderboard) and Ocean Rewards tiers. */
+  aofConfig: () => invoke<AofConfig>("aof_config"),
+  aofSettings: () => invoke<AofSettings>("aof_settings"),
+  aofSetSettings: (tier: string, leaderboardBbPerPoint: number) =>
+    invoke<AofSettings>("aof_set_settings", { tier, leaderboardBbPerPoint }),
+  /** The pool at a stake key (`0.5/1 USD`) and table size (4 or 3), against our table there. */
+  aofPool: (stake: string, players: number) => invoke<AofPool>("aof_pool", { stake, players }),
+  /**
+   * The adjustments: the cached result, or the job's progress (`aof-adjust` events until it ends). Only the job
+   * asked for last waits or runs: asking for another stake or size stops it.
+   */
+  aofAdjust: (stake: string, players: number) => invoke<AofAdjustAnswer>("aof_adjust", { stake, players }),
+  /** Stop the adjustment job, waiting or running (the screen closed, a poker table opened); whether there was one. */
+  aofAdjustCancel: () => invoke<boolean>("aof_adjust_cancel"),
+  /**
+   * Our play and what we made at a stake key, one table size (2-4) or every size (`null`). Judged against the
+   * pool where `aof_adjust` has kept its EVs (see `sizes[].pool`); it never starts that job itself.
+   */
+  aofMe: (stake: string, players: number | null) => invoke<AofMe>("aof_me", { stake, players }),
+  /** Every decision of ours at one spot (table size 4 or 3, node id), judged as `aofMe` judges them, as played. */
+  aofSpotDecisions: (stake: string, players: number, spot: string) =>
+    invoke<AofJudged[]>("aof_spot_decisions", { stake, players, spot }),
+  /** One AoF hand's PHF as JSON (`null`: no such AoF hand), for the AoF screen's own replayer. */
+  aofHand: (handKey: string) => invoke<string | null>("aof_hand", { handKey }),
+  /** Fortune wins entered by hand, of one stake key or all, newest first. */
+  aofFortuneList: (stake: string | null) => invoke<AofFortune[]>("aof_fortune_list", { stake }),
+  /** Enter a Fortune win (`amount` cents at the stake key's currency); `aof-changed` follows. */
+  aofFortuneAdd: (wonAt: number, amount: number, stake: string, note: string | null) =>
+    invoke<AofFortune>("aof_fortune_add", { wonAt, amount, stake, note }),
+  /** Remove a Fortune win; whether there was one. `aof-changed` follows. */
+  aofFortuneDelete: (id: number) => invoke<boolean>("aof_fortune_delete", { id }),
   /** Sync with the web (R1.9). `null`: sync is off in this build. */
   syncStatus: () => invoke<SyncStatus | null>("sync_status"),
   syncNow: () => invoke<SyncStatus>("sync_now"),
@@ -2278,6 +2893,21 @@ export function onSyncChanged(onChange: () => void): () => void {
 /** Call `onChange` whenever the account's status changed (R1.7). */
 export function onAccountChanged(onChange: () => void): () => void {
   return onAppEvent("account-changed", onChange);
+}
+
+/** (AoF tracker) Call `onChange` whenever whether the account has AoF access may have changed. */
+export function onProfileChanged(onChange: () => void): () => void {
+  return onAppEvent("profile-changed", onChange);
+}
+
+/** (AoF tracker) Call `onChange` when a download of the tables starts or ends. */
+export function onAofChanged(onChange: () => void): () => void {
+  return onAppEvent("aof-changed", onChange);
+}
+
+/** (AoF tracker) Call `onEvent` with an adjustment job's progress, and once when it ends. */
+export function onAofAdjust(onEvent: (event: AofAdjustEvent) => void): () => void {
+  return onAppEvent<AofAdjustEvent>("aof-adjust", onEvent);
 }
 
 /** (R6.4) Call `onChange` whenever what the plan allows changed. */

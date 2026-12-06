@@ -65,6 +65,7 @@ which, and `nodes` lists that size's nodes.
   "source": "gtow",                 // "gtow" | "solve" | "eval"
   "createdAt": "2026-12-05T12:00:00Z",
   "notes": null,                    // free text: what was assumed
+  "jackpotGrid": null,              // or { "base": "rail-4max-8bb-nl100-crab", "poolUsd": 650000 }
   "game": {
     "players": 4,
     "positions": ["CO", "BTN", "SB", "BB"],
@@ -123,6 +124,13 @@ which, and `nodes` lists that size's nodes.
 - A table set from GTO Wizard (`source: "gtow"`) carries GTOW's frequencies;
   its EVs are converted from GTOW's "fold = 0" convention by adding the
   actor's fold result (`0`, `-0.5` or `-1`).
+
+- `jackpotGrid` (optional): this set is `base` solved again with the AoF
+  Jackpot pool at `poolUsd` (the stake's currency), everything else the
+  same. `/admin/aof` never offers such a set; with a jackpot entered it
+  blends the two grid points around it in place of `base`, so a grid wants
+  points close enough for that (`tests/scripts/aof/jackpot-grid.mjs`
+  turns solver output into them).
 
 ### Bonuses
 

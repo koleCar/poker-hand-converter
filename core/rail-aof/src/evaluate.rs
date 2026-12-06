@@ -213,6 +213,20 @@ pub fn run(
     opts: &EvalOptions,
     pool: &rayon::ThreadPool,
 ) -> [EvalAcc; 2] {
+    run_until(game, sv, sr, opts, pool, &|| false)
+}
+
+/// [`run`], asking `stop` before each wave of chunks (a few million deals
+/// at most): once it says so, the sums so far, short of `opts.deals` (the
+/// caller drops them).
+pub fn run_until(
+    game: &Game,
+    sv: &Kernel,
+    sr: Option<&Kernel>,
+    opts: &EvalOptions,
+    pool: &rayon::ThreadPool,
+    stop: &dyn Fn() -> bool,
+) -> [EvalAcc; 2] {
     let chunk = opts.chunk.max(1);
     let chunks = opts.deals.div_ceil(chunk).max(2);
     let wave = (opts.threads.max(1) * 4) as u64;
@@ -221,7 +235,7 @@ pub fn run(
         EvalAcc::new(game.bonuses.len()),
     ];
     let mut start = 0;
-    while start < chunks {
+    while start < chunks && !stop() {
         let end = (start + wave).min(chunks);
         let results: Vec<EvalAcc> = pool.install(|| {
             (start..end)
@@ -284,11 +298,25 @@ pub fn evaluate(
     pool: &rayon::ThreadPool,
     tremble: bool,
 ) -> Evaluation {
+    evaluate_until(game, profile, opts, pool, tremble, &|| false)
+}
+
+/// [`evaluate`], asking `stop` between waves of deals ([`run_until`]): once
+/// it says so, an evaluation of fewer deals than asked, which the caller
+/// drops.
+pub fn evaluate_until(
+    game: &Game,
+    profile: &Profile,
+    opts: &EvalOptions,
+    pool: &rayon::ThreadPool,
+    tremble: bool,
+    stop: &dyn Fn() -> bool,
+) -> Evaluation {
     let layout = game.layout;
     let mut profile = profile.clone();
     profile.restrict(&layout);
     let k = profile.kernel();
-    let halves = run(game, &k, None, opts, pool);
+    let halves = run_until(game, &k, None, opts, pool, stop);
     let mut total = halves[0].clone();
     total.add(&halves[1]);
     let unreached = (0..CLASSES).any(|c| {
@@ -297,7 +325,7 @@ pub fn evaluate(
             .iter()
             .any(|&(_, n)| !(total.reach[c][n] > 0.0))
     });
-    let tremble = if tremble && unreached {
+    let tremble = if tremble && unreached && !stop() {
         let mut t = profile.trembling(TREMBLE);
         t.restrict(&layout);
         let t = t.kernel();
@@ -306,7 +334,7 @@ pub fn evaluate(
             seed: opts.seed ^ 0x7e3b_1e00,
             ..*opts
         };
-        let h = run(game, &k, Some(&t), &o, pool);
+        let h = run_until(game, &k, Some(&t), &o, pool, stop);
         let mut sum = h[0].clone();
         sum.add(&h[1]);
         Some(sum)

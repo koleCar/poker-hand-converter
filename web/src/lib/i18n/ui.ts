@@ -3,6 +3,8 @@ import { potKindsUiHr } from "@rail/ui/strings/potKinds.hr";
 import { analyticsUiEn } from "@rail/ui/strings/analytics.en";
 import { analyticsUiHr } from "@rail/ui/strings/analytics.hr";
 import type { UiStrings } from "@rail/ui/i18n";
+import { aofUiEn } from "@rail/ui/strings/aof.en";
+import { aofUiHr } from "@rail/ui/strings/aof.hr";
 import { chartsUiEn } from "@rail/ui/strings/charts.en";
 import { chartsUiHr } from "@rail/ui/strings/charts.hr";
 import { feedbackUiEn } from "@rail/ui/strings/feedback.en";
@@ -59,6 +61,8 @@ function uiStrings(locale: Locale): UiStrings {
     analytics: locale === "hr" ? analyticsUiHr : analyticsUiEn,
     // One hand's analysis: the package's words, and this site's analysis sheet's.
     handAnalysis: { ...(locale === "hr" ? handAnalysisUiHr : handAnalysisUiEn), words: dict.analysis },
+    // All-in or Fold (`/admin/aof`): the package's words, as the app's.
+    aof: locale === "hr" ? aofUiHr : aofUiEn,
   };
 }
 

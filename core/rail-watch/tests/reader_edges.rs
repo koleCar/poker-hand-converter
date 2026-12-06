@@ -20,6 +20,7 @@ const STUD: &str =
     "fixtures/samples/ignition/fpdb3-regression-corpus/cash__7-Stud-USD-2.00-4.00-201205.txt";
 const UNKNOWN: &str = "fixtures/samples/bossmedia/02-fixed-limit-holdem.txt";
 const HOME_GAME: &str = "fixtures/samples/pokerstars/33-cash-homegame-playmoney-nlhe.txt";
+const AOF: &str = "fixtures/samples/ggpoker/36-pokercraft-cash-aof-GG20261205-1533 - AFHPurple10 - 0.25 - 0.5 - 4max.txt";
 
 struct Setup {
     // Dropped before the store: the store waits for every writer handle.
@@ -624,4 +625,33 @@ fn an_unchanged_file_is_not_opened() {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).expect("chmod back");
         assert_eq!(again.expect("not opened"), Polled::Unchanged, "{name}");
     }
+}
+
+/// GG All-in or Fold hands (store version 35, docs/AOF-TRACKER.md §2): the
+/// watcher's reads store them in the AoF tables, never in `hands`, and count
+/// them apart from the new hands.
+#[test]
+fn all_in_or_fold_hands_are_kept_apart() {
+    let s = setup("aof");
+    let bytes = corpus(AOF);
+    let path = s.dir.join("hh/aof.txt");
+    let file = FileRef::new(&path);
+    let mut track = FileTrack::default();
+    write_at(&path, &bytes, T0);
+    let mut aof = 0;
+    for now in [T0, T0 + s.config.quiet_ms] {
+        if let Polled::Committed { outcome, .. } =
+            s.reader.poll(&file, &mut track, now).expect("poll")
+        {
+            assert_eq!((outcome.inserted, outcome.duplicates), (0, 0));
+            aof += outcome.aof_inserted;
+        }
+    }
+    assert_eq!(aof, 3);
+    assert_eq!(hands(&s.store), 0);
+    assert_eq!(s.store.reader().aof_status().expect("status").hands, 3);
+    assert_eq!(
+        offset(&s.store, &path),
+        u64::try_from(bytes.len()).expect("size")
+    );
 }
