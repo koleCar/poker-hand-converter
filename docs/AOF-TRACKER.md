@@ -185,9 +185,10 @@ Per stake, 4-handed and 3-handed:
 - **AoF access only** (2026-12-06, `20271206120000_aof_access.sql`; was
   admins only). Access is an admin, or a Pro account an admin approved
   (`profiles.aof_access`, the "AoF access" row of the admin's Edit card,
-  `admin_set_aof_access`), while it has Pro. "Pro" is the account's own plan
-  whatever the enforcement switch says, so a Pro that ends takes the access
-  and leaves the approval. The server's rule is `aof_access_of`;
+  `admin_set_aof_access`), while it has Pro; a ban in force blocks anyone,
+  admins included. "Pro" is the account's own plan whatever the enforcement
+  switch says, so a Pro that ends (or a ban) takes the access and leaves the
+  approval. The server's rule is `aof_access_of`;
   `my_profile()` returns `aofAccess` and `aofAccessUntil` (the Pro's end),
   read by `AccountProfile::aof` and kept by the app (`profile::aof_allowed`,
   the command `account_aof_allowed`, the hook `useAofAccess`), which closes

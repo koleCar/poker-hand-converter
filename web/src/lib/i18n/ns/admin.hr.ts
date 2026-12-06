@@ -113,6 +113,7 @@ export const adminHr: Dict["admin"] = {
       aofOn: "Odobren",
       aofAdmin: "Admin ga uvijek ima.",
       aofNoPro: "Odobren, ali sada nema Pro: aplikacija prikazuje AoF samo dok račun ima Pro.",
+      aofBanned: "Zabranjen: nema AoF-a dok zabrana traje; odobrenje ostaje.",
       aofLive: "Aplikacija ovom računu prikazuje AoF.",
       username: "Korisničko ime",
       role: "Uloga",

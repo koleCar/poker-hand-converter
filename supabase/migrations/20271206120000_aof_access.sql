@@ -3,8 +3,12 @@
 -- Pro accounts see the AoF section of the desktop app only once an admin has
 -- approved them. The rule, in one place (`aof_access_of`):
 --
---   allowed = an admin (role 'admin', no ban in force: what `is_admin()` checks)
---             OR (Pro right now AND `profiles.aof_access`, set by an admin)
+--   allowed = no ban in force AND (
+--               an admin (role 'admin': with no ban, what `is_admin()` checks)
+--               OR (Pro right now AND `profiles.aof_access`, set by an admin))
+--
+-- A ban blocks the section for everyone while it lasts and leaves the flag:
+-- once it is lifted or runs out, the access is back.
 --
 -- "Pro right now" is the account's own plan, whatever the enforcement switch
 -- says: a subscription (active, trialing, in its grace, or cancelled but paid
@@ -42,7 +46,7 @@ alter table public.profiles
   add column if not exists aof_access boolean not null default false;
 
 comment on column public.profiles.aof_access is
-  'An admin approved the All-in or Fold section for this account (admin_set_aof_access). It counts only while the account has Pro (aof_access_of); admins have the section anyway.';
+  'An admin approved the All-in or Fold section for this account (admin_set_aof_access). It counts only while the account has Pro and no ban is in force (aof_access_of); admins have the section anyway (unless banned).';
 
 -- `profiles` stays sealed.
 revoke all on public.profiles from anon, authenticated;
@@ -143,7 +147,8 @@ revoke execute on function public.billing_plan_state(uuid) from anon, authentica
 
 -- Whether `p_owner` may see the All-in or Fold section, and until when that
 -- holds without new information (null: no end known; always null for an
--- admin and for a refusal). Takes an owner: internal.
+-- admin and for a refusal). A ban in force refuses anyone. Takes an owner:
+-- internal.
 create or replace function public.aof_access_of(p_owner uuid)
 returns table (allowed boolean, valid_until timestamptz)
 language plpgsql
@@ -161,8 +166,13 @@ begin
     return query select false, null::timestamptz;
     return;
   end if;
+  -- A ban in force: nobody, admins included (`is_admin()` says no to them too).
+  if v_p.banned_until is not null and v_p.banned_until > now() then
+    return query select false, null::timestamptz;
+    return;
+  end if;
   -- An admin, as `is_admin()` has it.
-  if v_p.role = 'admin' and (v_p.banned_until is null or v_p.banned_until <= now()) then
+  if v_p.role = 'admin' then
     return query select true, null::timestamptz;
     return;
   end if;
@@ -183,7 +193,7 @@ revoke all on function public.aof_access_of(uuid) from public;
 revoke execute on function public.aof_access_of(uuid) from anon, authenticated;
 
 comment on function public.aof_access_of(uuid) is
-  'All-in or Fold access: an admin, or Pro right now (billing_account_plan_state) with profiles.aof_access. allowed, valid_until (when the Pro ends; null: no end known). Internal.';
+  'All-in or Fold access: no ban in force, and an admin or Pro right now (billing_account_plan_state) with profiles.aof_access. allowed, valid_until (when the Pro ends; null: no end known). Internal.';
 
 -- The caller's answer, for RLS (`(select public.has_aof_access())`). Anon and
 -- a call without a user: no.
@@ -260,7 +270,7 @@ revoke execute on function public.admin_set_aof_access(uuid, boolean, text) from
 grant execute on function public.admin_set_aof_access(uuid, boolean, text) to authenticated;
 
 comment on function public.admin_set_aof_access(uuid, boolean, text) is
-  'Admin: approve (or withdraw) All-in or Fold for an account. It counts while the account has Pro (aof_access_of). Logged in moderation_actions.';
+  'Admin: approve (or withdraw) All-in or Fold for an account. It counts while the account has Pro and no ban is in force (aof_access_of). Logged in moderation_actions.';
 
 -- ---------------------------------------------------------------------------
 -- 6. What the desktop app reads: my_profile()

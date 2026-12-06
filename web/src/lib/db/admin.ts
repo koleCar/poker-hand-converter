@@ -69,7 +69,7 @@ export interface AdminUserDetail {
     digest: string;
     /** An admin approved All-in or Fold for the account (`20271206120000_aof_access.sql`). */
     aofAccess: boolean;
-    /** The rule now: an admin, or Pro right now and approved. */
+    /** The rule now: no ban in force, and an admin or Pro right now and approved. */
     aofAllowed: boolean;
   } | null;
   hands: {

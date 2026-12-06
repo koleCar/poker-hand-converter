@@ -59,7 +59,7 @@ export function UserEdit({ user, onSaved }: { user: AdminUserDetail; onSaved: ()
   return (
     <div className={styles.editRows}>
       <PlanRow user={user} onSaved={onSaved} />
-      <AofRow id={user.id} role={p.role} approved={p.aofAccess} allowed={p.aofAllowed} onSaved={onSaved} />
+      <AofRow id={user.id} role={p.role} banned={isFuture(p.bannedUntil)} approved={p.aofAccess} allowed={p.aofAllowed} onSaved={onSaved} />
       <UsernameRow id={user.id} username={p.username} onSaved={onSaved} />
       <RoleRow username={p.username} role={p.role as Role} onSaved={onSaved} />
       <BanRow username={p.username} bannedUntil={p.bannedUntil} onSaved={onSaved} />
@@ -138,17 +138,20 @@ function PlanRow({ user, onSaved }: { user: AdminUserDetail; onSaved: () => void
 
 /**
  * All-in or Fold access: the admin's approval. It counts while the account
- * has Pro; an admin has it anyway. The line under it is the server's rule now.
+ * has Pro and no ban is in force; an admin has it anyway (unless banned). The
+ * line under it is the server's rule now.
  */
 function AofRow({
   id,
   role,
+  banned,
   approved,
   allowed,
   onSaved,
 }: {
   id: string;
   role: string;
+  banned: boolean;
   approved: boolean;
   allowed: boolean;
   onSaved: () => void;
@@ -156,7 +159,15 @@ function AofRow({
   const e = useDict().admin.user.edit;
   const [next, setNext] = useState(approved);
   const [save, run, reset] = useSave(onSaved);
-  const note = role === "admin" ? e.aofAdmin : approved && !allowed ? e.aofNoPro : allowed ? e.aofLive : null;
+  const note = allowed
+    ? role === "admin"
+      ? e.aofAdmin
+      : e.aofLive
+    : banned && (approved || role === "admin")
+      ? e.aofBanned
+      : approved
+        ? e.aofNoPro
+        : null;
   return (
     <EditRow label={e.aof} save={save}>
       <div className={styles.segmented} role="group" aria-label={e.aof}>

@@ -7,6 +7,8 @@
 --     approved account without Pro (never had it, or it ended), an
 --     unapproved Pro account and anon read nothing;
 --   * a Pro that ends takes the access and leaves the flag;
+--   * a ban in force blocks it too (the flag stays): lifted or run out, the
+--     access is back;
 --   * only an admin sets the flag (`admin_set_aof_access`, logged); an
 --     account cannot set its own, by the function or by an update;
 --   * `my_profile()` tells the app `aofAccess` and `aofAccessUntil`;
@@ -17,7 +19,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(49);
+select plan(57);
 
 -- a0a1 admin, a0a2 approved Pro (granted, no end), a0a3 approved Pro until a
 -- day, a0a4 approved and Free, a0a5 approved and its Pro ended, a0a6 Pro but
@@ -176,6 +178,40 @@ select is((select plan || ':' || reason || ':' || enforced from public.billing_p
 update public.billing_settings set enforcement_enabled = false where id;
 select is((select plan || ':' || reason || ':' || enforced from public.billing_plan_state('00000000-0000-0000-0000-00000000a0a5')),
   'pro:not_enforced:false', '... and enforcement off, everyone is Pro');
+
+-- ---------------------------------------------------------------------------
+-- A ban blocks it while it lasts; the flag stays
+-- ---------------------------------------------------------------------------
+
+update public.profiles set banned_until = now() + interval '3 days', ban_reason = 'test'
+ where id = '00000000-0000-0000-0000-00000000a0a2';
+select pg_temp.act_as('00000000-0000-0000-0000-00000000a0a2');
+select is(pg_temp.reads(), 0::bigint, 'an approved Pro account under a ban reads nothing');
+select ok(not public.has_aof_access(), '... has_aof_access says no');
+select is(public.my_profile() -> 'aofAccess', 'false'::jsonb, '... my_profile says no');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000a0a1');
+select is(public.admin_user('00000000-0000-0000-0000-00000000a0a2') -> 'profile' ->> 'aofAccess'
+            || '/' || (public.admin_user('00000000-0000-0000-0000-00000000a0a2') -> 'profile' ->> 'aofAllowed'),
+  'true/false', '... admin_user: approved, no access');
+reset role;
+update public.profiles set banned_until = now() - interval '1 minute'
+ where id = '00000000-0000-0000-0000-00000000a0a2';
+select pg_temp.act_as('00000000-0000-0000-0000-00000000a0a2');
+select is(pg_temp.reads(), 1::bigint, 'once the ban runs out it reads again');
+reset role;
+update public.profiles set banned_until = now() + interval '3 days' where id = '00000000-0000-0000-0000-00000000a0a2';
+select pg_temp.act_as('00000000-0000-0000-0000-00000000a0a2');
+select is(pg_temp.reads(), 0::bigint, '... banned again, nothing');
+reset role;
+update public.profiles set banned_until = null, ban_reason = null where id = '00000000-0000-0000-0000-00000000a0a2';
+select pg_temp.act_as('00000000-0000-0000-0000-00000000a0a2');
+select is(pg_temp.reads(), 1::bigint, '... and once the ban is lifted it reads again');
+reset role;
+update public.profiles set banned_until = now() + interval '3 days' where id = '00000000-0000-0000-0000-00000000a0a1';
+select pg_temp.act_as('00000000-0000-0000-0000-00000000a0a1');
+select is(pg_temp.reads(), 0::bigint, 'a banned admin reads nothing either');
+reset role;
+update public.profiles set banned_until = null where id = '00000000-0000-0000-0000-00000000a0a1';
 
 -- ---------------------------------------------------------------------------
 -- Setting the flag: admins only

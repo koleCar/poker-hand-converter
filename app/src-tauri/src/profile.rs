@@ -11,8 +11,8 @@
 //! **All-in or Fold access** (AoF tracker AT3, docs/AOF-TRACKER.md §8;
 //! 2026-12-06 `20271206120000_aof_access.sql`): the profile also says
 //! whether the account may see the All-in or Fold section - an admin, or a
-//! Pro account an admin approved, while it has Pro - and until when
-//! ([`AccountProfile::aof`]). The answer is kept ([`ProfileState`]), in
+//! Pro account an admin approved, while it has Pro; never under a ban - and
+//! until when ([`AccountProfile::aof`]). The answer is kept ([`ProfileState`]), in
 //! memory and in the store's `kv` (`account.profile`, with the user id it is
 //! for), so the section opens offline too, and closes by itself when the
 //! Pro it rests on ends. It is asked for at start, on every account change

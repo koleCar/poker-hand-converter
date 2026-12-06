@@ -76,10 +76,14 @@ impl AccountProfile {
         self.role.as_deref() == Some("admin") && self.banned_until.is_none()
     }
 
-    /// All-in or Fold access: an admin always (no end), else the server's
-    /// `aofAccess` until `aofAccessUntil`. An end that does not read is no
-    /// access (the server always writes `...Z`).
+    /// All-in or Fold access: never while a ban is in force; an admin
+    /// always (no end); else the server's `aofAccess` until
+    /// `aofAccessUntil`. An end that does not read is no access (the server
+    /// always writes `...Z`).
     pub fn aof(&self) -> AofAccess {
+        if self.banned_until.is_some() {
+            return AofAccess::default();
+        }
         if self.is_admin() {
             return AofAccess {
                 allowed: true,
@@ -304,11 +308,16 @@ mod tests {
             !unreadable.holds_at(0),
             "an end that does not read is no access"
         );
-        // A banned admin is no admin: the server's rule decides.
+        // A ban in force blocks it, an admin's and an approved account's
+        // (the server says no too; `bannedUntil` is set only while it lasts).
         let banned = read(
             r#"{"username":"a","provisional":false,"role":"admin","bannedUntil":"2099-01-01T00:00:00+00:00","aofAccess":false}"#,
         );
         assert!(!banned.holds_at(0));
+        let banned_pro = read(
+            r#"{"username":"a","provisional":false,"role":"member","bannedUntil":"2099-01-01T00:00:00+00:00","aofAccess":true}"#,
+        );
+        assert!(!banned_pro.holds_at(0));
     }
 
     #[test]

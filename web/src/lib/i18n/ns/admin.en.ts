@@ -109,6 +109,7 @@ export const adminEn = {
       aofOn: "Approved",
       aofAdmin: "An admin always has it.",
       aofNoPro: "Approved, but no Pro now: the app shows AoF only while the account has Pro.",
+      aofBanned: "Banned: no AoF while the ban lasts; the approval stays.",
       aofLive: "The app shows AoF to this account.",
       username: "Username",
       role: "Role",
