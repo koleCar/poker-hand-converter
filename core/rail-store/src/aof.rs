@@ -30,6 +30,13 @@
 //!   a table set's `game.players` (none for rewards), `data` the document as
 //!   served (compact JSON). `kv` `aof.tables_fetched_at` is when the last
 //!   download was stored.
+//! - **The pool and its answers** (AT4-AT5): every decision of a stake and
+//!   table size for [`rail_aof::pool`] ([`Reader::aof_pool_decisions`]), the
+//!   hands' mark that says when an answer is out of date
+//!   ([`Reader::aof_data_mark`]), the stake's table sets with their
+//!   documents ([`Reader::aof_table_docs`]), and the cached answers
+//!   (`aof_results`, [`Reader::aof_result`],
+//!   [`WriterHandle::aof_store_result`]).
 
 use rail_aof::hh::{self, AofHand};
 use rail_core::phf::PhfHand;
@@ -757,6 +764,180 @@ impl Reader {
                     })
                 })
                 .collect()
+        })
+    }
+}
+
+// ---------------------------------------------- the pool and its answers --
+
+/// The stake key's blinds and currency, or an error naming the key.
+fn stake_parts(stake: &str) -> Result<(i64, i64, String)> {
+    rail_aof::stakes::parse_stake_key(stake).ok_or(Error::OutOfRange("stake key"))
+}
+
+/// A kept equilibrium table set of one stake and table size, with its
+/// document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AofTableDoc {
+    pub id: String,
+    pub label: String,
+    pub updated_at: i64,
+    /// The `rail-aof/1` document (JSON).
+    pub data: String,
+}
+
+/// A cached answer (`aof_results`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AofResultRow {
+    /// What the hands were when it was computed ([`Reader::aof_data_mark`]).
+    pub data_mark: String,
+    /// Which table and version it was computed against.
+    pub table_version: String,
+    /// The answer (JSON).
+    pub result: String,
+    pub computed_at: i64,
+}
+
+impl Reader {
+    /// Every preflop decision of the AoF hands at a stake (its key,
+    /// `0.5/1 USD`) dealt to `players`, for the pool
+    /// ([`rail_aof::pool::analyse`]), oldest hand first. A decision is the
+    /// hero's when it is at the hand's hero position (each position acts
+    /// once), or, without one, when its player is `Hero`.
+    pub fn aof_pool_decisions(
+        &self,
+        stake: &str,
+        players: u32,
+    ) -> Result<Vec<rail_aof::pool::PoolDecision>> {
+        let (sb, bb, currency) = stake_parts(stake)?;
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT d.hand_key, h.played_at, d.node, d.player, d.class, d.act, d.on_tree,
+                        CASE WHEN h.hero_position IS NOT NULL
+                             THEN d.position IS h.hero_position
+                             ELSE d.player = 'Hero' END
+                 FROM aof_hands h JOIN aof_decisions d ON d.hand_key = h.hand_key
+                 WHERE h.currency = ?1 AND h.small_blind = ?2 AND h.big_blind = ?3
+                   AND h.players = ?4
+                 ORDER BY h.played_at, h.hand_key, d.ord",
+            )?;
+            let rows = stmt
+                .query_map(params![currency, sb, bb, players], |r| {
+                    Ok(rail_aof::pool::PoolDecision {
+                        hand_key: r.get(0)?,
+                        played_at: r.get(1)?,
+                        node: r.get(2)?,
+                        player: r.get(3)?,
+                        class: r.get(4)?,
+                        jam: r.get::<_, String>(5)? == "J",
+                        on_tree: r.get(6)?,
+                        hero: r.get(7)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows)
+        })
+    }
+
+    /// What the hands of a stake and table size are now: their count, the
+    /// newest played and the newest imported (`count:played:imported`). A
+    /// cached answer computed under another mark is out of date.
+    pub fn aof_data_mark(&self, stake: &str, players: u32) -> Result<String> {
+        let (sb, bb, currency) = stake_parts(stake)?;
+        self.with(|conn| {
+            let (count, played, imported): (i64, Option<i64>, Option<i64>) = conn
+                .prepare_cached(
+                    "SELECT count(*), max(played_at), max(imported_at) FROM aof_hands
+                     WHERE currency = ?1 AND small_blind = ?2 AND big_blind = ?3 AND players = ?4",
+                )?
+                .query_row(params![currency, sb, bb, players], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })?;
+            Ok(format!(
+                "{count}:{}:{}",
+                played.unwrap_or(0),
+                imported.unwrap_or(0)
+            ))
+        })
+    }
+
+    /// The equilibrium table sets kept for a stake and table size, with
+    /// their documents, by id.
+    pub fn aof_table_docs(&self, stake: &str, players: u32) -> Result<Vec<AofTableDoc>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT id, label, updated_at, data FROM aof_table_sets
+                 WHERE kind = 'table' AND stake = ?1 AND players = ?2 ORDER BY id",
+            )?;
+            let rows = stmt
+                .query_map(params![stake, players], |r| {
+                    Ok(AofTableDoc {
+                        id: r.get(0)?,
+                        label: r.get(1)?,
+                        updated_at: r.get(2)?,
+                        data: r.get(3)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows)
+        })
+    }
+
+    /// A cached answer, if there is one.
+    pub fn aof_result(
+        &self,
+        kind: &str,
+        stake: &str,
+        players: u32,
+    ) -> Result<Option<AofResultRow>> {
+        self.with(|conn| {
+            Ok(conn
+                .prepare_cached(
+                    "SELECT data_mark, table_version, result, computed_at FROM aof_results
+                     WHERE kind = ?1 AND stake = ?2 AND players = ?3",
+                )?
+                .query_row(params![kind, stake, players], |r| {
+                    Ok(AofResultRow {
+                        data_mark: r.get(0)?,
+                        table_version: r.get(1)?,
+                        result: r.get(2)?,
+                        computed_at: r.get(3)?,
+                    })
+                })
+                .optional()?)
+        })
+    }
+}
+
+impl WriterHandle {
+    /// Keep an answer for (kind, stake, players) over the one before.
+    pub fn aof_store_result(
+        &self,
+        kind: &str,
+        stake: &str,
+        players: u32,
+        row: AofResultRow,
+    ) -> Result<()> {
+        let (kind, stake) = (kind.to_owned(), stake.to_owned());
+        self.write(move |tx| {
+            tx.prepare_cached(
+                "INSERT INTO aof_results (kind, stake, players, data_mark, table_version, result,
+                                          computed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT (kind, stake, players) DO UPDATE SET
+                   data_mark = excluded.data_mark, table_version = excluded.table_version,
+                   result = excluded.result, computed_at = excluded.computed_at",
+            )?
+            .execute(params![
+                kind,
+                stake,
+                players,
+                row.data_mark,
+                row.table_version,
+                row.result,
+                row.computed_at
+            ])?;
+            Ok(())
         })
     }
 }

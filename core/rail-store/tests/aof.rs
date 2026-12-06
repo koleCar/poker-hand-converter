@@ -701,3 +701,94 @@ fn aof_hands_count_per_stake_and_table_size() {
     }
     store.close();
 }
+
+/// (AT4-AT5) The pool's decisions per stake and table size, the hands'
+/// mark, the stake's table sets and the cached answers.
+#[test]
+fn the_pool_reads_its_decisions_and_keeps_its_answers() {
+    let path = scratch_dir("aof-pool").join("rail.db");
+    let store = Store::open(&path).expect("open");
+    let reader = store.reader();
+    let key = "0.25/0.5 USD";
+    let empty = reader.aof_data_mark(key, 4).expect("mark");
+    assert_eq!(empty, "0:0:0");
+    for (file, _) in &AOF_FILES[..2] {
+        import_file(&store, &corpus_file(file), &options(None)).expect("import");
+    }
+    let mark = reader.aof_data_mark(key, 4).expect("mark");
+    assert_ne!(mark, empty);
+    let decisions = reader.aof_pool_decisions(key, 4).expect("decisions");
+    let conn = Connection::open(&path).expect("conn");
+    let stored = count(
+        &conn,
+        "SELECT count(*) FROM aof_decisions d JOIN aof_hands h USING (hand_key)
+         WHERE h.small_blind = 25 AND h.big_blind = 50 AND h.players = 4",
+    );
+    assert_eq!(i64::try_from(decisions.len()).expect("count"), stored);
+    // The hero's decisions are flagged, one a hand at most; the others
+    // are the opponents'.
+    let hero: Vec<_> = decisions.iter().filter(|d| d.hero).collect();
+    assert!(!hero.is_empty());
+    assert!(hero.iter().all(|d| d.player == "Hero"));
+    assert!(
+        decisions
+            .iter()
+            .filter(|d| !d.hero)
+            .all(|d| d.player != "Hero")
+    );
+    let pool = rail_aof::pool::analyse(4, &decisions, None).expect("analyse");
+    assert_eq!(
+        pool.decisions + pool.off_tree,
+        (decisions.len() - hero.len()) as u64
+    );
+    assert!(reader.aof_pool_decisions("not a key", 4).is_err());
+    // A third file at another stake leaves this mark alone.
+    import_file(&store, &corpus_file(AOF_FILES[2].0), &options(None)).expect("import");
+    assert_eq!(reader.aof_data_mark(key, 4).expect("mark"), mark);
+
+    // The stake's table sets, with their documents.
+    let writer = store.writer().expect("writer");
+    let four = solver_table("aof-4max-8bb-gg-high-lb.json");
+    let three = solver_table("aof-3max-8bb-gg-high-lb.json");
+    writer
+        .aof_store_downloaded(
+            vec![
+                doc("four", "table", four.clone(), 5),
+                doc("three", "table", three, 6),
+            ],
+            9,
+        )
+        .expect("store");
+    let docs = reader.aof_table_docs("0.5/1 USD", 4).expect("docs");
+    assert_eq!(docs.len(), 1);
+    assert_eq!((docs[0].id.as_str(), docs[0].updated_at), ("four", 5));
+    assert!(rail_aof::pool::EqTable::from_json(&docs[0].data).is_ok());
+    assert!(
+        reader
+            .aof_table_docs("0.5/1 USD", 2)
+            .expect("docs")
+            .is_empty()
+    );
+
+    // Answers: none, kept, replaced.
+    assert_eq!(reader.aof_result("adjust", key, 4).expect("read"), None);
+    let row = |mark: &str, result: &str| rail_store::AofResultRow {
+        data_mark: mark.to_owned(),
+        table_version: "four@5".to_owned(),
+        result: result.to_owned(),
+        computed_at: 7,
+    };
+    writer
+        .aof_store_result("adjust", key, 4, row(&mark, "{\"a\":1}"))
+        .expect("keep");
+    writer
+        .aof_store_result("adjust", key, 4, row("x", "{\"a\":2}"))
+        .expect("replace");
+    assert_eq!(
+        reader.aof_result("adjust", key, 4).expect("read"),
+        Some(row("x", "{\"a\":2}"))
+    );
+    assert_eq!(reader.aof_result("adjust", key, 3).expect("read"), None);
+    drop(writer);
+    store.close();
+}

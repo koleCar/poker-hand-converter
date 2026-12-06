@@ -337,10 +337,74 @@ pub fn stake_key_major(sb: f64, bb: f64, currency: &str) -> String {
     )
 }
 
+/// An amount in major units as cents: `0.5` → `50`, `1` → `100`, `0.25` →
+/// `25`; `None` for anything else (a sign, more than two decimals, ...).
+fn cents(text: &str) -> Option<i64> {
+    let (whole, frac) = text.split_once('.').unwrap_or((text, ""));
+    if whole.is_empty() || frac.len() > 2 || !whole.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if !frac.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let whole: i64 = whole.parse().ok()?;
+    let frac: i64 = if frac.is_empty() {
+        0
+    } else {
+        format!("{frac:0<2}").parse().ok()?
+    };
+    whole.checked_mul(100)?.checked_add(frac)
+}
+
+/// A stake key back into its blinds in cents and its currency:
+/// `0.5/1 USD` → `(50, 100, "USD")`; the inverse of [`stake_key`].
+pub fn parse_stake_key(key: &str) -> Option<(i64, i64, String)> {
+    let (blinds, currency) = key.trim().split_once(' ')?;
+    let (sb, bb) = blinds.split_once('/')?;
+    let currency = currency.trim();
+    if currency.is_empty() {
+        return None;
+    }
+    let parsed = (cents(sb)?, cents(bb)?, currency.to_owned());
+    (stake_key(parsed.0, parsed.1, &parsed.2) == key.trim()).then_some(parsed)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stake_keys_read_back() {
+        for (sb, bb) in [
+            (1, 2),
+            (2, 5),
+            (5, 10),
+            (10, 25),
+            (25, 50),
+            (50, 100),
+            (100, 200),
+        ] {
+            let key = stake_key(sb, bb, "USD");
+            assert_eq!(
+                parse_stake_key(&key),
+                Some((sb, bb, "USD".to_owned())),
+                "{key}"
+            );
+        }
+        assert_eq!(parse_stake_key("0.5/1 USD"), Some((50, 100, "USD".into())));
+        for bad in [
+            "",
+            "0.5/1",
+            "0.50/1 USD",
+            "-1/2 USD",
+            "0.555/1 USD",
+            "a/1 USD",
+            "1 USD",
+        ] {
+            assert_eq!(parse_stake_key(bad), None, "{bad}");
+        }
+    }
 
     fn close(a: f64, b: f64, eps: f64) -> bool {
         (a - b).abs() <= eps

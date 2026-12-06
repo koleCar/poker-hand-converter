@@ -468,6 +468,8 @@ pub fn run() {
         aof::aof_config,
         aof::aof_settings,
         aof::aof_set_settings,
+        aof::aof_pool,
+        aof::aof_adjust,
         sync::sync_status,
         sync::sync_now,
         sync::sync_set_paused,

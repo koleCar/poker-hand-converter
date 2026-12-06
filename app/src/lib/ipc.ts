@@ -546,6 +546,210 @@ export interface AofSettings {
   leaderboardBbPerPoint: number;
 }
 
+/** (AoF tracker) The table a pool or an adjustment was computed against (`rail_aof::pool::TableRef`). */
+export interface AofTableRef {
+  id: string;
+  label: string;
+}
+
+/** (AoF tracker) A class shown down at a spot that our table never plays there (`rail_aof::pool::Shown`). */
+export interface AofShown {
+  /** `AKs`, `72o`, `TT`. */
+  class: string;
+  count: number;
+  /** Our table's frequency for it there (under 0.05). */
+  ours: number;
+  /** The hands (store keys), for the replayer. */
+  hands: string[];
+}
+
+/**
+ * (AoF tracker) One spot of the pool: a node of the table (`rail_aof::pool::Spot`).
+ * Shares are 0..1; the 169-long ranges are in class order (`AA AKs AQs ...`,
+ * the 13x13 grid by rows).
+ */
+export interface AofPoolSpot {
+  /** The node id: the actions before the actor (`""` first in, `"FJ"`, ...). */
+  id: string;
+  actor: string;
+  /** Opponents' chances and all-ins (jams or calls) here. */
+  n: number;
+  k: number;
+  /** `k / n` and its Wilson 95% interval; `null` without a chance. */
+  share: number | null;
+  low: number | null;
+  high: number | null;
+  /** Our table's share (combo-weighted); `null` without a table. */
+  ours: number | null;
+  gap: number | null;
+  /** The interval misses our share: the only spots to mark. */
+  differs: boolean;
+  /** Exact two-sided binomial test against our share. */
+  p: number | null;
+  /** The share the adjustments use here: `measured` (n >= spotMinChances) or `style` (overall factor x ours). */
+  model: number | null;
+  modelFrom: "measured" | "style" | null;
+  /** The range the pool plays at its measured share, and ours. */
+  range: number[] | null;
+  table: number[] | null;
+  shown: AofShown[];
+}
+
+/** (AoF tracker) First-in spots or those facing a jam, together (`rail_aof::pool::Group`). */
+export interface AofPoolGroup {
+  n: number;
+  k: number;
+  share: number | null;
+  low: number | null;
+  high: number | null;
+  /** What our table expects over these chances, and the z of k against it. */
+  ours: number | null;
+  z: number | null;
+  /** The fitted factor: jams first in, calls facing a jam (1 = our table). */
+  factor: number | null;
+}
+
+/** (AoF tracker) The kinds of players in the pool: counts and shares only, never a player (`rail_aof::pool::TypeMix`). */
+export interface AofTypeMix {
+  priorChances: number;
+  minChances: number;
+  ids: number;
+  tooFew: number;
+  classified: number;
+  types: { id: "reg" | "station" | "loose" | "jammer" | "nit"; fJam: number; fCall: number; count: number; share: number }[];
+}
+
+/** (AoF tracker) The pool at one stake and table size (`aof_pool`). */
+export interface AofPool {
+  stake: string;
+  players: number;
+  hands: number;
+  /** Opponents' decisions counted (on the 8 bb tree), and those left out. */
+  decisions: number;
+  offTree: number;
+  /** `null`: the stake has no table at this size (frequencies only). */
+  table: AofTableRef | null;
+  spots: AofPoolSpot[];
+  firstIn: AofPoolGroup;
+  vsJam: AofPoolGroup;
+  types: AofTypeMix | null;
+  /** Opponent ids seen, and of them those seen on two or more days (do PokerCraft's hashes stay the same?). */
+  opponents: number;
+  opponentsOnSeveralDays: number;
+  spotMinChances: number;
+}
+
+/** (AoF tracker) A class the best response plays the other way from our table (`rail_aof::adjust::Flip`). */
+export interface AofFlip {
+  class: string;
+  table: number;
+  best: number;
+  jMinusF: number | null;
+  gainBb100: number;
+}
+
+/** (AoF tracker) The best response against our table at one spot (`rail_aof::adjust::SpotChange`). */
+export interface AofSpotChange {
+  id: string;
+  actor: string;
+  reach: number;
+  /** Weighted by how often the spot comes up; a row's spots sum to its gain. */
+  gainBb100: number;
+  added: AofFlip[];
+  dropped: AofFlip[];
+}
+
+/** (AoF tracker) The hero in one seat, bb/100 while in it. */
+export interface AofSeatResult {
+  seat: string;
+  tableBb100: number;
+  bestBb100: number;
+  gainBb100: number;
+}
+
+/** (AoF tracker) The hero in one seat with the fish in another (bb/100 while in that seat). */
+export interface AofHeroSeat extends AofSeatResult {
+  noFishBb100: number;
+  spots: AofSpotChange[];
+}
+
+/** (AoF tracker) The fish in one seat: means over the hero's seats. */
+export interface AofFishSeat {
+  seat: string;
+  noFishBb100: number;
+  tableBb100: number;
+  bestBb100: number;
+  gainBb100: number;
+  fishAddsBb100: number;
+  fishBb100: number;
+  heroes: AofHeroSeat[];
+}
+
+/** (AoF tracker) One type in one seat: rotation means over every fish seat and hero seat. */
+export interface AofTypeAdjust {
+  id: "station" | "loose" | "jammer" | "nit";
+  fJam: number;
+  fCall: number;
+  noFishBb100: number;
+  tableBb100: number;
+  bestBb100: number;
+  gainBb100: number;
+  fishBb100: number;
+  fishSeats: AofFishSeat[];
+}
+
+/** (AoF tracker) The adjustments at one stake and table size, bb/100 (`aof::AdjustResult`). */
+export interface AofAdjust {
+  stake: string;
+  players: number;
+  table: AofTableRef;
+  tableVersion: string;
+  dataMark: string;
+  jamFactor: number | null;
+  callFactor: number | null;
+  model: { id: string; n: number; share: number | null; from: "measured" | "style" | null }[];
+  threads: number;
+  millis: number;
+  /** Deals a run, and of the run the pool's best responses are picked on. */
+  deals: number;
+  poolPickDeals: number;
+  others: "pool" | "equilibrium";
+  /** Everyone on our table: measured, and the table set's own summary. */
+  equilibriumBb100: number;
+  tableSummaryBb100: number | null;
+  pool: {
+    tableBb100: number;
+    bestBb100: number;
+    gainBb100: number;
+    seats: AofSeatResult[];
+    spots: AofSpotChange[];
+  };
+  types: AofTypeAdjust[];
+}
+
+/** (AoF tracker) An adjustment job's progress (`aof::AdjustProgress`). */
+export interface AofAdjustProgress {
+  done: number;
+  total: number;
+  /** Waiting for another job to finish. */
+  queued: boolean;
+}
+
+/** (AoF tracker) The answer of `aof_adjust`. */
+export type AofAdjustAnswer =
+  | { state: "ready"; result: AofAdjust; computedAt: number }
+  /** The job runs (started by this call if none did); the result computed before, if any. */
+  | { state: "computing"; progress: AofAdjustProgress; previous: AofAdjust | null }
+  | { state: "noTable" };
+
+/** (AoF tracker) One message of the `aof-adjust` event. */
+export interface AofAdjustEvent extends AofAdjustProgress {
+  stake: string;
+  players: number;
+  finished: boolean;
+  error: string | null;
+}
+
 /** `rail_sync::auth::AccountStatus`: the desktop account (R1.7). */
 export type AccountStatus =
   /** This build has no account service: Rail works on this computer only. */
@@ -2019,6 +2223,10 @@ export const ipc = {
   aofSettings: () => invoke<AofSettings>("aof_settings"),
   aofSetSettings: (tier: string, leaderboardBbPerPoint: number) =>
     invoke<AofSettings>("aof_set_settings", { tier, leaderboardBbPerPoint }),
+  /** The pool at a stake key (`0.5/1 USD`) and table size (4 or 3), against our table there. */
+  aofPool: (stake: string, players: number) => invoke<AofPool>("aof_pool", { stake, players }),
+  /** The adjustments: the cached result, or the job's progress (`aof-adjust` events until it ends). */
+  aofAdjust: (stake: string, players: number) => invoke<AofAdjustAnswer>("aof_adjust", { stake, players }),
   /** Sync with the web (R1.9). `null`: sync is off in this build. */
   syncStatus: () => invoke<SyncStatus | null>("sync_status"),
   syncNow: () => invoke<SyncStatus>("sync_now"),
@@ -2416,6 +2624,11 @@ export function onProfileChanged(onChange: () => void): () => void {
 /** (AoF tracker) Call `onChange` when a download of the tables starts or ends. */
 export function onAofChanged(onChange: () => void): () => void {
   return onAppEvent("aof-changed", onChange);
+}
+
+/** (AoF tracker) Call `onEvent` with an adjustment job's progress, and once when it ends. */
+export function onAofAdjust(onEvent: (event: AofAdjustEvent) => void): () => void {
+  return onAppEvent<AofAdjustEvent>("aof-adjust", onEvent);
 }
 
 /** (R6.4) Call `onChange` whenever what the plan allows changed. */

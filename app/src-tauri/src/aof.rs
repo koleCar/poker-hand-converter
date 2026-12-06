@@ -18,13 +18,29 @@
 //!   holding up the start. One download at a time.
 //! - **Settings**: the Ocean Rewards tier and the leaderboard's value per
 //!   point, in `settings.json` (`settings::AofSettings`).
+//! - **The pool** ([`aof_pool`], AT4): `rail_aof::pool` over the hands of one
+//!   stake and table size, against the table set kept for that stake whose
+//!   tier is nearest Settings' ([`table_for`]). Quick: computed on each call.
+//! - **The adjustments** ([`aof_adjust`], AT5): `rail_aof::adjust`, tens of
+//!   millions of deals a run, so a background job on its own thread (one at
+//!   a time, a rayon pool of [`adjust_threads`] workers), cached in
+//!   `aof_results` under the hands' mark and the table's id and version and
+//!   computed again only when either changes. Its progress goes to the
+//!   window as [`ADJUST_EVENT`].
 //!
 //! The window hears [`CHANGED_EVENT`] when a download starts and ends.
 
-use std::sync::{Mutex, PoisonError};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
+use rail_aof::adjust::{AdjustOptions, Adjustment, DEFAULT_DEALS};
+use rail_aof::game::Game;
+use rail_aof::pool::{EqTable, PoolReport, TableRef};
 use rail_aof::stakes::{GgStakes, HandRewards, Spread};
-use rail_store::{AofStakeCount, AofTableSetRow, DownloadedDoc, TablesStored};
+use rail_store::{
+    AofResultRow, AofStakeCount, AofTableDoc, AofTableSetRow, DownloadedDoc, TablesStored,
+};
 use rail_sync::ingest::IngestClient;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
@@ -56,11 +72,15 @@ pub struct DownloadInfo {
     pub error: Option<String>,
 }
 
-/// The app's state: one download at a time, and how the last one went.
+/// The app's state: one download at a time, and how the last one went;
+/// the adjustment jobs queued or running, and the lock that runs one at a
+/// time.
 #[derive(Debug, Default)]
 pub struct AofState {
     download: tokio::sync::Mutex<()>,
     info: Mutex<DownloadInfo>,
+    jobs: Mutex<HashMap<(String, u32), AdjustProgress>>,
+    compute: Arc<Mutex<()>>,
 }
 
 impl AofState {
@@ -511,6 +531,440 @@ pub async fn aof_set_settings<R: Runtime>(
     settings
         .update(move |s| s.aof = next)
         .map(|saved| saved.aof)
+}
+
+// ------------------------------------------------ the pool, adjustments --
+
+/// The window event of an adjustment job: its progress, and its end.
+pub const ADJUST_EVENT: &str = "aof-adjust";
+
+/// `aof_results.kind` of the adjustments.
+pub const ADJUST_KIND: &str = "adjust";
+
+/// The table sizes with tables: heads-up has none.
+fn table_size(players: u32) -> Result<u32, String> {
+    if matches!(players, 3 | 4) {
+        Ok(players)
+    } else {
+        Err(format!("{players} players: the tables are 4-max and 3-max"))
+    }
+}
+
+/// The table set kept for a stake and size whose tier (rakeback) is nearest
+/// Settings' tier, then the newest ([`rail_aof::pool::choose_table`]),
+/// read; `None` without one.
+fn table_for(
+    reader: &rail_store::Reader,
+    settings: &AofSettings,
+    stake: &str,
+    players: u32,
+) -> Result<Option<(AofTableDoc, EqTable)>, String> {
+    let docs = reader.aof_table_docs(stake, players).map_err(text)?;
+    let stakes = GgStakes::bundled();
+    let tier = stakes
+        .tier(&settings.tier)
+        .or_else(|| stakes.tier(rail_aof::stakes::DEFAULT_TIER));
+    let rakeback = tier.map_or(0.0, |tier| stakes.rakeback_share(tier));
+    let candidates: Vec<(Option<f64>, i64, &str)> = docs
+        .iter()
+        .map(|doc| {
+            (
+                EqTable::rakeback_pct(&doc.data),
+                doc.updated_at,
+                doc.id.as_str(),
+            )
+        })
+        .collect();
+    let Some(index) = rail_aof::pool::choose_table(&candidates, rakeback) else {
+        return Ok(None);
+    };
+    let doc = docs.into_iter().nth(index).ok_or("no table")?;
+    let table = EqTable::from_json(&doc.data).map_err(|error| format!("{}: {error}", doc.id))?;
+    Ok(Some((doc, table)))
+}
+
+/// What a cached answer was computed against: the table's id and version.
+fn table_version(doc: &AofTableDoc) -> String {
+    format!("{}@{}", doc.id, doc.updated_at)
+}
+
+/// The pool at one stake and table size.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoolDto {
+    /// The stake key (`0.5/1 USD`).
+    pub stake: String,
+    #[serde(flatten)]
+    pub report: PoolReport,
+}
+
+/// The pool we play against at a stake (its key) and table size (4 or 3):
+/// frequencies per spot against our table, the ranges, the shown hands,
+/// the overall style and the type mix (counts only).
+#[tauri::command]
+pub async fn aof_pool<R: Runtime>(
+    app: AppHandle<R>,
+    settings: State<'_, SettingsState>,
+    stake: String,
+    players: u32,
+) -> Result<PoolDto, String> {
+    admin(&app)?;
+    let players = table_size(players)?;
+    let settings = settings.get().aof;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = handle
+            .try_state::<StoreState>()
+            .ok_or_else(|| "the store is not open".to_owned())?;
+        let reader = open(&store)?.reader();
+        let decisions = reader.aof_pool_decisions(&stake, players).map_err(text)?;
+        let table = table_for(reader, &settings, &stake, players)?;
+        let report = rail_aof::pool::analyse(players, &decisions, table.as_ref().map(|(_, t)| t))?;
+        Ok(PoolDto { stake, report })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// An adjustment job's progress: runs done of all, and whether it still
+/// waits for another job to finish.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdjustProgress {
+    pub done: usize,
+    pub total: usize,
+    pub queued: bool,
+}
+
+/// What an adjustment is computed from and how, kept with it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdjustResult {
+    /// The stake key; the table size is the adjustment's own `players`.
+    pub stake: String,
+    pub table: TableRef,
+    pub table_version: String,
+    pub data_mark: String,
+    /// The pool's model: the overall factors and each spot's share
+    /// ([`rail_aof::pool::Spot::model`]).
+    pub jam_factor: Option<f64>,
+    pub call_factor: Option<f64>,
+    pub model: Vec<ModelSpot>,
+    pub threads: usize,
+    pub millis: u64,
+    #[serde(flatten)]
+    pub adjustment: Adjustment,
+}
+
+/// One spot of the pool's model.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSpot {
+    pub id: String,
+    pub n: u64,
+    pub share: Option<f64>,
+    pub from: Option<&'static str>,
+}
+
+/// The answer of [`aof_adjust`].
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum AdjustAnswer {
+    /// The cached result is up to date ([`AdjustResult`] as JSON).
+    #[serde(rename_all = "camelCase")]
+    Ready {
+        result: serde_json::Value,
+        computed_at: i64,
+    },
+    /// A job runs or waits; the result computed before, if any, meanwhile.
+    #[serde(rename_all = "camelCase")]
+    Computing {
+        progress: AdjustProgress,
+        previous: Option<serde_json::Value>,
+    },
+    /// The stake has no table at that size.
+    NoTable,
+}
+
+/// One message of [`ADJUST_EVENT`].
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AdjustEvent {
+    stake: String,
+    players: u32,
+    #[serde(flatten)]
+    progress: AdjustProgress,
+    finished: bool,
+    error: Option<String>,
+}
+
+/// The rayon workers of a job: every core but one, at most eight.
+pub fn adjust_threads() -> usize {
+    std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .saturating_sub(1)
+        .clamp(1, 8)
+}
+
+/// Our best response to the pool at a stake and table size, and to one
+/// type in one seat: the cached result when the hands and the table are as
+/// they were, else the job's progress (the job started if none runs).
+#[tauri::command]
+pub async fn aof_adjust<R: Runtime>(
+    app: AppHandle<R>,
+    settings: State<'_, SettingsState>,
+    stake: String,
+    players: u32,
+) -> Result<AdjustAnswer, String> {
+    admin(&app)?;
+    let players = table_size(players)?;
+    let settings = settings.get().aof;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = handle
+            .try_state::<StoreState>()
+            .ok_or_else(|| "the store is not open".to_owned())?;
+        let reader = open(&store)?.reader();
+        let Some((doc, _)) = table_for(reader, &settings, &stake, players)? else {
+            return Ok(AdjustAnswer::NoTable);
+        };
+        let mark = reader.aof_data_mark(&stake, players).map_err(text)?;
+        let cached = reader
+            .aof_result(ADJUST_KIND, &stake, players)
+            .map_err(text)?;
+        let parse = |row: &AofResultRow| serde_json::from_str::<serde_json::Value>(&row.result);
+        if let Some(row) = &cached
+            && row.data_mark == mark
+            && row.table_version == table_version(&doc)
+            && let Ok(result) = parse(row)
+        {
+            return Ok(AdjustAnswer::Ready {
+                result,
+                computed_at: row.computed_at,
+            });
+        }
+        let previous = cached.as_ref().and_then(|row| parse(row).ok());
+        let state = handle
+            .try_state::<AofState>()
+            .ok_or_else(|| UNAVAILABLE.to_owned())?;
+        let key = (stake.clone(), players);
+        let mut jobs = state.jobs.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(progress) = jobs.get(&key) {
+            return Ok(AdjustAnswer::Computing {
+                progress: *progress,
+                previous,
+            });
+        }
+        let progress = AdjustProgress {
+            done: 0,
+            total: rail_aof::adjust::steps(
+                usize::try_from(players).unwrap_or(4),
+                rail_aof::pool::fish_types().len(),
+            ),
+            queued: true,
+        };
+        jobs.insert(key, progress);
+        drop(jobs);
+        start_adjust(&handle, stake, players, progress)?;
+        Ok(AdjustAnswer::Computing { progress, previous })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Clears a job's entry when its thread ends, however it ends, and tells
+/// the window.
+struct JobGuard<R: Runtime> {
+    app: AppHandle<R>,
+    stake: String,
+    players: u32,
+    progress: AdjustProgress,
+    error: Option<String>,
+}
+
+impl<R: Runtime> Drop for JobGuard<R> {
+    fn drop(&mut self) {
+        if let Some(state) = self.app.try_state::<AofState>() {
+            state
+                .jobs
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&(self.stake.clone(), self.players));
+        }
+        let event = AdjustEvent {
+            stake: self.stake.clone(),
+            players: self.players,
+            progress: self.progress,
+            finished: true,
+            error: self.error.take(),
+        };
+        if let Err(error) = self.app.emit(ADJUST_EVENT, event) {
+            log::debug!("{ADJUST_EVENT}: {error}");
+        }
+    }
+}
+
+fn start_adjust<R: Runtime>(
+    app: &AppHandle<R>,
+    stake: String,
+    players: u32,
+    progress: AdjustProgress,
+) -> Result<(), String> {
+    let mut guard = JobGuard {
+        app: app.clone(),
+        stake,
+        players,
+        progress,
+        // Until it ends well.
+        error: Some("the adjustment stopped".to_owned()),
+    };
+    let spawned = std::thread::Builder::new()
+        .name("aof-adjust".into())
+        .spawn(move || {
+            let compute = guard
+                .app
+                .try_state::<AofState>()
+                .map(|state| Arc::clone(&state.compute));
+            let one = compute
+                .as_ref()
+                .map(|lock| lock.lock().unwrap_or_else(PoisonError::into_inner));
+            let started = Instant::now();
+            let outcome = run_adjust(&mut guard);
+            match &outcome {
+                Ok(()) => log::info!(
+                    "AoF adjust {} {}-max: {} ms",
+                    guard.stake,
+                    guard.players,
+                    started.elapsed().as_millis()
+                ),
+                Err(error) => log::warn!(
+                    "AoF adjust {} {}-max failed: {error}",
+                    guard.stake,
+                    guard.players
+                ),
+            }
+            guard.error = outcome.err();
+            // The next job may start before the window hears this one ended.
+            drop(one);
+            drop(guard);
+        });
+    spawned.map(drop).map_err(|error| error.to_string())
+}
+
+/// A job's progress into its entry and to the window.
+fn tell_progress<R: Runtime>(
+    app: &AppHandle<R>,
+    stake: &str,
+    players: u32,
+    progress: AdjustProgress,
+) {
+    if let Some(state) = app.try_state::<AofState>() {
+        state
+            .jobs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((stake.to_owned(), players), progress);
+    }
+    let event = AdjustEvent {
+        stake: stake.to_owned(),
+        players,
+        progress,
+        finished: false,
+        error: None,
+    };
+    if let Err(error) = app.emit(ADJUST_EVENT, event) {
+        log::debug!("{ADJUST_EVENT}: {error}");
+    }
+}
+
+/// One job: the pool fitted, the adjustments computed, the result kept.
+fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>) -> Result<(), String> {
+    let app = guard.app.clone();
+    let (stake, players) = (guard.stake.clone(), guard.players);
+    let settings = app
+        .try_state::<SettingsState>()
+        .ok_or_else(|| UNAVAILABLE.to_owned())?
+        .get()
+        .aof;
+    let store = app
+        .try_state::<StoreState>()
+        .ok_or_else(|| "the store is not open".to_owned())?;
+    let store = open(&store)?;
+    let reader = store.reader();
+    // The mark before the hands are read: hands that arrive meanwhile make
+    // the kept result out of date.
+    let data_mark = reader.aof_data_mark(&stake, players).map_err(text)?;
+    let decisions = reader.aof_pool_decisions(&stake, players).map_err(text)?;
+    let (doc, table) = table_for(reader, &settings, &stake, players)?.ok_or("noTable")?;
+    let report = rail_aof::pool::analyse(players, &decisions, Some(&table))?;
+    let pool = rail_aof::pool::pool_profile(&table, &report);
+    let game = Game::new(table.game.clone())?;
+    let threads = adjust_threads();
+    let workers = rail_aof::solver::pool(threads)?;
+    let opts = AdjustOptions::new(DEFAULT_DEALS, threads);
+    guard.progress.queued = false;
+    tell_progress(&app, &stake, players, guard.progress);
+    let started = Instant::now();
+    let adjustment = {
+        let mut progress = |done: usize, total: usize| {
+            guard.progress = AdjustProgress {
+                done,
+                total,
+                queued: false,
+            };
+            tell_progress(&app, &stake, players, guard.progress);
+        };
+        rail_aof::adjust::adjust(
+            &game,
+            &table,
+            &pool,
+            &rail_aof::pool::fish_types(),
+            &opts,
+            &workers,
+            &mut progress,
+        )?
+    };
+    let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let result = AdjustResult {
+        stake: stake.clone(),
+        table: TableRef {
+            id: table.id.clone(),
+            label: table.label.clone(),
+        },
+        table_version: table_version(&doc),
+        data_mark: data_mark.clone(),
+        jam_factor: report.first_in.factor,
+        call_factor: report.vs_jam.factor,
+        model: report
+            .spots
+            .iter()
+            .map(|spot| ModelSpot {
+                id: spot.id.clone(),
+                n: spot.n,
+                share: spot.model,
+                from: spot.model_from,
+            })
+            .collect(),
+        threads,
+        millis,
+        adjustment,
+    };
+    let json = serde_json::to_string(&result).map_err(|error| error.to_string())?;
+    store
+        .writer()
+        .map_err(text)?
+        .aof_store_result(
+            ADJUST_KIND,
+            &stake,
+            players,
+            AofResultRow {
+                data_mark,
+                table_version: table_version(&doc),
+                result: json,
+                computed_at: rail_store::time::now_ms(),
+            },
+        )
+        .map_err(text)
 }
 
 #[cfg(test)]
