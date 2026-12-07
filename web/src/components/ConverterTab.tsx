@@ -197,6 +197,7 @@ function toSaveState(progress: SaveProgress | null, pausedMessage: string | null
     status,
     inserted: progress.inserted,
     duplicates: progress.duplicates,
+    aof: progress.aof,
     total: progress.received,
     done: progress.sent,
     errors: progress.state === "paused" && pausedMessage
@@ -801,7 +802,7 @@ export function ConverterTab({ onHandsSaved, onOpenHand, onReplay, replay }: Con
     if (!upload || upload.state === "cancelled") {
       return null;
     }
-    return t.saveLive(upload.inserted, upload.duplicates, upload.refused);
+    return t.saveLive(upload.inserted, upload.duplicates, upload.refused, upload.aof);
   })();
 
   const saveStatus = (() => {
@@ -954,7 +955,7 @@ export function ConverterTab({ onHandsSaved, onOpenHand, onReplay, replay }: Con
               {t.resumeNotice(
                 new Date(resumable.updatedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }),
                 resumable.counts.sourcesDone,
-                resumable.counts.inserted + resumable.counts.duplicates,
+                resumable.counts.inserted + resumable.counts.duplicates + (resumable.counts.aof ?? 0),
               )}
             </span>
             <span className="conv-signin__actions">

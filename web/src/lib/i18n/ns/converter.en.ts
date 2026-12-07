@@ -73,10 +73,16 @@ export const converterEn = {
     progressBulk: (handsDone: number, files: number, read: string, total: string, percent: number) =>
       `${num(handsDone)} ${hands(handsDone)} converted · ${num(files)} ${files === 1 ? "file" : "files"} · ${read} of ${total} (${percent}%)`,
     /** The save while it runs. */
-    saveLive: (inserted: number, duplicates: number, refused: number) =>
-      `${num(inserted)} saved to your library${duplicates ? ` · ${num(duplicates)} already there` : ""}${
-        refused ? ` · ${num(refused)} refused` : ""
-      }`,
+    /** `aof`: new GG All-in or Fold hands, kept for that tab only (docs/AOF-SYNC.md S3). */
+    saveLive: (inserted: number, duplicates: number, refused: number, aof: number) =>
+      [
+        inserted || !aof ? `${num(inserted)} saved to your library` : "",
+        aof ? `${num(aof)} All-in or Fold` : "",
+        duplicates ? `${num(duplicates)} already there` : "",
+        refused ? `${num(refused)} refused` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     saveRetrying: (seconds: number) => `Connection trouble — trying again in ${num(seconds)} s.`,
     saveWaitingBudget: (time: string) =>
       `This account's upload budget is used up for a few minutes — continuing at ${time}.`,
@@ -119,8 +125,14 @@ export const converterEn = {
     savingOffBuild: "Saving is off in this build — download the file to keep your hands.",
     savingSwitchedOff: "Saving is switched off. Your hands stay in this tab only.",
     savingProgress: (done: number, total: number) => `Saving to your library… ${num(done)} of ${num(total)}`,
-    savedLine: (inserted: number, duplicates: number) =>
-      `${num(inserted)} saved to your library${duplicates ? `, ${num(duplicates)} already there` : ""}.`,
+    savedLine: (inserted: number, duplicates: number, aof: number) =>
+      `${[
+        inserted || !aof ? `${num(inserted)} saved to your library` : "",
+        aof ? `${num(aof)} All-in or Fold` : "",
+        duplicates ? `${num(duplicates)} already there` : "",
+      ]
+        .filter(Boolean)
+        .join(", ")}.`,
     saveError: "Some hands could not be saved. Your converted file is still complete.",
     downloadAll: "Download all",
     /** Name of the combined download; `stamp` is the local date, YYYY-MM-DD. */
@@ -135,6 +147,7 @@ export const converterEn = {
     statFiles: (total: number) => `of ${num(total)} ${total === 1 ? "file" : "files"}`,
     statSaved: "saved",
     statDuplicates: "already in your library",
+    statAof: "All-in or Fold",
     statFailed: "not converted",
     sitesDetected: "Sites detected",
     handsChip: (count: number) => `${num(count)} ${hands(count)}`,

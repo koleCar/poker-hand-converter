@@ -27,6 +27,9 @@ import {
 } from "../../web/src/lib/db/upload";
 import type { ConversionFailure } from "../../web/src/lib/phf/detect";
 import type { PhfHand } from "../../web/src/lib/phf/types";
+import { isAofHandKey } from "../../web/src/lib/db/aofKey";
+import { converterEn } from "../../web/src/lib/i18n/ns/converter.en";
+import { converterHr } from "../../web/src/lib/i18n/ns/converter.hr";
 
 /* ------------------------------------------------------------- fixtures - */
 
@@ -35,6 +38,19 @@ function hand(id: string): PhfHand {
     schema: "phf/1",
     meta: { siteId: "weplay", siteName: "WePlay", handId: id, handKey: id, rawText: `Weplay Hand #${id}\nthe original text` },
   } as unknown as PhfHand;
+}
+
+/** A GG All-in or Fold hand (`ggpoker:AF<n>`). */
+function aofHand(n: number): PhfHand {
+  return {
+    schema: "phf/1",
+    meta: { siteId: "ggpoker", siteName: "GGPoker", handId: `AF${n}`, handKey: `AF${n}`, rawText: `Poker Hand #AF${n}: the original text` },
+  } as unknown as PhfHand;
+}
+
+/** One batch of `hands` for a source. */
+function batchOf(key: string, index: number, hands: PhfHand[]): StreamBatch {
+  return { sourceId: key, key, index, last: false, hands, failures: [], done: hands.length, total: hands.length };
 }
 
 function failure(id: string): ConversionFailure {
@@ -59,14 +75,48 @@ function deferred() {
   return { promise, resolve };
 }
 
-/** An `ingest_hands` that behaves like the real one, with scripted failures. */
+/**
+ * An `ingest_hands` that behaves like the real one, with scripted failures,
+ * and an `aof_hands_put` (AoF S3) with its own table. An AoF row sent to
+ * `ingest_hands` is diverted there and answered as a duplicate, as the
+ * server's trigger does; a non-AoF row sent to `aof_hands_put` is `not-aof`.
+ */
 function fakeServer() {
   const stored = new Map<string, IngestRow>();
+  const aofStored = new Map<string, IngestRow>();
   const calls: IngestRow[][] = [];
+  const aofCalls: IngestRow[][] = [];
   const failures: Array<UploadError | null> = [];
   let registered = 0;
   let gate: Promise<void> | null = null;
   const recorded: ConversionFailure[][] = [];
+  const answer = (rows: IngestRow[], aofCall: boolean) => {
+    const report = { received: rows.length, inserted: 0, duplicates: 0, rejected: 0, rows: [] as Array<{ handKey: string; status: "inserted" | "duplicate" | "rejected"; reason?: string }> };
+    for (const row of rows) {
+      const phf = row.phf as { meta: { rawText: string; handKey: string } };
+      const aofRow = isAofHandKey(row.hand_key);
+      const table = aofRow ? aofStored : stored;
+      if (phf.meta.rawText !== "") {
+        report.rejected += 1;
+        report.rows.push({ handKey: row.hand_key, status: "rejected", reason: "raw-text" });
+      } else if (phf.meta.handKey.startsWith("bad")) {
+        report.rejected += 1;
+        report.rows.push({ handKey: row.hand_key, status: "rejected", reason: "invalid" });
+      } else if (aofCall && !aofRow) {
+        report.rejected += 1;
+        report.rows.push({ handKey: row.hand_key, status: "rejected", reason: "not-aof" });
+      } else if (table.has(row.hand_key) || (aofRow && !aofCall)) {
+        table.set(row.hand_key, table.get(row.hand_key) ?? row);
+        report.duplicates += 1;
+        report.rows.push({ handKey: row.hand_key, status: "duplicate" });
+      } else {
+        table.set(row.hand_key, row);
+        report.inserted += 1;
+        report.rows.push({ handKey: row.hand_key, status: "inserted" });
+      }
+    }
+    return report;
+  };
   const api: UploadApi = {
     userId: async () => "user-1",
     registerWebSource: async () => {
@@ -78,25 +128,14 @@ function fakeServer() {
       const scripted = failures.shift();
       if (scripted) throw scripted;
       calls.push(rows);
-      const report = { received: rows.length, inserted: 0, duplicates: 0, rejected: 0, rows: [] as Array<{ handKey: string; status: "inserted" | "duplicate" | "rejected"; reason?: string }> };
-      for (const row of rows) {
-        const phf = row.phf as { meta: { rawText: string; handKey: string } };
-        if (phf.meta.rawText !== "") {
-          report.rejected += 1;
-          report.rows.push({ handKey: row.hand_key, status: "rejected", reason: "raw-text" });
-        } else if (phf.meta.handKey.startsWith("bad")) {
-          report.rejected += 1;
-          report.rows.push({ handKey: row.hand_key, status: "rejected", reason: "invalid" });
-        } else if (stored.has(row.hand_key)) {
-          report.duplicates += 1;
-          report.rows.push({ handKey: row.hand_key, status: "duplicate" });
-        } else {
-          stored.set(row.hand_key, row);
-          report.inserted += 1;
-          report.rows.push({ handKey: row.hand_key, status: "inserted" });
-        }
-      }
-      return report;
+      return answer(rows, false);
+    },
+    aofPut: async (rows) => {
+      if (gate) await gate;
+      const scripted = failures.shift();
+      if (scripted) throw scripted;
+      aofCalls.push(rows);
+      return answer(rows, true);
     },
     recordFailures: async (batch) => {
       recorded.push(batch);
@@ -106,7 +145,9 @@ function fakeServer() {
   return {
     api,
     stored,
+    aofStored,
     calls,
+    aofCalls,
     failures,
     recorded,
     registered: () => registered,
@@ -344,6 +385,91 @@ describe("resuming an upload", () => {
   });
 });
 
+/* ------------------------------------------------------ All-in or Fold - */
+
+describe("All-in or Fold hands (docs/AOF-SYNC.md S3)", () => {
+  it("knows an AoF key the way the server's aof_key_of does", () => {
+    for (const key of ["ggpoker:AF1", "ggpoker:AF20231207123", "standard:AF42", " ggpoker:AF7 "]) {
+      expect(isAofHandKey(key), key).toBe(true);
+    }
+    for (const key of ["ggpoker:RC1", "ggpoker:HD1", "weplay:AF1", "ggpoker:AF", "ggpoker:AF12x", "ggpoker:af1", "GGPOKER:AF1", "ggpoker:AF1:2"]) {
+      expect(isAofHandKey(key), key).toBe(false);
+    }
+  });
+
+  it("sends them with aof_hands_put, never with ingest_hands, one kind per call, and counts them apart", async () => {
+    const server = fakeServer();
+    const { saver } = saverFor(server, { maxHandsPerCall: 50 });
+    saver.addBatch(batchOf("k1", 0, [hand("a"), hand("b"), aofHand(1), aofHand(2), hand("c")]));
+    saver.addBatch(batchOf("k2", 0, [aofHand(3), aofHand(2)]));
+    saver.endSource("k1");
+    saver.endSource("k2");
+    saver.close();
+    const done = await saver.idle();
+    expect(done).toMatchObject({ state: "done", inserted: 3, aof: 3, duplicates: 1, refused: 0, sent: 7 });
+    expect(server.calls.flat().some((row) => isAofHandKey(row.hand_key))).toBe(false);
+    expect(server.aofCalls.map((call) => call.map((row) => row.hand_key))).toEqual([
+      ["ggpoker:AF1", "ggpoker:AF2"],
+      ["ggpoker:AF3", "ggpoker:AF2"],
+    ]);
+    expect(server.calls.map((call) => call.map((row) => row.hand_key))).toEqual([["weplay:a", "weplay:b"], ["weplay:c"]]);
+    // As `ingest_hands` takes them: no original text.
+    expect(server.aofCalls.flat().every((row) => (row.phf as PhfHand).meta.rawText === "")).toBe(true);
+    expect([...server.aofStored.keys()].sort()).toEqual(["ggpoker:AF1", "ggpoker:AF2", "ggpoker:AF3"]);
+    expect(server.stored.size).toBe(3);
+  });
+
+  it("an AoF-only file registers no web source, and a re-upload is already there, not refused", async () => {
+    const server = fakeServer();
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const { saver, store, manifest } = saverFor(server);
+      saver.addBatch(batchOf("k1", 0, [aofHand(1), aofHand(2), aofHand(3)]));
+      saver.endSource("k1");
+      saver.close();
+      const done = await saver.idle();
+      expect([done.inserted, done.aof, done.duplicates, done.refused]).toEqual(attempt === 0 ? [0, 3, 0, 0] : [0, 0, 3, 0]);
+      expect(manifest.counts).toMatchObject(attempt === 0 ? { aof: 3, inserted: 0 } : { aof: 0, duplicates: 3 });
+      expect(await store.latest("user-1")).toBeNull();
+    }
+    expect(server.registered()).toBe(0);
+    expect(server.calls).toEqual([]);
+  });
+
+  it("is not cut to the Free cap's room, and a resumed upload keeps the AoF count", async () => {
+    const server = fakeServer();
+    const store = memoryManifestStore();
+    const manifest = newManifest("user-1", [{ path: "aof.zip", size: 10 }], "upload-aof");
+    manifest.counts = { inserted: 0, duplicates: 0, aof: 4, refused: 0, sourcesDone: 0 };
+    const { saver } = saverFor(server, { store, manifest, initialRoom: 1, maxHandsPerCall: 50 });
+    saver.addBatch(batchOf("k1", 0, [aofHand(1), aofHand(2), aofHand(3), hand("a"), hand("b")]));
+    saver.close();
+    const done = await saver.idle();
+    expect(server.aofCalls.map((call) => call.length)).toEqual([3]);
+    expect(server.calls.map((call) => call.length)).toEqual([1, 1]);
+    expect(done).toMatchObject({ aof: 7, inserted: 2 });
+  });
+
+  it("the upload page's counts say how many went to All-in or Fold", () => {
+    const en = converterEn;
+    expect(en.batch.saveLive(0, 0, 0, 12)).toBe("12 All-in or Fold");
+    expect(en.batch.saveLive(5, 2, 1, 12)).toBe("5 saved to your library · 12 All-in or Fold · 2 already there · 1 refused");
+    expect(en.batch.saveLive(5, 0, 0, 0)).toBe("5 saved to your library");
+    expect(en.batch.saveLive(0, 3, 0, 0)).toBe("0 saved to your library · 3 already there");
+    expect(en.results.savedLine(0, 3, 12)).toBe("12 All-in or Fold, 3 already there.");
+    expect(converterHr.batch.saveLive(0, 0, 0, 12)).toBe("12 All-in or Fold");
+    expect(converterHr.results.savedLine(2, 0, 1)).toBe("2 spremljene u tvoju biblioteku, 1 All-in or Fold.");
+  });
+
+  it("a plan refusal of an AoF call pauses with `plan`, its rows still queued", async () => {
+    const server = fakeServer();
+    server.failures.push(new UploadError("plan", "aof_hands_put: no", null));
+    const { saver } = saverFor(server);
+    saver.addBatch(batchOf("k1", 0, [aofHand(1), aofHand(2)]));
+    saver.close();
+    expect(await saver.idle()).toMatchObject({ state: "paused", pauseReason: "plan", queued: 2, refused: 0, aof: 0 });
+  });
+});
+
 
 
 /* ------------------------------------------------------------ the calls - */
@@ -386,6 +512,16 @@ describe("the calls and their failures", () => {
     expect(await api.ingest("src-9", [ingestRowOf(hand("1"))])).toEqual(report);
     expect(rpcCalls.map(([fn]) => fn)).toEqual(["register_web_hand_source", "ingest_hands"]);
     expect(rpcCalls[1][1]).toMatchObject({ p_source: "src-9" });
+  });
+
+  it("sends All-in or Fold rows to aof_hands_put as uploads and reads the same report", async () => {
+    const report = { received: 1, inserted: 0, duplicates: 1, rejected: 0, rows: [{ handKey: "ggpoker:AF1", status: "duplicate" }] };
+    const { api, rpcCalls } = fakeClient({ rpc: () => ({ data: report, error: null, status: 200 }) });
+    const rows = [ingestRowOf(aofHand(1))];
+    expect(await api.aofPut(rows)).toEqual(report);
+    expect(rpcCalls).toEqual([["aof_hands_put", { p_rows: rows, p_origin: "upload" }]]);
+    const failing = fakeClient({ rpc: () => ({ data: null, error: { code: "42501", message: "You must be signed in" }, status: 401 }) });
+    await expect(failing.api.aofPut(rows)).rejects.toMatchObject({ kind: "signed-out" });
   });
 
   it("turns errors and dropped connections into the right kind", async () => {

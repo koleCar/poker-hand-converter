@@ -23,6 +23,11 @@
  * 20270609090000): the PHF-only shape of a desktop row, written from the web.
  * Insert-only as everywhere: `on conflict (owner_id, hand_key) do nothing`, so
  * a repeat of the same file inserts nothing and is counted as duplicates.
+ *
+ * GG All-in or Fold hands (`isAofHandKey`) go through `aof_hands_put` with
+ * origin `upload` instead (docs/AOF-SYNC.md S3): the same rows and answer,
+ * stored in `public.aof_hands`, so Hands, Reports and the pool never see
+ * them. The trigger on `hands` that diverts them is only the safety net.
  */
 
 import { planRefusalOf, type PlanRefusal } from "../entitlements/planRefusal";
@@ -124,6 +129,8 @@ export interface UploadApi {
   /** The account's web hand source (created on first use). */
   registerWebSource(): Promise<string>;
   ingest(source: string, rows: IngestRow[]): Promise<IngestReport>;
+  /** (AoF S3) All-in or Fold hands: `aof_hands_put(rows, 'upload')`, answered like `ingest`. */
+  aofPut(rows: IngestRow[]): Promise<IngestReport>;
   /** Best effort: the failure corpus (`record_conversion_failures`). */
   recordFailures(failures: ConversionFailure[]): Promise<{ created: number; updated: number }>;
 }
@@ -154,6 +161,30 @@ function rpcError(fn: string, error: RpcFailure, status: number | undefined): Up
 
 /** {@link UploadApi} over a Supabase client (the tab's own; never a service key). */
 export function createUploadApi(client: UploadClient): UploadApi {
+  /** `ingest_hands` or `aof_hands_put`: the same answer. */
+  async function call(fn: string, args: Record<string, unknown>, sent: number): Promise<IngestReport> {
+    let response;
+    try {
+      response = await client.rpc(fn, args);
+    } catch (error) {
+      throw new UploadError("transient", error instanceof Error ? error.message : String(error));
+    }
+    if (response.error) {
+      throw rpcError(fn, response.error, response.status);
+    }
+    const report = response.data as Partial<IngestReport> | null;
+    if (!report || !Array.isArray(report.rows)) {
+      throw new UploadError("transient", `${fn}: unreadable answer`);
+    }
+    return {
+      received: report.received ?? sent,
+      inserted: report.inserted ?? 0,
+      duplicates: report.duplicates ?? 0,
+      rejected: report.rejected ?? 0,
+      rows: report.rows,
+    };
+  }
+
   return {
     async userId() {
       const { data } = await client.auth.getSession();
@@ -177,26 +208,11 @@ export function createUploadApi(client: UploadClient): UploadApi {
     },
 
     async ingest(source, rows) {
-      let response;
-      try {
-        response = await client.rpc("ingest_hands", { p_source: source, p_rows: rows });
-      } catch (error) {
-        throw new UploadError("transient", error instanceof Error ? error.message : String(error));
-      }
-      if (response.error) {
-        throw rpcError("ingest_hands", response.error, response.status);
-      }
-      const report = response.data as Partial<IngestReport> | null;
-      if (!report || !Array.isArray(report.rows)) {
-        throw new UploadError("transient", "ingest_hands: unreadable answer");
-      }
-      return {
-        received: report.received ?? rows.length,
-        inserted: report.inserted ?? 0,
-        duplicates: report.duplicates ?? 0,
-        rejected: report.rejected ?? 0,
-        rows: report.rows,
-      };
+      return call("ingest_hands", { p_source: source, p_rows: rows }, rows.length);
+    },
+
+    async aofPut(rows) {
+      return call("aof_hands_put", { p_rows: rows, p_origin: "upload" }, rows.length);
     },
 
     async recordFailures(failures) {
