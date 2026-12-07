@@ -61,6 +61,12 @@ export const paths = {
    * mode, its settings and, for "Practise this", a finding's spot keys.
    */
   trainer: (query?: string) => (query ? `/trainer?${query}` : "/trainer"),
+  /**
+   * All-in or Fold (docs/AOF-SYNC.md S4): the desktop app's section of the
+   * same name - the equilibrium tables, then the tracker's Pool, Adjust and
+   * Me over the account's AoF hands. Private; AoF access only.
+   */
+  aof: () => "/aof",
   /** The study plan (phase A8b): this week's focus and its checklist, reached from the Trainer. Private. */
   trainerPlan: () => "/trainer/plan",
   /**
