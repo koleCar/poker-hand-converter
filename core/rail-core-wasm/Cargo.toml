@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 rail-core = { path = "../rail-core" }
+# The All-in or Fold tracker's answers (docs/AOF-SYNC.md S4), as the app gives them.
+rail-aof = { path = "../rail-aof" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.0"

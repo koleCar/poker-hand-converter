@@ -155,3 +155,33 @@ export function railCore(raw: RailCoreWasm): RailCore {
     formats: () => JSON.parse(raw.formats()) as { convert: string; phf: string },
   };
 }
+
+// ------------------------------------------------------ All-in or Fold --
+
+/**
+ * The tracker's hands and answers (`AofHands`, `src/aof.rs`; docs/AOF-SYNC.md
+ * S4): JSON text in and out, the shapes the desktop app's `aof_*` commands
+ * answer (`@rail/ui/aof/tracker/types`).
+ */
+export interface AofHandsWasm {
+  /** Add `aofFacts`' JSON; how many hands are held. */
+  add(facts: string): number;
+  clear(): void;
+  readonly size: number;
+  stakeCounts(): string;
+  pool(ask: string): string;
+  /** On this thread: `progress(done, total)` after each run, `stop()` asked between waves of deals. */
+  adjust(ask: string, progress: (done: number, total: number) => void, stop: () => boolean): string;
+  me(ask: string): string;
+  spot(ask: string): string;
+  free(): void;
+}
+
+/** The raw All-in or Fold exports. */
+export interface RailCoreAofWasm {
+  /** A JSON array of PHF hands to each one's facts (`null`: not an AoF hand). */
+  aofFacts(phfs: string): string;
+  aofConfig(): string;
+  aofAdjustSteps(players: number): number;
+  AofHands: new () => AofHandsWasm;
+}

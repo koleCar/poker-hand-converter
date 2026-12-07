@@ -16,6 +16,10 @@ name = "aof"
 path = "src/main.rs"
 
 [dependencies]
+# `ln` and `exp` of the pool's fits (`pool.rs`): the same bits natively and
+# in WebAssembly, where the platform's libm is not there (docs/AOF-SYNC.md S4:
+# the web gives the app's numbers). Pure Rust, no dependencies.
+libm = "=0.2.16"
 # The reference evaluator: the fast one here is built from it and tested
 # against it, and the jackpot conditions read hand categories through it.
 rail-core = { path = "../rail-core" }

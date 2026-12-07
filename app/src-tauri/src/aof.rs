@@ -34,7 +34,8 @@
 //!   millions of deals a run, so a background job on its own thread (one at
 //!   a time, a rayon pool of [`adjust_threads`] workers), cached in
 //!   `aof_results` under the hands' mark and the table's id and version and
-//!   computed again only when either changes (and when [`ADJUST_VERSION`]
+//!   computed again only when either changes (and when
+//!   [`tracker::ADJUST_VERSION`]
 //!   does). Its progress goes to the window as [`ADJUST_EVENT`]. Only the
 //!   job asked for last (one stake and table size) waits or runs: asking
 //!   for another stops it, and so do [`aof_adjust_cancel`] (the screen
@@ -57,11 +58,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use rail_aof::adjust::{AdjustOptions, Adjustment, CANCELLED, DEFAULT_DEALS, NodeEvs};
-use rail_aof::game::Game;
-use rail_aof::me::{FortuneWin, MeInput, MeReport, SizeRef};
-use rail_aof::pool::{EqTable, PoolReport, TableRef};
-use rail_aof::stakes::{GgStakes, HandRewards, Spread};
+use rail_aof::adjust::CANCELLED;
+use rail_aof::me::FortuneWin;
+use rail_aof::pool::EqTable;
+use rail_aof::stakes::{GgStakes, HandRewards};
+use rail_aof::tracker::{
+    self, AdjustResult, CachedAdjust, ConfigDto, EquityDto, MeDto, MeSizes, PoolDto, SizeInput,
+    TableDoc,
+};
 use rail_store::{
     AofFortuneRow, AofListedRow, AofResultRow, AofStakeCount, AofTableDoc, AofTableSetRow,
     DownloadedDoc, TablesStored,
@@ -86,7 +90,7 @@ pub const CHANGED_EVENT: &str = "aof-changed";
 pub const STALE_AFTER_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// The highest leaderboard value Settings takes, bb per point.
-pub const LEADERBOARD_MAX_BB_PER_POINT: f64 = 1.0;
+pub const LEADERBOARD_MAX_BB_PER_POINT: f64 = tracker::LEADERBOARD_MAX_BB_PER_POINT;
 
 /// The last download, for the window.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -271,8 +275,14 @@ fn mark_table_sets(
     groups.sort();
     groups.dedup();
     for (stake, players) in groups {
-        let docs = reader.aof_table_docs(&stake, players).map_err(text)?;
-        let used = chosen(&docs, settings).map(|index| docs[index].id.as_str());
+        let docs: Vec<TableDoc> = reader
+            .aof_table_docs(&stake, players)
+            .map_err(text)?
+            .into_iter()
+            .map(table_doc)
+            .collect();
+        let used = tracker::chosen(&docs, &tracker_settings(settings))
+            .map(|index| docs[index].id.as_str());
         for doc in &docs {
             if let Some(set) = sets.iter_mut().find(|set| set.id == doc.id) {
                 set.tier = tier_label(stakes, EqTable::rakeback_pct(&doc.data));
@@ -671,111 +681,27 @@ pub async fn aof_view_rewards<R: Runtime>(
 
 // ------------------------------------------------- stakes, tiers, settings --
 
-/// One of GG's stakes, as the tracker counts it.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StakeDto {
-    /// `nl100`.
-    pub id: String,
-    /// The stake key (`0.5/1 USD`).
-    pub key: String,
-    /// `$0.50/$1`.
-    pub label: String,
-    /// Blinds, USD.
-    pub sb: f64,
-    pub bb: f64,
-    pub stack_bb: f64,
-    /// The fixed fee per hand dealt and its parts, bb.
-    pub fee_bb: f64,
-    pub rake_bb: f64,
-    pub jackpot_fee_bb: f64,
-    pub fortune_fee_bb: f64,
-    /// The All-In Fortune per all-in action, bb.
-    pub fortune_per_all_in_bb: Spread,
-    /// The AoF Jackpot's payout, bb.
-    pub jackpot_payout_bb: f64,
-    /// The leaderboard per point before the user sets one, bb.
-    pub leaderboard_default_bb_per_point: f64,
-}
-
-/// One Ocean Rewards tier.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TierDto {
-    pub id: String,
-    pub label: String,
-    /// Of the rake part of the fee.
-    pub rakeback_share: f64,
-}
-
-/// GG's stakes and tiers (`rail_aof::stakes`), and the defaults.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AofConfigDto {
-    /// When GG's figures were read.
-    pub as_of: String,
-    pub stakes: Vec<StakeDto>,
-    pub tiers: Vec<TierDto>,
-    pub default_tier: String,
-    pub default_leaderboard_bb_per_point: f64,
-    pub max_leaderboard_bb_per_point: f64,
-}
-
 /// GG's stakes (fees, Fortune, Jackpot, leaderboard default) and the Ocean
-/// Rewards tiers (rakeback share).
+/// Rewards tiers (rakeback share): `rail_aof::tracker::config`, as the web's.
 #[tauri::command]
-pub async fn aof_config<R: Runtime>(app: AppHandle<R>) -> Result<AofConfigDto, String> {
+pub async fn aof_config<R: Runtime>(app: AppHandle<R>) -> Result<ConfigDto, String> {
     allowed(&app)?;
-    let table = GgStakes::bundled();
-    Ok(AofConfigDto {
-        as_of: table.as_of.clone(),
-        stakes: table
-            .stakes
-            .iter()
-            .map(|stake| {
-                let fortune = table.fortune_per_all_in(stake);
-                StakeDto {
-                    id: stake.id.clone(),
-                    key: stake.key(),
-                    label: stake.label.clone(),
-                    sb: stake.sb,
-                    bb: stake.bb,
-                    stack_bb: stake.stack_bb,
-                    fee_bb: stake.fee_bb(),
-                    rake_bb: stake.fees.rake_bb,
-                    jackpot_fee_bb: stake.fees.jackpot_bb,
-                    fortune_fee_bb: stake.fees.fortune_bb,
-                    fortune_per_all_in_bb: fortune,
-                    jackpot_payout_bb: stake.jackpot_payout_bb(),
-                    leaderboard_default_bb_per_point: stake.leaderboard_default_bb_per_point(),
-                }
-            })
-            .collect(),
-        tiers: table
-            .tiers
-            .iter()
-            .map(|tier| TierDto {
-                id: tier.id.clone(),
-                label: tier.label.clone(),
-                rakeback_share: table.rakeback_share(tier),
-            })
-            .collect(),
-        default_tier: rail_aof::stakes::DEFAULT_TIER.to_owned(),
-        default_leaderboard_bb_per_point: rail_aof::stakes::LEADERBOARD_DEFAULT_BB_PER_POINT,
-        max_leaderboard_bb_per_point: LEADERBOARD_MAX_BB_PER_POINT,
-    })
+    Ok(tracker::config())
+}
+
+/// Settings' tier and leaderboard value, as the tracker counts them.
+fn tracker_settings(settings: &AofSettings) -> tracker::Settings {
+    tracker::Settings {
+        tier: settings.tier.clone(),
+        leaderboard_bb_per_point: settings.leaderboard_bb_per_point,
+    }
 }
 
 /// One hand's rewards and fee at a stake (its key or id), at the tier and
 /// leaderboard value in Settings; `None` for a stake GG's table does not
 /// list. For the later steps (AT6) and the shell.
 pub fn hand_rewards(settings: &AofSettings, stake: &str) -> Option<HandRewards> {
-    let table = GgStakes::bundled();
-    let stake = table.stake_by_key(stake).or_else(|| table.stake(stake))?;
-    let tier = table
-        .tier(&settings.tier)
-        .or_else(|| table.tier(rail_aof::stakes::DEFAULT_TIER))?;
-    Some(table.hand_rewards(stake, tier, settings.leaderboard_bb_per_point))
+    tracker::hand_rewards(&tracker_settings(settings), stake)
 }
 
 /// Settings' tier and leaderboard value, checked: a known tier, a finite
@@ -832,75 +758,43 @@ pub const ADJUST_KIND: &str = "adjust";
 
 /// The table sizes with tables: heads-up has none.
 fn table_size(players: u32) -> Result<u32, String> {
-    if matches!(players, 3 | 4) {
-        Ok(players)
-    } else {
-        Err(format!("{players} players: the tables are 4-max and 3-max"))
+    tracker::table_size(players)
+}
+
+/// A kept table set as the tracker reads it.
+fn table_doc(doc: AofTableDoc) -> TableDoc {
+    TableDoc {
+        id: doc.id,
+        label: doc.label,
+        updated_at: doc.updated_at,
+        data: doc.data,
     }
 }
 
 /// The table set kept for a stake and size whose tier (rakeback) is nearest
-/// Settings' tier, then the newest ([`rail_aof::pool::choose_table`]),
-/// read; `None` without one.
+/// Settings' tier, then the newest ([`tracker::load_table`]), read; `None`
+/// without one.
 fn table_for(
     reader: &rail_store::Reader,
     settings: &AofSettings,
     stake: &str,
     players: u32,
-) -> Result<Option<(AofTableDoc, EqTable)>, String> {
+) -> Result<Option<(TableDoc, EqTable)>, String> {
     let docs = reader.aof_table_docs(stake, players).map_err(text)?;
-    let Some(index) = chosen(&docs, settings) else {
-        return Ok(None);
-    };
-    let doc = docs.into_iter().nth(index).ok_or("no table")?;
-    let table = EqTable::from_json(&doc.data).map_err(|error| format!("{}: {error}", doc.id))?;
-    Ok(Some((doc, table)))
+    tracker::load_table(
+        docs.into_iter().map(table_doc).collect(),
+        &tracker_settings(settings),
+    )
 }
 
-/// Which of a stake and size's table sets [`table_for`] uses.
-fn chosen(docs: &[AofTableDoc], settings: &AofSettings) -> Option<usize> {
-    let stakes = GgStakes::bundled();
-    let tier = stakes
-        .tier(&settings.tier)
-        .or_else(|| stakes.tier(rail_aof::stakes::DEFAULT_TIER));
-    let rakeback = tier.map_or(0.0, |tier| stakes.rakeback_share(tier));
-    let candidates: Vec<(Option<f64>, i64, &str)> = docs
-        .iter()
-        .map(|doc| {
-            (
-                EqTable::rakeback_pct(&doc.data),
-                doc.updated_at,
-                doc.id.as_str(),
-            )
-        })
-        .collect();
-    rail_aof::pool::choose_table(&candidates, rakeback)
-}
-
-/// What a cached answer was computed against: the table's id and version.
-fn table_version(doc: &AofTableDoc) -> String {
-    format!("{}@{}", doc.id, doc.updated_at)
-}
-
-/// The version of the adjustment's result: a result kept under another is
-/// computed again. 2: `pool.nodeEvs` (AT6, the EVs our decisions are judged
-/// against the pool with).
-pub const ADJUST_VERSION: u32 = 2;
-
-/// The key an adjustment is kept under in `aof_results.table_version`: the
-/// table's id and version, and [`ADJUST_VERSION`].
-fn adjust_key(doc: &AofTableDoc) -> String {
-    format!("{}#{ADJUST_VERSION}", table_version(doc))
-}
-
-/// The pool at one stake and table size.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PoolDto {
-    /// The stake key (`0.5/1 USD`).
-    pub stake: String,
-    #[serde(flatten)]
-    pub report: PoolReport,
+/// A kept adjustment as the tracker reads it.
+fn cached(row: AofResultRow) -> CachedAdjust {
+    CachedAdjust {
+        data_mark: row.data_mark,
+        table_version: row.table_version,
+        result: row.result,
+        computed_at: row.computed_at,
+    }
 }
 
 /// The pool we play against at a stake (its key) and table size (4 or 3):
@@ -924,8 +818,7 @@ pub async fn aof_pool<R: Runtime>(
         let reader = open(&store)?.reader();
         let decisions = reader.aof_pool_decisions(&stake, players).map_err(text)?;
         let table = table_for(reader, &settings, &stake, players)?;
-        let report = rail_aof::pool::analyse(players, &decisions, table.as_ref().map(|(_, t)| t))?;
-        Ok(PoolDto { stake, report })
+        tracker::pool(&stake, players, &decisions, table.as_ref().map(|(_, t)| t))
     })
     .await
     .map_err(|error| error.to_string())?
@@ -939,36 +832,6 @@ pub struct AdjustProgress {
     pub done: usize,
     pub total: usize,
     pub queued: bool,
-}
-
-/// What an adjustment is computed from and how, kept with it.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AdjustResult {
-    /// The stake key; the table size is the adjustment's own `players`.
-    pub stake: String,
-    pub table: TableRef,
-    pub table_version: String,
-    pub data_mark: String,
-    /// The pool's model: the overall factors and each spot's share
-    /// ([`rail_aof::pool::Spot::model`]).
-    pub jam_factor: Option<f64>,
-    pub call_factor: Option<f64>,
-    pub model: Vec<ModelSpot>,
-    pub threads: usize,
-    pub millis: u64,
-    #[serde(flatten)]
-    pub adjustment: Adjustment,
-}
-
-/// One spot of the pool's model.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelSpot {
-    pub id: String,
-    pub n: u64,
-    pub share: Option<f64>,
-    pub from: Option<&'static str>,
 }
 
 /// The answer of [`aof_adjust`].
@@ -1063,7 +926,7 @@ pub async fn aof_adjust<R: Runtime>(
         let parse = |row: &AofResultRow| serde_json::from_str::<serde_json::Value>(&row.result);
         if let Some(row) = &cached
             && row.data_mark == mark
-            && row.table_version == adjust_key(&doc)
+            && row.table_version == tracker::adjust_key(&doc)
             && let Ok(result) = parse(row)
         {
             return Ok(AdjustAnswer::Ready {
@@ -1086,10 +949,7 @@ pub async fn aof_adjust<R: Runtime>(
         }
         let progress = AdjustProgress {
             done: 0,
-            total: rail_aof::adjust::steps(
-                usize::try_from(players).unwrap_or(4),
-                rail_aof::pool::fish_types().len(),
-            ),
+            total: tracker::adjust_steps(players),
             queued: true,
         };
         // This job is the one wanted now: the one before stops.
@@ -1281,17 +1141,12 @@ fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>, stop: &dyn Fn() -> bool) -> R
     let data_mark = reader.aof_data_mark(&stake, players).map_err(text)?;
     let decisions = reader.aof_pool_decisions(&stake, players).map_err(text)?;
     let (doc, table) = table_for(reader, &settings, &stake, players)?.ok_or("noTable")?;
-    let report = rail_aof::pool::analyse(players, &decisions, Some(&table))?;
-    let pool = rail_aof::pool::pool_profile(&table, &report);
-    let game = Game::new(table.game.clone())?;
     let threads = adjust_threads();
-    let workers = rail_aof::solver::pool(threads)?;
-    let opts = AdjustOptions::new(DEFAULT_DEALS, threads);
     let id = guard.id;
     guard.progress.queued = false;
     tell_progress(&app, &stake, players, id, guard.progress);
     let started = Instant::now();
-    let adjustment = {
+    let mut result: AdjustResult = {
         let mut progress = |done: usize, total: usize| {
             guard.progress = AdjustProgress {
                 done,
@@ -1300,13 +1155,15 @@ fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>, stop: &dyn Fn() -> bool) -> R
             };
             tell_progress(&app, &stake, players, id, guard.progress);
         };
-        rail_aof::adjust::adjust_until(
-            &game,
+        tracker::adjust(
+            &stake,
+            players,
+            &doc,
             &table,
-            &pool,
-            &rail_aof::pool::fish_types(),
-            &opts,
-            &workers,
+            &decisions,
+            &data_mark,
+            tracker::ADJUST_DEALS,
+            threads,
             &mut progress,
             stop,
         )?
@@ -1315,31 +1172,7 @@ fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>, stop: &dyn Fn() -> bool) -> R
     if stop() {
         return Err(CANCELLED.to_owned());
     }
-    let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-    let result = AdjustResult {
-        stake: stake.clone(),
-        table: TableRef {
-            id: table.id.clone(),
-            label: table.label.clone(),
-        },
-        table_version: table_version(&doc),
-        data_mark: data_mark.clone(),
-        jam_factor: report.first_in.factor,
-        call_factor: report.vs_jam.factor,
-        model: report
-            .spots
-            .iter()
-            .map(|spot| ModelSpot {
-                id: spot.id.clone(),
-                n: spot.n,
-                share: spot.model,
-                from: spot.model_from,
-            })
-            .collect(),
-        threads,
-        millis,
-        adjustment,
-    };
+    result.millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     let json = serde_json::to_string(&result).map_err(|error| error.to_string())?;
     store
         .writer()
@@ -1350,7 +1183,7 @@ fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>, stop: &dyn Fn() -> bool) -> R
             players,
             AofResultRow {
                 data_mark,
-                table_version: adjust_key(&doc),
+                table_version: tracker::adjust_key(&doc),
                 result: json,
                 computed_at: rail_store::time::now_ms(),
             },
@@ -1360,169 +1193,42 @@ fn run_adjust<R: Runtime>(guard: &mut JobGuard<R>, stop: &dyn Fn() -> bool) -> R
 
 // ------------------------------------------------- our play and results --
 
-/// Where our decisions' judgement against the pool comes from at one size:
-/// the adjustment's EVs ([`aof_adjust`] computes and keeps them).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(tag = "state", rename_all = "camelCase")]
-pub enum PoolEvsState {
-    /// The kept adjustment is of these hands and this table.
-    #[serde(rename_all = "camelCase")]
-    Ready { computed_at: i64 },
-    /// Of this table, but hands arrived since: the judgement uses it until
-    /// [`aof_adjust`] has computed it again.
-    #[serde(rename_all = "camelCase")]
-    Stale { computed_at: i64 },
-    /// None kept for this table (or of an older version): run
-    /// [`aof_adjust`]. No judgement against the pool at this size.
-    Missing,
-    /// The stake has no table at this size.
-    NoTable,
-}
-
-/// The table and the pool's EVs one size is judged with.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MeSizeDto {
-    pub players: u32,
-    pub table: Option<TableRef>,
-    pub pool: PoolEvsState,
-}
-
-/// What the all-in EVs took.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EquityDto {
-    /// Our all-in showdowns, of them read from the cache, computed now.
-    pub hands: u64,
-    pub cached: u64,
-    pub computed: u64,
-}
-
-/// The answer of [`aof_me`].
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MeDto {
-    /// The stake key (`0.5/1 USD`), and GG's stake when it is one.
-    pub stake: String,
-    pub stake_id: Option<String>,
-    pub stake_label: Option<String>,
-    pub currency: String,
-    /// Settings' tier and leaderboard value the rewards are counted at.
-    pub tier: String,
-    /// The sizes judged (4 and 3 for every size; the one asked for).
-    pub sizes: Vec<MeSizeDto>,
-    pub equity: EquityDto,
-    #[serde(flatten)]
-    pub report: MeReport,
-}
-
-/// The kept adjustment's EVs against the pool at a stake and size, when it
-/// was computed against this table and version.
-fn pool_evs(
+/// The sizes a report judges ([`tracker::sizes_asked`]): each one's table,
+/// the kept adjustment and the hands' mark.
+fn me_sizes(
     reader: &rail_store::Reader,
+    settings: &AofSettings,
     stake: &str,
-    players: u32,
-    doc: &AofTableDoc,
-) -> Result<(PoolEvsState, Option<Vec<NodeEvs>>), String> {
-    let Some(row) = reader
-        .aof_result(ADJUST_KIND, stake, players)
-        .map_err(text)?
-        .filter(|row| row.table_version == adjust_key(doc))
-    else {
-        return Ok((PoolEvsState::Missing, None));
-    };
-    let evs = serde_json::from_str::<serde_json::Value>(&row.result)
-        .ok()
-        .and_then(|mut result| {
-            serde_json::from_value::<Vec<NodeEvs>>(result["pool"]["nodeEvs"].take()).ok()
+    players: Option<u32>,
+) -> Result<MeSizes, String> {
+    let mut inputs = Vec::new();
+    for p in tracker::sizes_asked(players) {
+        let table = table_for(reader, settings, stake, p)?;
+        let (kept, mark) = match &table {
+            Some(_) => (
+                reader
+                    .aof_result(ADJUST_KIND, stake, p)
+                    .map_err(text)?
+                    .map(cached),
+                reader.aof_data_mark(stake, p).map_err(text)?,
+            ),
+            None => (None, String::new()),
+        };
+        inputs.push(SizeInput {
+            players: p,
+            table,
+            cached: kept,
+            mark,
         });
-    let Some(evs) = evs else {
-        return Ok((PoolEvsState::Missing, None));
-    };
-    let mark = reader.aof_data_mark(stake, players).map_err(text)?;
-    let state = if row.data_mark == mark {
-        PoolEvsState::Ready {
-            computed_at: row.computed_at,
-        }
-    } else {
-        PoolEvsState::Stale {
-            computed_at: row.computed_at,
-        }
-    };
-    Ok((state, Some(evs)))
-}
-
-/// The sizes a report judges (the one asked for; 4 and 3 for every size):
-/// each one's table and the kept adjustment's EVs against the pool.
-struct MeSizes {
-    tables: Vec<(u32, Option<(AofTableDoc, EqTable)>)>,
-    states: Vec<PoolEvsState>,
-    evs: Vec<Option<Vec<NodeEvs>>>,
-}
-
-impl MeSizes {
-    fn read(
-        reader: &rail_store::Reader,
-        settings: &AofSettings,
-        stake: &str,
-        players: Option<u32>,
-    ) -> Result<Self, String> {
-        let asked: Vec<u32> = match players {
-            Some(p) if matches!(p, 3 | 4) => vec![p],
-            Some(_) => Vec::new(),
-            None => vec![4, 3],
-        };
-        let mut out = Self {
-            tables: Vec::new(),
-            states: Vec::new(),
-            evs: Vec::new(),
-        };
-        for p in asked {
-            let table = table_for(reader, settings, stake, p)?;
-            let (state, node_evs) = match &table {
-                Some((doc, _)) => pool_evs(reader, stake, p, doc)?,
-                None => (PoolEvsState::NoTable, None),
-            };
-            out.tables.push((p, table));
-            out.states.push(state);
-            out.evs.push(node_evs);
-        }
-        Ok(out)
     }
-
-    fn refs(&self) -> Vec<SizeRef<'_>> {
-        self.tables
-            .iter()
-            .zip(&self.evs)
-            .map(|((p, table), evs)| SizeRef {
-                players: *p,
-                table: table.as_ref().map(|(_, t)| t),
-                pool: evs.as_deref(),
-            })
-            .collect()
-    }
-
-    fn dtos(&self) -> Vec<MeSizeDto> {
-        self.tables
-            .iter()
-            .zip(&self.states)
-            .map(|((p, table), state)| MeSizeDto {
-                players: *p,
-                table: table.as_ref().map(|(_, t)| TableRef {
-                    id: t.id.clone(),
-                    label: t.label.clone(),
-                }),
-                pool: *state,
-            })
-            .collect()
-    }
+    Ok(MeSizes::new(inputs))
 }
 
 /// Our play and what we made at a stake (its key), of one table size
 /// (2-4) or every size (`None`): every decision judged against our table and
 /// against the best response to the pool (where [`aof_adjust`] has kept
 /// its EVs), the result with GG's fees and rewards at Settings' tier, the
-/// sessions and the graph (`rail_aof::me`). Quick: the all-in EVs are
+/// sessions and the graph ([`tracker::me`]). Quick: the all-in EVs are
 /// computed once per hand and kept.
 #[tauri::command]
 pub async fn aof_me<R: Runtime>(
@@ -1532,13 +1238,10 @@ pub async fn aof_me<R: Runtime>(
     players: Option<u32>,
 ) -> Result<MeDto, String> {
     allowed(&app)?;
-    if let Some(p) = players
-        && !(2..=4).contains(&p)
-    {
-        return Err(format!("{p} players: All-in or Fold deals 2 to 4"));
+    tracker::me_players(players)?;
+    if rail_aof::stakes::parse_stake_key(&stake).is_none() {
+        return Err(format!("{stake}: not a stake key"));
     }
-    let (_, big_blind, currency) = rail_aof::stakes::parse_stake_key(&stake)
-        .ok_or_else(|| format!("{stake}: not a stake key"))?;
     let settings = settings.get().aof;
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -1551,9 +1254,7 @@ pub async fn aof_me<R: Runtime>(
         let writer = store.writer().map_err(text)?;
         let fill = rail_store::aof::aof_fill_all_in_evs(reader, Some(&writer), &stake, &mut hands)
             .map_err(text)?;
-        let me_sizes = MeSizes::read(reader, &settings, &stake, players)?;
-        let refs = me_sizes.refs();
-        let rewards = hand_rewards(&settings, &stake);
+        let sizes = me_sizes(reader, &settings, &stake, players)?;
         // A Fortune win is the stake's: counted for every size together only.
         let wins: Option<Vec<FortuneWin>> = match players {
             Some(_) => None,
@@ -1566,29 +1267,19 @@ pub async fn aof_me<R: Runtime>(
                     .collect(),
             ),
         };
-        let report = rail_aof::me::report(&MeInput {
+        tracker::me(
+            &stake,
             players,
-            big_blind,
-            hands: &hands,
-            sizes: &refs,
-            rewards: rewards.as_ref(),
-            fortune: wins.as_deref(),
-        });
-        let gg = GgStakes::bundled().stake_by_key(&stake);
-        Ok(MeDto {
-            stake_id: gg.map(|s| s.id.clone()),
-            stake_label: gg.map(|s| s.label.clone()),
-            stake,
-            currency,
-            tier: settings.tier.clone(),
-            sizes: me_sizes.dtos(),
-            equity: EquityDto {
+            &hands,
+            &sizes,
+            &tracker_settings(&settings),
+            wins.as_deref(),
+            EquityDto {
                 hands: fill.hands,
                 cached: fill.cached,
                 computed: fill.computed,
             },
-            report,
-        })
+        )
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1616,17 +1307,8 @@ pub async fn aof_spot_decisions<R: Runtime>(
             .ok_or_else(|| "the store is not open".to_owned())?;
         let reader = open(&store)?.reader();
         let hands = reader.aof_me_hands(&stake, Some(players)).map_err(text)?;
-        let sizes = MeSizes::read(reader, &settings, &stake, Some(players))?;
-        let at_spot = hands
-            .iter()
-            .filter(|hand| hand.decision.as_ref().is_some_and(|d| d.node == spot));
-        let mut judged = rail_aof::me::judge(at_spot, &sizes.refs()).judged;
-        judged.sort_by(|a, b| {
-            a.played_at
-                .cmp(&b.played_at)
-                .then(a.hand_key.cmp(&b.hand_key))
-        });
-        Ok(judged)
+        let sizes = me_sizes(reader, &settings, &stake, Some(players))?;
+        Ok(tracker::spot_decisions(&hands, &sizes, &spot))
     })
     .await
     .map_err(|error| error.to_string())?
