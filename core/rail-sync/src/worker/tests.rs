@@ -85,6 +85,8 @@ struct Server {
     aof: Mutex<Vec<ServerHand>>,
     /// (AoF sync S2) A server without the `aof_*` calls (404, `PGRST202`).
     no_aof: AtomicBool,
+    /// (AoF S4) `aof_fortune`: (user, seq, the row as sent, camelCase).
+    fortune: Mutex<Vec<(String, u64, Value)>>,
 }
 
 /// (AoF sync S2) `aof_key_of`: `standard:AF1` and `ggpoker:AF1` are one.
@@ -504,6 +506,58 @@ impl Server {
                         json!({"kind": m.kind, "seq": m.seq, "synced_at": format!("t{}", m.seq),
                                "hand_key": m.key, "tag": m.tag, "note": m.note,
                                "deleted": m.deleted, "updated_at": m.updated_at})
+                    })
+                    .collect();
+                (200, Value::Array(page).to_string())
+            }
+            ("POST", "/rest/v1/rpc/put_aof_fortune") => {
+                // As `put_aof_fortune`: by id, last writer wins.
+                let rows = body["p_rows"].as_array().cloned().unwrap_or_default();
+                let mut fortune = self.fortune.lock().unwrap();
+                let mut out = Vec::new();
+                for row in rows {
+                    let id = row["id"].as_str().unwrap().to_owned();
+                    call.keys.push(id.clone());
+                    let at = row["updatedAt"].as_i64().unwrap();
+                    let stored = fortune
+                        .iter()
+                        .position(|(u, _, r)| *u == user && r["id"] == id.as_str());
+                    if let Some(i) = stored
+                        && fortune[i].2["updatedAt"].as_i64().unwrap() >= at
+                    {
+                        let deleted = fortune[i].2["deleted"].as_bool().unwrap();
+                        out.push(json!({"id": id, "applied": false, "deleted": deleted}));
+                        continue;
+                    }
+                    let seq = u64::from(self.seq.fetch_add(1, Ordering::SeqCst) + 1);
+                    let deleted = row["deleted"].as_bool().unwrap_or(false);
+                    match stored {
+                        Some(i) => fortune[i] = (user.clone(), seq, row),
+                        None => fortune.push((user.clone(), seq, row)),
+                    }
+                    out.push(json!({"id": id, "applied": true, "deleted": deleted}));
+                }
+                (200, Value::Array(out).to_string())
+            }
+            ("POST", "/rest/v1/rpc/aof_fortune_since") => {
+                let after = body["p_after_seq"].as_u64();
+                let mut rows: Vec<(u64, Value)> = self
+                    .fortune
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(u, seq, _)| *u == user && after.is_none_or(|a| *seq > a))
+                    .map(|(_, seq, row)| (*seq, row.clone()))
+                    .collect();
+                rows.sort_by_key(|(seq, _)| *seq);
+                let page: Vec<Value> = rows
+                    .into_iter()
+                    .map(|(seq, r)| {
+                        json!({"id": r["id"], "won_at": r["wonAt"], "amount": r["amount"],
+                               "currency": r["currency"], "stake": r["stake"], "note": r["note"],
+                               "created_at": r["createdAt"], "deleted": r["deleted"],
+                               "updated_at": r["updatedAt"], "synced_at": format!("t{seq}"),
+                               "seq": seq})
                     })
                     .collect();
                 (200, Value::Array(page).to_string())
@@ -3013,5 +3067,81 @@ async fn a_server_without_the_aof_calls_holds_only_the_aof_hands() {
     })
     .await;
     assert_eq!(server.aof.lock().unwrap().len(), 12);
+    rig.stop().await;
+}
+
+/// (AoF S4) A Fortune win entered here reaches the account; one entered
+/// elsewhere (the web) comes back, and the All-in or Fold hook hears it.
+#[tokio::test]
+async fn fortune_wins_travel_both_ways() {
+    let rig = marks_rig("fortune", FakeAccount::signed_in("a")).await;
+    let heard = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&heard);
+    rig.worker.on_aof_hands(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    let server = Arc::clone(&rig.server);
+    let store = rig.store();
+    let won_at = now_ms() - 3_600_000;
+    let win = store
+        .writer()
+        .unwrap()
+        .aof_fortune_add(won_at, 1250, "0.5/1 USD", None)
+        .unwrap();
+    rig.worker.wake();
+    rig.until("the win on the server", |_| {
+        server
+            .fortune
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(u, _, r)| u == "a" && r["id"] == win.uuid.as_str() && r["amount"] == 1250)
+            && store
+                .reader()
+                .aof_fortune_sync_dirty(10)
+                .unwrap()
+                .is_empty()
+    })
+    .await;
+
+    // The web enters one.
+    {
+        let seq = u64::from(server.seq.fetch_add(1, Ordering::SeqCst) + 1);
+        server.fortune.lock().unwrap().push((
+            "a".into(),
+            seq,
+            json!({"id": "00000000-0000-4000-8000-00000000f0f0", "wonAt": won_at, "amount": 400,
+                   "currency": "USD", "stake": "0.5/1 USD", "note": "web", "createdAt": won_at,
+                   "deleted": false, "updatedAt": now_ms()}),
+        ));
+    }
+    rig.until("the web's win here", |_| {
+        store.reader().aof_fortune(Some("0.5/1 USD")).unwrap().len() == 2
+    })
+    .await;
+    assert!(
+        heard.load(Ordering::SeqCst) > 0,
+        "the AoF hook heard the pull"
+    );
+    assert!(store.reader().kv("sync.aof_fortune.a").unwrap().is_some());
+
+    // Removed here: a tombstone on the server, gone here.
+    assert!(store.writer().unwrap().aof_fortune_delete(win.id).unwrap());
+    rig.worker.wake();
+    rig.until("the removal on the server", |_| {
+        server
+            .fortune
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, _, r)| r["id"] == win.uuid.as_str() && r["deleted"] == true)
+            && store
+                .reader()
+                .aof_fortune_sync_dirty(10)
+                .unwrap()
+                .is_empty()
+    })
+    .await;
+    assert_eq!(store.reader().aof_fortune(None).unwrap().len(), 1);
     rig.stop().await;
 }

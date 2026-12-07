@@ -27,6 +27,7 @@ import { replayerHr } from "./ns/replayer.hr";
 import { statsHr } from "./ns/stats.hr";
 import { solverHr } from "./ns/solver.hr";
 import { trainerHr } from "./ns/trainer.hr";
+import { aofWebHr } from "./ns/aofWeb.hr";
 import { adminHr } from "./ns/admin.hr";
 import type { Dict } from "./types";
 
@@ -40,6 +41,7 @@ export const hr: Dict = {
   stats: statsHr,
   solver: solverHr,
   trainer: trainerHr,
+  aofWeb: aofWebHr,
   admin: adminHr,
   analysis: analysisHr,
   learn: learnHr,
@@ -116,6 +118,10 @@ export const hr: Dict = {
       description:
         "Vježbaj preflop i river situacije protiv iste reference po kojoj se ocjenjuju tvoje ruke i ponavljaj vlastite greške dok ne budu točne.",
     },
+    aof: {
+      title: "All-in or Fold | Rail",
+      description: "GG All-in or Fold: tablice ravnoteže, pool protiv kojeg igraš, kako se prilagoditi i tvoja igra.",
+    },
     trainerPlan: {
       title: "Plan učenja — na čemu raditi ovaj tjedan | Rail",
       description:
@@ -176,6 +182,7 @@ export const hr: Dict = {
     learn: "Učenje",
     solver: "Solver",
     trainer: "Trener",
+    aof: "All-in or Fold",
     short: {
       forum: "Forum",
       convert: "Učitaj",
@@ -185,6 +192,7 @@ export const hr: Dict = {
       analysis: "Analiza",
       solver: "Solver",
       trainer: "Trener",
+      aof: "AoF",
       download: "Aplikacija",
     } as Record<string, string>,
     /** The More sheet's entry for /download on a phone: a showcase, not a download. */

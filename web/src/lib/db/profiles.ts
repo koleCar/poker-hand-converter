@@ -33,6 +33,13 @@ export interface MyProfile {
    * rules, so the form and the server cannot disagree.
    */
   postingBlockReason: string | null;
+  /**
+   * (AoF access, `20271206120000_aof_access.sql`) The server's rule now: an
+   * admin, or Pro and approved by an admin. Absent from an older server.
+   */
+  aofAccess?: boolean;
+  /** When the Pro that access rests on ends (UTC ISO); null: no end known, or an admin. */
+  aofAccessUntil?: string | null;
 }
 
 export interface UsernameChange {

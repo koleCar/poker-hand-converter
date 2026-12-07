@@ -1752,6 +1752,8 @@ pub fn aof_fill_all_in_evs(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AofFortuneRow {
     pub id: i64,
+    /// The win's id on the account (`public.aof_fortune.id`).
+    pub uuid: String,
     /// When it was won (ms, the time as printed; a date alone is its
     /// midnight).
     pub won_at: i64,
@@ -1781,19 +1783,21 @@ impl Reader {
     pub fn aof_fortune(&self, stake: Option<&str>) -> Result<Vec<AofFortuneRow>> {
         self.with(|conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT id, won_at, amount, currency, stake, note, created_at FROM aof_fortune
-                 WHERE ?1 IS NULL OR stake = ?1 ORDER BY won_at DESC, id DESC",
+                "SELECT id, uuid, won_at, amount, currency, stake, note, created_at FROM aof_fortune
+                 WHERE deleted = 0 AND (?1 IS NULL OR stake = ?1)
+                 ORDER BY won_at DESC, id DESC",
             )?;
             let rows = stmt
                 .query_map([stake], |r| {
                     Ok(AofFortuneRow {
                         id: r.get(0)?,
-                        won_at: r.get(1)?,
-                        amount: r.get(2)?,
-                        currency: r.get(3)?,
-                        stake: r.get(4)?,
-                        note: r.get(5)?,
-                        created_at: r.get(6)?,
+                        uuid: r.get(1)?,
+                        won_at: r.get(2)?,
+                        amount: r.get(3)?,
+                        currency: r.get(4)?,
+                        stake: r.get(5)?,
+                        note: r.get(6)?,
+                        created_at: r.get(7)?,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -1805,7 +1809,7 @@ impl Reader {
 impl WriterHandle {
     /// Enter a Fortune win: `amount` cents at a stake (its key, whose
     /// currency it is in), won at `won_at` (ms, as printed). The row as
-    /// stored.
+    /// stored; the sync sends it to the account.
     pub fn aof_fortune_add(
         &self,
         won_at: i64,
@@ -1823,13 +1827,21 @@ impl WriterHandle {
         let created_at = crate::time::now_ms();
         let stake = stake.to_owned();
         self.write(move |tx| {
-            tx.prepare_cached(
-                "INSERT INTO aof_fortune (won_at, amount, currency, stake, note, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            )?
-            .execute(params![won_at, amount, currency, stake, note, created_at])?;
+            let uuid: String = tx
+                .prepare_cached(&format!(
+                    "INSERT INTO aof_fortune (uuid, won_at, amount, currency, stake, note, created_at,
+                                              updated_at, dirty, deleted)
+                     VALUES ({}, ?1, ?2, ?3, ?4, ?5, ?6, ?6, 1, 0)
+                     RETURNING uuid",
+                    crate::hand_list::NEW_UUID_SQL
+                ))?
+                .query_row(
+                    params![won_at, amount, currency, stake, note, created_at],
+                    |r| r.get(0),
+                )?;
             Ok(AofFortuneRow {
                 id: tx.last_insert_rowid(),
+                uuid,
                 won_at,
                 amount,
                 currency,
@@ -1840,13 +1852,209 @@ impl WriterHandle {
         })
     }
 
-    /// Remove a Fortune win; whether there was one by that id.
+    /// Remove a Fortune win (a tombstone, until the sync has sent it);
+    /// whether there was one by that id.
     pub fn aof_fortune_delete(&self, id: i64) -> Result<bool> {
         self.write(move |tx| {
             Ok(tx
-                .prepare_cached("DELETE FROM aof_fortune WHERE id = ?1")?
-                .execute([id])?
+                .prepare_cached(
+                    "UPDATE aof_fortune SET deleted = 1, dirty = 1,
+                            updated_at = max(?2, updated_at + 1)
+                      WHERE id = ?1 AND deleted = 0",
+                )?
+                .execute(params![id, crate::time::now_ms()])?
                 > 0)
+        })
+    }
+}
+
+// ------------------------------------------------- Fortune wins, synced --
+
+/// One Fortune win as the server's `aof_fortune` row travels (`put_aof_fortune`,
+/// `aof_fortune_since`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FortuneSyncRow {
+    /// The server's id (`aof_fortune.uuid` here).
+    pub id: String,
+    pub won_at: i64,
+    pub amount: i64,
+    pub currency: String,
+    pub stake: String,
+    pub note: Option<String>,
+    pub created_at: i64,
+    pub deleted: bool,
+    pub updated_at: i64,
+}
+
+/// (Store version 37) The sync columns of `aof_fortune`, only when missing
+/// (the tests run the migration again on stores stepped back); every win
+/// kept before gets a uuid and `updated_at = created_at`, and stays dirty
+/// so the first sync sends it.
+pub(crate) fn add_fortune_sync_columns(conn: &Connection) -> Result<()> {
+    for (column, kind) in [
+        ("uuid", "TEXT"),
+        ("updated_at", "INTEGER NOT NULL DEFAULT 0"),
+        (
+            "dirty",
+            "INTEGER NOT NULL DEFAULT 1 CHECK (dirty IN (0, 1, 2))",
+        ),
+        (
+            "deleted",
+            "INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))",
+        ),
+    ] {
+        let present = conn
+            .prepare("SELECT 1 FROM pragma_table_info('aof_fortune') WHERE name = ?1")?
+            .exists([column])?;
+        if !present {
+            conn.execute(
+                &format!("ALTER TABLE aof_fortune ADD COLUMN {column} {kind}"),
+                [],
+            )?;
+        }
+    }
+    conn.execute(
+        &format!(
+            "UPDATE aof_fortune SET uuid = {} WHERE uuid IS NULL",
+            crate::hand_list::NEW_UUID_SQL
+        ),
+        [],
+    )?;
+    conn.execute(
+        "UPDATE aof_fortune SET updated_at = created_at WHERE updated_at = 0",
+        [],
+    )?;
+    conn.execute_batch(
+        "CREATE UNIQUE INDEX IF NOT EXISTS aof_fortune_uuid_idx ON aof_fortune (uuid);
+         CREATE INDEX IF NOT EXISTS aof_fortune_dirty_idx ON aof_fortune (id) WHERE dirty = 1;",
+    )?;
+    Ok(())
+}
+
+impl Reader {
+    /// Up to `limit` Fortune wins written here since the last sync,
+    /// tombstones included. Parked rows are left out.
+    pub fn aof_fortune_sync_dirty(&self, limit: u32) -> Result<Vec<FortuneSyncRow>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT uuid, won_at, amount, currency, stake, note, created_at, deleted, updated_at
+                 FROM aof_fortune WHERE dirty = 1 ORDER BY id LIMIT ?1",
+            )?;
+            let rows = stmt.query_map([limit], |r| {
+                Ok(FortuneSyncRow {
+                    id: r.get(0)?,
+                    won_at: r.get(1)?,
+                    amount: r.get(2)?,
+                    currency: r.get(3)?,
+                    stake: r.get::<_, Option<String>>(4)?.unwrap_or_default(),
+                    note: r.get(5)?,
+                    created_at: r.get(6)?,
+                    deleted: r.get::<_, i64>(7)? != 0,
+                    updated_at: r.get(8)?,
+                })
+            })?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
+    }
+}
+
+impl WriterHandle {
+    /// The server has these wins (`(id, updated_at as sent)`, newer or not):
+    /// the dirty mark goes, unless the row changed since it was read, and
+    /// the tombstones sent are dropped.
+    pub fn aof_fortune_sync_pushed(&self, rows: Vec<(String, i64)>) -> Result<()> {
+        self.write(move |tx| {
+            for (id, updated_at) in &rows {
+                tx.prepare_cached(
+                    "UPDATE aof_fortune SET dirty = 0
+                      WHERE uuid = ?1 AND updated_at = ?2 AND dirty = 1",
+                )?
+                .execute(params![id, updated_at])?;
+                tx.prepare_cached(
+                    "DELETE FROM aof_fortune WHERE uuid = ?1 AND deleted = 1 AND dirty = 0",
+                )?
+                .execute([id])?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The server refused these wins (`(id, updated_at as sent)`): parked
+    /// until written again or "Sync now".
+    pub fn aof_fortune_sync_park(&self, rows: Vec<(String, i64)>) -> Result<()> {
+        self.write(move |tx| {
+            for (id, updated_at) in &rows {
+                tx.prepare_cached(
+                    "UPDATE aof_fortune SET dirty = 2
+                      WHERE uuid = ?1 AND updated_at = ?2 AND dirty = 1",
+                )?
+                .execute(params![id, updated_at])?;
+            }
+            Ok(())
+        })
+    }
+
+    /// A page of the account's Fortune wins, oldest first, and the `kv`
+    /// cursor after it, in one transaction. Last writer wins by
+    /// `updated_at`; a tie keeps the row here. A tombstone removes the win.
+    pub fn aof_fortune_sync_apply(
+        &self,
+        rows: Vec<FortuneSyncRow>,
+        cursor: Option<(String, String)>,
+    ) -> Result<crate::marks_sync::SyncMerge> {
+        self.write(move |tx| {
+            let mut out = crate::marks_sync::SyncMerge::default();
+            for row in &rows {
+                let fits = row.amount > 0
+                    && rail_aof::stakes::parse_stake_key(&row.stake)
+                        .is_some_and(|(_, _, currency)| currency == row.currency);
+                if !fits {
+                    out.refused += 1;
+                    continue;
+                }
+                let here: Option<i64> = tx
+                    .prepare_cached("SELECT updated_at FROM aof_fortune WHERE uuid = ?1")?
+                    .query_row([&row.id], |r| r.get(0))
+                    .optional()?;
+                if here.is_some_and(|at| at >= row.updated_at) {
+                    out.kept += 1;
+                    continue;
+                }
+                if row.deleted {
+                    let n = tx
+                        .prepare_cached("DELETE FROM aof_fortune WHERE uuid = ?1")?
+                        .execute([&row.id])?;
+                    if n > 0 {
+                        out.applied += 1;
+                    } else {
+                        out.kept += 1;
+                    }
+                    continue;
+                }
+                tx.prepare_cached(
+                    "INSERT INTO aof_fortune (uuid, won_at, amount, currency, stake, note,
+                                              created_at, updated_at, dirty, deleted)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, 0)
+                     ON CONFLICT (uuid) DO UPDATE SET
+                       won_at = excluded.won_at, amount = excluded.amount,
+                       currency = excluded.currency, stake = excluded.stake,
+                       note = excluded.note, created_at = excluded.created_at,
+                       updated_at = excluded.updated_at, dirty = 0, deleted = 0",
+                )?
+                .execute(params![
+                    row.id,
+                    row.won_at,
+                    row.amount,
+                    row.currency,
+                    row.stake,
+                    row.note,
+                    row.created_at,
+                    row.updated_at
+                ])?;
+                out.applied += 1;
+            }
+            crate::marks_sync::write_cursor(tx, cursor.as_ref())?;
+            Ok(out)
         })
     }
 }

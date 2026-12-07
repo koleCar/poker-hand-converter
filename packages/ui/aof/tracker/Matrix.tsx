@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * (AoF tracker AT7) The spot matrix (design AT-B): "0 All spots" with the
  * lens's sum, then a row per seat to act (its key, 1-4) and a column per
@@ -5,8 +7,8 @@
  * spot shown is ringed; marked chips (the pool's interval misses ours) carry
  * a dot; a sample too small is dashed; a spot the fish plays is greyed.
  */
-import { useT } from "../../i18n";
-import styles from "./Aof.module.css";
+import { useTrackerStrings } from "./strings";
+import styles from "./tracker.module.css";
 import type { Tone } from "./format";
 import { rowSpots, seatsOf, spotParts, spotRows, toSeat, type TableSize } from "./spots";
 
@@ -49,7 +51,7 @@ interface MatrixProps {
 }
 
 export function Matrix({ size, spot, all, chip, allSum, nudge, onSpot, onAll, onBump }: MatrixProps) {
-  const t = useT().aof;
+  const t = useTrackerStrings();
   const seats = seatsOf(size);
   const rows = spotRows(size);
   const current = Math.min(spot.length, size - 1);

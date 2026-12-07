@@ -282,9 +282,23 @@ pub fn solve(game: &Game, opts: &SolveOptions, pool: &rayon::ThreadPool) -> Solv
 }
 
 /// A thread pool of `threads` workers.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn pool(threads: usize) -> Result<rayon::ThreadPool, String> {
     rayon::ThreadPoolBuilder::new()
         .num_threads(threads.max(1))
+        .build()
+        .map_err(|e| format!("thread pool: {e}"))
+}
+
+/// In WebAssembly (the web's worker, docs/AOF-SYNC.md S4) no thread can be
+/// spawned: the pool is the calling thread alone, so `install` and the
+/// parallel iterators run on it, in the same chunks and order. The answers
+/// do not depend on the threads (each chunk's deals are their own stream).
+#[cfg(target_arch = "wasm32")]
+pub fn pool(_threads: usize) -> Result<rayon::ThreadPool, String> {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .use_current_thread()
         .build()
         .map_err(|e| format!("thread pool: {e}"))
 }

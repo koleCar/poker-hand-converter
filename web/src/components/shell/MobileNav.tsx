@@ -36,6 +36,7 @@ const ICONS: Record<ShellTab, IconName> = {
   analysis: "trend",
   solver: "grid",
   trainer: "star",
+  aof: "bars",
   learn: "star",
   // No download on a phone (there is no mobile app): the entry leads to the
   // page that shows what the desktop app does.
