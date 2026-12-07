@@ -53,15 +53,20 @@ locally, because prestaging PRs run no Rust CI.
 | S1 | **Server.** A migration adds `public.aof_hands` and its RLS. A `BEFORE INSERT` trigger on `public.hands` sends an AF key to `aof_hands` and returns `NULL`, so older apps and cached web clients land there too. A batched function `aof_hands_move(p_limit)` moves the AF rows already in `hands` through the normal deletion path, so rollups, facts, pool and players are taken back exactly. It adds the RPCs the sync needs: upsert a page, and a pull page after a cursor. Deletion: "Delete all hands" and account deletion include it. | pgTAP: an AF insert into `hands` ends up in `aof_hands` only. The move leaves no AF key in `hands`, and the sums match a rebuild. Re-upload is a no-op. |
 | S2 | **App sync.** Local `aof_hands` get an outbox of their own (`aof_outbox`, or a `kind` on `outbox`) and upload through the S1 RPC. The pull reads `aof_hands` pages into the local `aof_*` tables, with decisions filled as on import. The two skips in `sync.rs` go. Hands kept locally before this build are queued once. | Rust tests. Locally a computer imports and a second one pulls, giving the same `aof_status`. On the local stack the parity test sees the same AF hands on both sides. |
 | S3 | **Web upload.** The upload splits AF hands into `aof_hands`. The S1 trigger is the safety net; this step is the direct path. Hand counts on the upload page say how many went to All-in or Fold. | Uploading an AoF file shows nothing in Hands or Reports, and the hands are in `aof_hands`. |
-| S4 | **Web tracker.** `rail-aof` goes into the web's wasm build (`core/rail-core-wasm`), so the web gives the app's numbers. The app's Pool, Adjust and Me move from `app/src/screens/aof` into `packages/ui/aof`, behind a source interface, as Tables did. The web runs the adjustment job in a worker and caches results per stake, size and data mark. The Fortune wins entered move to the account (`aof_fortune`), so both sides see them. | On the same hands the web and the app show the same Pool, Adjust and Me numbers (a parity test). The page is checked in the browser. |
+| S4 | **Web tracker.** *Built 2026-12-07: `rail_aof::tracker` (the answers from rows, called by the app's commands and the WebAssembly core), `packages/ui/aof/tracker` (`AofTracker` behind `AofTrackerSource`), the web's `/aof` (`web/src/lib/aof/`, `workers/aof.worker.ts`), `aof_fortune`; parity: `core/rail-store/tests/aof_tracker_parity.rs` and its golden.* `rail-aof` goes into the web's wasm build (`core/rail-core-wasm`), so the web gives the app's numbers. The app's Pool, Adjust and Me move from `app/src/screens/aof` into `packages/ui/aof`, behind a source interface, as Tables did. The web runs the adjustment job in a worker and caches results per stake, size and data mark. The Fortune wins entered move to the account (`aof_fortune`), so both sides see them. | On the same hands the web and the app show the same Pool, Adjust and Me numbers (a parity test). The page is checked in the browser. |
 | S5 | **Docs and release.** Update AOF-TRACKER.md §2/§9/§11 and SCHEMA.md. Batch PR to staging, promotion to main. The S1 migration goes to production, then `aof_hands_move` runs over the owner's account. App release. | The owner's AF hands are in `aof_hands` on production, and none are left in `hands`. |
 
 ## Open
 
-- **Fortune wins.** Today they are local (`aof_fortune`). S4 moves them to
-  the account. Until then the web's Me tab shows results without them.
+- **Fortune wins.** On the account since S4 (`public.aof_fortune`,
+  `20271207100000_aof_fortune.sql`; the app's store version 37 syncs them
+  like the saved filters). The migration waits for S5 like S1's.
 - **Adjust cache on the web.** It is in the browser only, so a new browser
-  computes again. That costs minutes of the visitor's CPU, not the server's.
+  computes again. That costs minutes of the visitor's CPU, not the server's:
+  the WebAssembly job runs on one thread (2·10⁷ deals a run, 35 runs at
+  4-max), measured at about 3.4 s per 10⁵ deals, so roughly 10 to 15
+  minutes for a 4-max stake. Splitting the deals over several workers would
+  cut it; not done in S4.
 - **Old app builds.** Before S2 they still keep AF hands local and skip them
   on pull. After the S1 trigger, an old build that uploads an AF hand
   (one from before store version 35) lands in `aof_hands`.
