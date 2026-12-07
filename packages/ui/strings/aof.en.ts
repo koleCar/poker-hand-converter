@@ -32,6 +32,9 @@ export const aofUiEn = {
     /** A pool outside the grid: the nearest end is shown. */
     clamped: (low: string, high: string, shown: string) => `Solved from ${low} to ${high}: showing ${shown}.`,
   },
+  /** The stake picker: our equilibrium is solved per stake. */
+  stake: "Stake",
+  stakeTitle: "The stake you play: its solved ranges, fees and bonuses, and the summary in its money",
   /** The Ocean Rewards tier: the rakeback the summary is worked out with. */
   tier: {
     field: "Rakeback tier",
@@ -88,8 +91,10 @@ export const aofUiEn = {
   spotEvTitle: "What the player to act expects here, over every hand they hold (bb)",
   summary: {
     unit: "bb/100",
-    avg: "Avg",
-    avgTitle: "The seats' average: one player's win rate over every seat",
+    /** The money row's unit, e.g. "$/100". */
+    moneyUnit: (symbol: string) => `${symbol}/100`,
+    total: "Total",
+    totalTitle: "One player's win rate over every seat, everything included (fees, bonuses, rakeback): above zero is profitable",
     rake: "Rake",
     rakeTitle: "Rake per player: the table's pot rake per 100 hands, shared by its players",
     fees: "Fees",

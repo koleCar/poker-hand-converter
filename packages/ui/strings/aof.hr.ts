@@ -24,6 +24,8 @@ export const aofUiHr: AofStrings = {
     clamped: (low: string, high: string, shown: string) => `Solvano od ${low} do ${high}: prikazano za ${shown}.`,
   },
   /** GG's tier names stay English. */
+  stake: "Stake",
+  stakeTitle: "Stake koji igraš: njegovi riješeni rangevi, naknade i bonusi, i sažetak u njegovom novcu",
   tier: {
     field: "Rakeback rang",
     title: "Ocean Rewards rang: rakeback na rake dio fiksnih naknada. Mijenja win rate i Rakeback u sažetku, nikad rangeve ni EV.",
@@ -73,8 +75,9 @@ export const aofUiHr: AofStrings = {
   spotEvTitle: "Što igrač na potezu ovdje očekuje, preko svih ruku koje drži (bb)",
   summary: {
     unit: "bb/100",
-    avg: "Prosjek",
-    avgTitle: "Prosjek mjesta: win rate jednog igrača preko svih mjesta",
+    moneyUnit: (symbol) => `${symbol}/100`,
+    total: "Ukupno",
+    totalTitle: "Win rate jednog igrača preko svih mjesta, sve uključeno (naknade, bonusi, rakeback): iznad nule je profitabilno",
     rake: "Rake",
     rakeTitle: "Rake po igraču: rake iz pota stola na 100 ruku, podijeljen na igrače",
     fees: "Naknade",
