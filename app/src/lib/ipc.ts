@@ -1578,6 +1578,8 @@ export interface RngSettings {
   position?: { x: number; y: number } | null;
   /** Locked: not dragged or resized (a click still rolls). */
   locked: boolean;
+  /** (#452) Shown with no poker table open too; off: only while the HUD sees a table. Absent from an older Rail: off. */
+  always?: boolean;
 }
 
 /** The bounds `rail_hud_ipc::settings` checks (`RNG_BOX_*`, `RNG_NUMBER_*`). */

@@ -5,12 +5,15 @@
 //!
 //! - **When it shows** ([`wanted`]): the user's RNG switch is on
 //!   (Settings, `RngSettings.enabled`, stored and synced as before) **and**
-//!   a table is in play - the live session is live (the hero's newest hand
-//!   is within the session gap of now, Live's rule:
-//!   `rail_store::report::SESSION_GAP_MINUTES`) or the HUD has a table
-//!   open (`tables_open`). Rail learns of a hand when the room writes it,
-//!   so the box comes up after the first hand of a session ends, and goes
-//!   away a session gap after the last one (or when the switch goes off).
+//!   a poker table is open - the HUD sees one (`tables_open`). It comes
+//!   with the first table and goes with the last (the HUD's edges call
+//!   [`refresh`], #452 of 2026-12-07: no box on an empty desktop). With
+//!   "Show without a table" (`RngSettings.always`) it shows whenever the
+//!   switch is on, a standalone RNG. Where no HUD can tell of tables
+//!   ([`crate::hud::HudState::detects_tables`]: off, held by the plan, not
+//!   running) the live session stands in, as before: the hero's newest
+//!   hand within the session gap of now (Live's rule,
+//!   `rail_store::report::SESSION_GAP_MINUTES`).
 //!   It also shows while Settings' RNG section is on screen
 //!   ([`rng_box_preview`]), so the user sees what they style and place.
 //! - **Its look and place** (the owner's brief of 2026-11-17) are the
@@ -140,20 +143,30 @@ impl RngBoxState {
     }
 }
 
-/// Whether the box shows: the switch is on and it is being styled in
-/// Settings (`preview`) or a table is in play - the HUD has one open, or
-/// the hero's newest hand (`newest_ms`) is within the session gap of
-/// `now_ms`.
-pub fn wanted(
-    enabled: bool,
-    preview: bool,
-    tables_open: u32,
-    newest_ms: Option<i64>,
-    now_ms: i64,
-) -> bool {
+/// What the app knows of the poker tables open now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tables {
+    /// The HUD sees this many.
+    Seen(u32),
+    /// No HUD to tell: the hero's newest hand, ms, if any.
+    Unknown { newest_ms: Option<i64> },
+}
+
+/// Whether the box shows: the switch is on (`rng.enabled`) and it is being
+/// styled in Settings (`preview`), it shows with no table (`rng.always`),
+/// or a table is open - the HUD sees one, or, with no HUD to tell, the
+/// hero's newest hand is within the session gap of `now_ms`.
+pub fn wanted(rng: &RngSettings, preview: bool, tables: Tables, now_ms: i64) -> bool {
     let gap_ms = rail_store::report::SESSION_GAP_MINUTES * 60_000;
-    enabled
-        && (preview || tables_open > 0 || newest_ms.is_some_and(|newest| now_ms - newest <= gap_ms))
+    rng.enabled
+        && (preview
+            || rng.always
+            || match tables {
+                Tables::Seen(open) => open > 0,
+                Tables::Unknown { newest_ms } => {
+                    newest_ms.is_some_and(|newest| now_ms - newest <= gap_ms)
+                }
+            })
 }
 
 /// The user's RNG settings as the app holds them.
@@ -174,14 +187,15 @@ fn wanted_now<R: Runtime>(app: &AppHandle<R>) -> bool {
     let Some(hud) = app.try_state::<HudState>() else {
         return false;
     };
-    if !hud.table_settings().rng.enabled {
-        return false;
-    }
+    let rng = hud.table_settings().rng;
     let preview = app
         .try_state::<RngBoxState>()
         .is_some_and(|state| state.preview.load(Ordering::SeqCst));
-    if preview {
-        return true;
+    if !rng.enabled || preview || rng.always {
+        return wanted(&rng, preview, Tables::Seen(0), 0);
+    }
+    if hud.detects_tables() {
+        return wanted(&rng, false, Tables::Seen(hud.tables_open()), 0);
     }
     let newest = app
         .try_state::<StoreState>()
@@ -196,7 +210,7 @@ fn wanted_now<R: Runtime>(app: &AppHandle<R>) -> bool {
             }
         })
         .and_then(|at| rail_store::time::ms_from_iso(&at));
-    wanted(true, false, hud.tables_open(), newest, now_ms())
+    wanted(&rng, false, Tables::Unknown { newest_ms: newest }, now_ms())
 }
 
 /// Show or close the box as [`wanted`] says now.
@@ -792,25 +806,63 @@ mod tests {
 
     const MINUTE: i64 = 60_000;
 
-    /// The switch first; then a table open or a hand within the session
-    /// gap.
+    /// The switch first; then a table the HUD sees (#452: a hand a moment
+    /// ago with no table open is no reason), or with no HUD to tell, a
+    /// hand within the session gap.
     #[test]
-    fn the_box_shows_while_a_table_is_in_play() {
+    fn the_box_shows_while_a_table_is_open() {
         let now = 1_000 * MINUTE;
-        assert!(!wanted(false, false, 3, Some(now), now), "switched off");
+        let on = RngSettings {
+            enabled: true,
+            ..RngSettings::default()
+        };
+        let off = RngSettings::default();
+        let always = RngSettings {
+            always: true,
+            ..on.clone()
+        };
+        let unknown = |ago: Option<i64>| Tables::Unknown {
+            newest_ms: ago.map(|ago| now - ago),
+        };
+
+        assert!(!wanted(&off, false, Tables::Seen(3), now), "switched off");
+        assert!(wanted(&on, false, Tables::Seen(1), now), "a table open");
         assert!(
-            wanted(true, false, 1, None, now),
-            "a table open, no hand yet"
+            !wanted(&on, false, Tables::Seen(0), now),
+            "no table: no box, however recent the last hand"
         );
-        assert!(wanted(true, false, 0, Some(now - 30 * MINUTE), now));
         assert!(
-            !wanted(true, false, 0, Some(now - 31 * MINUTE), now),
+            wanted(&always, false, Tables::Seen(0), now),
+            "shown without a table"
+        );
+        assert!(
+            !wanted(
+                &RngSettings {
+                    enabled: false,
+                    ..always.clone()
+                },
+                false,
+                Tables::Seen(0),
+                now
+            ),
+            "without a table, but switched off"
+        );
+
+        // No HUD to tell: the live session stands in.
+        assert!(wanted(&on, false, unknown(Some(30 * MINUTE)), now));
+        assert!(
+            !wanted(&on, false, unknown(Some(31 * MINUTE)), now),
             "the session ended"
         );
-        assert!(!wanted(true, false, 0, None, now), "no hand at all");
-        assert!(wanted(true, true, 0, None, now), "styled in Settings");
+        assert!(!wanted(&on, false, unknown(None), now), "no hand at all");
+        assert!(wanted(&always, false, unknown(None), now));
+
         assert!(
-            !wanted(false, true, 0, None, now),
+            wanted(&on, true, Tables::Seen(0), now),
+            "styled in Settings"
+        );
+        assert!(
+            !wanted(&off, true, Tables::Seen(0), now),
             "styled, but switched off"
         );
     }

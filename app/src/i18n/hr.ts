@@ -1120,7 +1120,9 @@ export const hr: Dict = {
 
     rng: {
       show: "Prikaži RNG dok igraš",
-      hint: "Jedan broj od 1 do 100 na ekranu dok traje sesija. Klikni ga za novi.",
+      hint: "Jedan broj od 1 do 100 na ekranu dok je otvoren poker stol. Klikni ga za novi.",
+      always: "Prikaži i bez stola",
+      alwaysHint: "RNG ostaje na ekranu i kad nijedan poker stol nije otvoren, kao samostalni RNG. Isključeno, pojavi se s prvim stolom koji Rail prepozna i nestane sa zadnjim.",
       lock: "Zaključaj RNG",
       lockHint: "Zaključan box ostaje gdje je: ne može se pomicati ni mijenjati mu veličinu. Klik i dalje daje novi broj.",
       placedInCorner: "Gornji desni kut",

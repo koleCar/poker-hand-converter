@@ -1159,7 +1159,9 @@ export const en = {
     /** The RNG box (`rng_box.rs`): its switch. */
     rng: {
       show: "Show the RNG while you play",
-      hint: "One number from 1 to 100 on your screen while a session is live. Click it for a new one.",
+      hint: "One number from 1 to 100 on your screen while a poker table is open. Click it for a new one.",
+      always: "Show without a table",
+      alwaysHint: "Keeps the RNG on screen with no poker table open, as a standalone RNG. Off, it shows with the first table Rail detects and goes with the last.",
       lock: "Lock RNG",
       lockHint: "Locked, the box stays where it is: it can't be dragged or resized. Clicks still roll.",
       placedInCorner: "Top-right corner",

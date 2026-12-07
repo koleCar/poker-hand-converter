@@ -82,7 +82,7 @@ use rail_hud_ipc::protocol::{
 };
 use rail_hud_ipc::protocol::{MonitorInfo, TiledTable};
 use rail_hud_ipc::settings::{RngSettings, Slot, TilingSettings};
-use rail_hud_ipc::supervisor::{Event, Supervisor, SupervisorConfig};
+use rail_hud_ipc::supervisor::{Event, Phase, Supervisor, SupervisorConfig};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
@@ -752,6 +752,17 @@ impl HudState {
         self.shared.tables_open.load(Ordering::SeqCst)
     }
 
+    /// (#452) Whether [`Self::tables_open`] can be believed: a HUD process
+    /// is running with its panels (it attaches to tables). Off, held by the
+    /// plan (tiling only: no table is attached), or not running, nothing
+    /// tells the app of a table.
+    pub fn detects_tables(&self) -> bool {
+        !self.locked.load(Ordering::SeqCst)
+            && self
+                .supervisor()
+                .is_some_and(|supervisor| supervisor.status().phase == Phase::Running)
+    }
+
     /// Shut the HUD down (on exit, first).
     pub fn stop(&self) {
         self.shared.stopping.store(true, Ordering::SeqCst);
@@ -841,11 +852,13 @@ fn set_tables_open(shared: &Shared, stats: &StatsState, sync: &SyncSlot, count: 
 }
 
 /// (R3.8) The window hears an edge of `tables_open` (A10); with no table
-/// open the popup closes.
+/// open the popup closes. The RNG box shows or goes at once (#452).
 fn tables_edge<R: Runtime>(app: &AppHandle<R>, open: bool) {
     if let Err(error) = app.emit(TABLES_OPEN_EVENT, open) {
         log::debug!("{TABLES_OPEN_EVENT}: {error}");
     }
+    // (#452) The RNG box comes with the first table and goes with the last.
+    crate::rng_box::refresh(app);
     if !open {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
