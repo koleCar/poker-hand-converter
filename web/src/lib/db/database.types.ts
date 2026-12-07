@@ -843,6 +843,51 @@ export type Database = {
           },
         ]
       }
+      aof_fortune: {
+        Row: {
+          amount: number
+          created_at: number
+          currency: string
+          deleted: boolean
+          id: string
+          note: string | null
+          owner_id: string
+          seq: number
+          stake: string
+          synced_at: string
+          updated_at: number
+          won_at: number
+        }
+        Insert: {
+          amount: number
+          created_at: number
+          currency: string
+          deleted?: boolean
+          id: string
+          note?: string | null
+          owner_id: string
+          seq?: number
+          stake: string
+          synced_at?: string
+          updated_at: number
+          won_at: number
+        }
+        Update: {
+          amount?: number
+          created_at?: number
+          currency?: string
+          deleted?: boolean
+          id?: string
+          note?: string | null
+          owner_id?: string
+          seq?: number
+          stake?: string
+          synced_at?: string
+          updated_at?: number
+          won_at?: number
+        }
+        Relationships: []
+      }
       aof_hands: {
         Row: {
           big_blind: number | null
@@ -5713,6 +5758,22 @@ export type Database = {
           valid_until: string
         }[]
       }
+      aof_fortune_since: {
+        Args: { p_after_at?: string; p_after_seq?: number; p_limit?: number }
+        Returns: {
+          amount: number
+          created_at: number
+          currency: string
+          deleted: boolean
+          id: string
+          note: string
+          seq: number
+          stake: string
+          synced_at: string
+          updated_at: number
+          won_at: number
+        }[]
+      }
       aof_hands_get: {
         Args: { p_keys: string[] }
         Returns: {
@@ -6728,6 +6789,7 @@ export type Database = {
         Returns: Json
       }
       purge_account_deletions: { Args: never; Returns: number }
+      put_aof_fortune: { Args: { p_rows: Json }; Returns: Json }
       put_hand_annotations: { Args: { p_rows: Json }; Returns: Json }
       put_hud_layouts: { Args: { p_rows: Json }; Returns: Json }
       put_saved_filters: { Args: { p_rows: Json }; Returns: Json }
