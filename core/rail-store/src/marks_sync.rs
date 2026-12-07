@@ -197,13 +197,14 @@ impl Reader {
         })
     }
 
-    /// Rows parked (refused by the server), tags, notes and filters.
+    /// Rows parked (refused by the server): tags, notes, filters and Fortune wins.
     pub fn sync_parked(&self) -> Result<u64> {
         self.with(|conn| {
             let n: i64 = conn.query_row(
                 "SELECT (SELECT count(*) FROM hand_tags WHERE dirty = 2)
                       + (SELECT count(*) FROM hand_notes WHERE dirty = 2)
-                      + (SELECT count(*) FROM saved_filters WHERE dirty = 2)",
+                      + (SELECT count(*) FROM saved_filters WHERE dirty = 2)
+                      + (SELECT count(*) FROM aof_fortune WHERE dirty = 2)",
                 [],
                 |row| row.get(0),
             )?;
@@ -249,12 +250,12 @@ impl WriterHandle {
         })
     }
 
-    /// Every parked row (tags, notes, filters) is sent again. Returns how
+    /// Every parked row (tags, notes, filters, Fortune wins) is sent again. Returns how
     /// many.
     pub fn sync_unpark(&self) -> Result<u64> {
         self.write(|tx| {
             let mut n = 0;
-            for table in ["hand_tags", "hand_notes", "saved_filters"] {
+            for table in ["hand_tags", "hand_notes", "saved_filters", "aof_fortune"] {
                 n += tx.execute(&format!("UPDATE {table} SET dirty = 1 WHERE dirty = 2"), [])?;
             }
             Ok(u64::try_from(n).unwrap_or(0))
@@ -358,7 +359,7 @@ fn count(out: &mut SyncMerge, outcome: Outcome) {
     }
 }
 
-fn write_cursor(tx: &Transaction<'_>, cursor: Option<&(String, String)>) -> Result<()> {
+pub(crate) fn write_cursor(tx: &Transaction<'_>, cursor: Option<&(String, String)>) -> Result<()> {
     if let Some((key, value)) = cursor {
         tx.prepare_cached(
             "INSERT INTO kv (key, value, updated_at) VALUES (?1, ?2, ?3)

@@ -71,7 +71,9 @@
 //! the HUD `layout_changed`). A failure there backs the HUD part off on its
 //! own and never holds up the hands.
 //!
-//! **Tags, notes and saved filters** (web parity S1, `rail_store::marks_sync`),
+//! **Tags, notes and saved filters** (web parity S1, `rail_store::marks_sync`;
+//! and, alongside, the All-in or Fold Fortune wins entered by hand, AoF S4:
+//! `put_aof_fortune`, `aof_fortune_since`, `kv` `sync.aof_fortune.<user>`),
 //! the same way: every pass sends the rows written here since the last sync
 //! (`put_hand_annotations`, `put_saved_filters`; tombstones included, in
 //! batches of the server's size), and every [`SyncConfig::marks_pull_every`]
@@ -2049,12 +2051,176 @@ impl<A: SyncAccount> SyncTask<A> {
                 break;
             }
         }
+        let more = more || more_filters;
+        // (AoF S4) The Fortune wins: on their own, so a server without
+        // `put_aof_fortune` (a deploy before its migration) or a refusal
+        // there never holds up the tags, notes and filters.
+        let more_fortune = match self.fortune_rounds(user, pull).await {
+            Ok(more) => more,
+            Err(error) => {
+                log::info!("sync: Fortune wins: {error}");
+                false
+            }
+        };
         if !pull {
-            return Ok((more || more_filters, false));
+            return Ok((more || more_fortune, false));
         }
         let marks = self.pull_marks(user).await?;
         let filters = self.pull_filters(user).await?;
-        Ok((more || more_filters, marks + filters > 0))
+        Ok((more || more_fortune, marks + filters > 0))
+    }
+
+    /// (AoF S4) Send the Fortune wins written here; with a pull, take the
+    /// account's back (and tell the All-in or Fold screen when one changed
+    /// something here). Whether more wait to be sent.
+    async fn fortune_rounds(&mut self, user: &SyncUser, pull: bool) -> Result<bool, IngestError> {
+        let mut more = false;
+        for _ in 0..MARK_PUTS_PER_PASS {
+            let sent = self.push_fortune(user).await?;
+            more = sent >= crate::ingest::FORTUNE_ROWS_PER_PUT;
+            if !more {
+                break;
+            }
+        }
+        if pull && self.pull_fortune(user).await? > 0 {
+            self.shared.aof_changed();
+        }
+        Ok(more)
+    }
+
+    /// (AoF S4) Send one batch of the Fortune wins entered or removed here.
+    /// Returns how many were read (0: none left).
+    async fn push_fortune(&mut self, user: &SyncUser) -> Result<usize, IngestError> {
+        let limit = u32::try_from(crate::ingest::FORTUNE_ROWS_PER_PUT).unwrap_or(u32::MAX);
+        let dirty = blocking(&self.store, move |s| s.reader.aof_fortune_sync_dirty(limit))
+            .await
+            .map_err(store_error)?;
+        let read = dirty.len();
+        let now = now_ms();
+        let (rows, out): (Vec<_>, Vec<_>) = dirty
+            .into_iter()
+            .partition(|row| crate::ingest::fortune_fits(row, now));
+        if !out.is_empty() {
+            log::warn!(
+                "sync: {} Fortune wins are out of the server's bounds; kept here only",
+                out.len()
+            );
+            let out: Vec<(String, i64)> = out.into_iter().map(|r| (r.id, r.updated_at)).collect();
+            blocking(&self.store, move |s| s.writer()?.aof_fortune_sync_park(out))
+                .await
+                .map_err(store_error)?;
+        }
+        let mut stack = vec![rows];
+        while let Some(rows) = stack.pop() {
+            if rows.is_empty() {
+                continue;
+            }
+            let as_user = AsUser {
+                account: &self.account,
+                user_id: &user.user_id,
+            };
+            match self.client.put_aof_fortune_as(&as_user, &rows).await {
+                Ok(answer) => {
+                    log::info!("sync: {} Fortune wins sent", rows.len());
+                    // The answer is in the order sent; a row it lacks keeps
+                    // its mark and goes again.
+                    let pushed: Vec<(String, i64)> = rows
+                        .iter()
+                        .filter(|row| answer.iter().any(|a| a.id == row.id))
+                        .map(|row| (row.id.clone(), row.updated_at))
+                        .collect();
+                    blocking(&self.store, move |s| {
+                        s.writer()?.aof_fortune_sync_pushed(pushed)
+                    })
+                    .await
+                    .map_err(store_error)?;
+                }
+                // A row out of bounds: halve.
+                Err(error @ IngestError::Refused { .. })
+                    if refuses_rows(&error) && rows.len() > 1 =>
+                {
+                    let mut rows = rows;
+                    let half = rows.split_off(rows.len() / 2);
+                    stack.push(half);
+                    stack.push(rows);
+                }
+                Err(error) if refuses_rows(&error) => {
+                    log::warn!(
+                        "sync: the server refused {} Fortune wins (the account's cap, or out of its bounds); kept here only",
+                        rows.len()
+                    );
+                    let parked: Vec<(String, i64)> =
+                        rows.into_iter().map(|r| (r.id, r.updated_at)).collect();
+                    blocking(&self.store, move |s| {
+                        s.writer()?.aof_fortune_sync_park(parked)
+                    })
+                    .await
+                    .map_err(store_error)?;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(read)
+    }
+
+    /// (AoF S4) Take the account's Fortune wins changed since the cursor
+    /// (`kv` `sync.aof_fortune.<user>`), as [`SyncTask::pull_filters`].
+    /// Returns how many changed something here.
+    async fn pull_fortune(&mut self, user: &SyncUser) -> Result<u64, IngestError> {
+        let cursor_key = format!("sync.aof_fortune.{}", user.user_id);
+        let lookup = cursor_key.clone();
+        let mut cursor: Option<MarkCursor> = blocking(&self.store, move |s| s.reader.kv(&lookup))
+            .await
+            .map_err(store_error)?
+            .and_then(|text| serde_json::from_str(&text).ok());
+        let mut changed = 0;
+        for _ in 0..MARK_PAGES_PER_PASS {
+            if self.halted() || self.account.user().as_ref() != Some(user) {
+                break;
+            }
+            let as_user = AsUser {
+                account: &self.account,
+                user_id: &user.user_id,
+            };
+            let after = cursor.as_ref().map(|c| (c.synced_at.as_str(), c.seq));
+            let page = self
+                .client
+                .aof_fortune_since_as(&as_user, after, crate::ingest::FORTUNE_ROWS_PER_PAGE)
+                .await?;
+            let Some(last) = page.last() else {
+                break;
+            };
+            let next = MarkCursor {
+                synced_at: last.synced_at.clone(),
+                seq: last.seq,
+            };
+            let full = page.len() >= crate::ingest::FORTUNE_ROWS_PER_PAGE as usize;
+            let rows: Vec<rail_store::FortuneSyncRow> = page
+                .into_iter()
+                .map(crate::ingest::RemoteFortune::into_row)
+                .collect();
+            let value = serde_json::to_string(&next).unwrap_or_default();
+            let key = cursor_key.clone();
+            let merge = blocking(&self.store, move |s| {
+                s.writer()?.aof_fortune_sync_apply(rows, Some((key, value)))
+            })
+            .await
+            .map_err(store_error)?;
+            if merge.applied > 0 || merge.refused > 0 {
+                log::info!(
+                    "sync: Fortune wins pulled: {} taken, {} kept, {} unreadable",
+                    merge.applied,
+                    merge.kept,
+                    merge.refused
+                );
+            }
+            changed += merge.applied;
+            cursor = Some(next);
+            if !full {
+                break;
+            }
+        }
+        Ok(changed)
     }
 
     /// Send one batch of the tag and note rows written here. Returns how
