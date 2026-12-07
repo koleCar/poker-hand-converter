@@ -422,6 +422,9 @@ export interface SyncStatus {
   tablesOpen: boolean;
   /** Hands the server still has to delete for a "delete every hand" asked here. */
   deleting: number | null;
+  /** (AoF sync S2) All-in or Fold hands waiting to be sent, and pulled since the app started (not in `outbox` / `pulled`). */
+  aofOutbox: number;
+  aofPulled: number;
 }
 
 /** (R6.5) The web pages the app opens (`account::web_page_path`). */

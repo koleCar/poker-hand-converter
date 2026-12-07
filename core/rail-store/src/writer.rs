@@ -314,8 +314,9 @@ fn to_i64(value: u64, what: &'static str) -> Result<i64> {
 ///    queue entry) and rollup increments are written (R2.3, `stats`; a
 ///    duplicate adds nothing);
 /// 4. each All-in or Fold hand (store version 35) goes to `aof_hands` and
-///    `aof_decisions` unless its `hand_key` is stored there already - not to
-///    `hands`, `outbox` or the statistics, and without a look at
+///    `aof_decisions` unless its `hand_key` is stored there already, a new
+///    one queued in `aof_outbox` (store version 36) - not to `hands`,
+///    `outbox` or the statistics, and without a look at
 ///    `deleted_hands` (an AF hand moved out of `hands` left its key there);
 /// 5. refusals go to `quarantine` (one row per file and fingerprint,
 ///    refreshed on a re-read);
@@ -464,7 +465,7 @@ fn apply_import_into(
     }
 
     for hand in &batch.aof {
-        if crate::aof::insert(tx, hand, Some(file_id), now)? {
+        if crate::aof::insert(tx, hand, Some(file_id), now, crate::aof::Arrival::Local)? {
             outcome.aof_inserted += 1;
         } else {
             outcome.aof_duplicates += 1;
