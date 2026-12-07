@@ -65,7 +65,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { RailLoader } from "../loader/RailLoader";
 import { CLASS_NAMES } from "../charts/model";
 import { useUiStrings, type AofStrings } from "../i18n";
-import { readTableSet, type AofNode, type AofRow, type AofTableSet } from "./document";
+import { readTableSet, type AofNode, type AofRow, type AofStake, type AofTableSet } from "./document";
 import type { AofSource } from "./source";
 import { AofError, AofNote, failure } from "./AofState";
 import { AofCellPanel } from "./AofCellPanel";
@@ -77,6 +77,7 @@ import {
   AOF_DEFAULT_TIER,
   AOF_TIERS,
   AOF_VIEWS,
+  aofStakes,
   aofTier,
   blendSets,
   bracket,
@@ -92,6 +93,7 @@ import {
   spotInRow,
   spotOrder,
   spotParts,
+  stakeKey,
   type AofTierId,
   type AofView,
   withRakeback,
@@ -203,9 +205,13 @@ function useTableSets(source: AofSource, ids: ReadonlyArray<string | null>) {
 function AofBody({ source, rows, storagePrefix }: { source: AofSource; rows: AofRow[]; storagePrefix: string }) {
   const jackpotKey = `${storagePrefix}.jackpot`;
   const tierKey = `${storagePrefix}.tier`;
+  const stakeStoreKey = `${storagePrefix}.stake`;
   const t = useUiStrings().aof;
   const fmt = useAofFormat();
-  const sets = optimalSets(rows);
+  const stakes = aofStakes(rows);
+  const [stakeId, setStakeId] = useState<string | null>(() => stored(stakeStoreKey));
+  const stake = stakes.find((entry) => stakeKey(entry) === stakeId) ?? null;
+  const sets = optimalSets(rows, stake);
   const [setId, setSetId] = useState<string | null>(sets[0]?.id ?? null);
   const [view, setView] = useState<AofView>("strategy");
   const [spot, setSpot] = useState("");
@@ -220,6 +226,7 @@ function AofBody({ source, rows, storagePrefix }: { source: AofSource; rows: Aof
   const [tier, setTier] = useState<AofTierId>(() => aofTier(stored(tierKey)) ?? AOF_DEFAULT_TIER);
   const tierPct = AOF_TIERS.find((entry) => entry.id === tier)?.pct ?? null;
   const row = sets.find((entry) => entry.id === setId) ?? null;
+  const shownStake = row?.stake ?? sets[0]?.stake ?? null;
   const currency = row?.stake?.currency ?? null;
   const grid = jackpotGrid(rows, setId);
   const fit = jackpot !== null ? bracket(grid, jackpot) : null;
@@ -267,6 +274,20 @@ function AofBody({ source, rows, storagePrefix }: { source: AofSource; rows: Aof
     setSelected(null);
     setHovered(null);
     setSetId(next);
+  };
+
+  const pickStake = (next: string) => {
+    const picked = stakes.find((entry) => stakeKey(entry) === next) ?? null;
+    if (!picked) return;
+    setStakeId(next);
+    store(stakeStoreKey, next);
+    // The same size at the other stake where it is solved, else its largest.
+    const others = optimalSets(rows, picked);
+    const same = others.find((entry) => entry.players === row?.players) ?? others[0];
+    setSpot("");
+    setSelected(null);
+    setHovered(null);
+    setSetId(same?.id ?? null);
   };
 
   // The spot a seat's button or number key goes to: the seat's nearest spot,
@@ -334,9 +355,24 @@ function AofBody({ source, rows, storagePrefix }: { source: AofSource; rows: Aof
     <div className={styles.screen}>
       {sets.length > 0 ? (
         <div className={styles.toolbar}>
-          {row?.stake ? (
-            <span className={styles.level} title={row.label}>
-              {fmt.stake(row.stake)}
+          {stakes.length > 1 && shownStake ? (
+            <label className={styles.tier} title={t.stakeTitle}>
+              <select
+                className={styles.tierSelect}
+                value={stakeKey(shownStake)}
+                aria-label={t.stake}
+                onChange={(event) => pickStake(event.target.value)}
+              >
+                {stakes.map((entry) => (
+                  <option key={stakeKey(entry)} value={stakeKey(entry)}>
+                    {fmt.stake(entry)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : shownStake ? (
+            <span className={styles.level} title={row?.label}>
+              {fmt.stake(shownStake)}
             </span>
           ) : null}
           {sets.length > 1 ? (
@@ -439,6 +475,7 @@ function AofBody({ source, rows, storagePrefix }: { source: AofSource; rows: Aof
         <AofNote>{t.unreadable}</AofNote>
       ) : (
         <TableSetView
+          stake={shownStake}
           set={setA}
           view={view}
           spot={spot}
@@ -525,6 +562,7 @@ function ShortcutSheet({
 
 function TableSetView({
   set,
+  stake,
   view,
   spot,
   onSpot,
@@ -536,6 +574,7 @@ function TableSetView({
   onHover,
 }: {
   set: AofTableSet;
+  stake: AofStake | null;
   view: AofView;
   spot: string;
   onSpot: (id: string) => void;
@@ -557,7 +596,7 @@ function TableSetView({
 
   return (
     <>
-      <AofSummary set={set} />
+      <AofSummary set={set} stake={stake} />
       <AofSpotMatrix set={set} spot={spot} onSpot={onSpot} onSeat={onSeat} nudge={nudge} />
       {node ? (
         <div className={styles.main}>

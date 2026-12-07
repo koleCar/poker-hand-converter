@@ -20,18 +20,33 @@ import { rounded } from "./format";
 const sameStake = (x: AofStake | null, y: AofStake | null) =>
   x === y || (x !== null && y !== null && x.sb === y.sb && x.bb === y.bb && x.currency === y.currency);
 
+/** Our equilibrium's table sets: solved, of a size, not a jackpot grid's point. Newest first, as `rows`. */
+const solvedSets = (rows: readonly AofRow[]) =>
+  rows.filter((row) => row.kind === "table" && row.source === "solve" && row.players !== null && row.grid === null);
+
+/** A stake as kept in this browser: "0.5/1/USD". */
+export const stakeKey = (stake: AofStake) => `${stake.sb}/${stake.bb}/${stake.currency ?? ""}`;
+
+/** The stakes our equilibrium is solved at, the lowest first. */
+export function aofStakes(rows: readonly AofRow[]): AofStake[] {
+  const out = new Map<string, AofStake>();
+  for (const row of solvedSets(rows)) {
+    if (row.stake && !out.has(stakeKey(row.stake))) out.set(stakeKey(row.stake), row.stake);
+  }
+  return [...out.values()].sort((x, y) => x.bb - y.bb || x.sb - y.sb);
+}
+
 /**
- * The table sets the page shows: our equilibrium (`source` "solve") at the
- * level we play, which is the stake of the newest one. One per table size,
- * the newest of that size, the largest size first. `rows` come newest first.
- * The points of a jackpot grid (`grid`) are never offered: they only stand
- * in for their base set once a jackpot is entered (`jackpotGrid`).
+ * The table sets the page shows: our equilibrium (`source` "solve") at
+ * `stake`, or where it is null or not solved, at the level we play: the
+ * stake of the newest one. One per table size, the newest of that size, the
+ * largest size first. `rows` come newest first. The points of a jackpot grid
+ * (`grid`) are never offered: they only stand in for their base set once a
+ * jackpot is entered (`jackpotGrid`).
  */
-export function optimalSets(rows: readonly AofRow[]): AofRow[] {
-  const solved = rows.filter(
-    (row) => row.kind === "table" && row.source === "solve" && row.players !== null && row.grid === null,
-  );
-  const level = solved[0]?.stake ?? null;
+export function optimalSets(rows: readonly AofRow[], stake: AofStake | null = null): AofRow[] {
+  const solved = solvedSets(rows);
+  const level = (stake && solved.some((row) => sameStake(row.stake, stake)) ? stake : null) ?? solved[0]?.stake ?? null;
   const bySize = new Map<number, AofRow>();
   for (const row of solved) {
     if (row.players !== null && !bySize.has(row.players) && sameStake(row.stake, level)) bySize.set(row.players, row);

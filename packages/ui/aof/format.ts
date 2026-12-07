@@ -57,6 +57,21 @@ export function useAofFormat() {
           ...(currency ? { style: "currency", currency, currencyDisplay: "narrowSymbol" } : {}),
           maximumFractionDigits: 0,
         }).format(value),
+      /** A currency's symbol, "$"; the code where there is none, and "" without a currency. */
+      symbol: (currency: string | null) =>
+        currency
+          ? (new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "narrowSymbol" })
+              .formatToParts(0)
+              .find((part) => part.type === "currency")?.value ?? currency)
+          : "",
+      /** Money won or lost, signed, two decimals: "+$1.23", "-$0.50". */
+      cash: (value: number, currency: string | null) =>
+        new Intl.NumberFormat(locale, {
+          ...(currency ? { style: "currency", currency, currencyDisplay: "narrowSymbol" } : {}),
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+          signDisplay: "exceptZero",
+        }).format(rounded(value, 2)),
       /** A stake's blinds, cents only where there are any: "$0.50/$1". */
       stake: (stake: AofStake) => {
         const blind = (value: number) =>
