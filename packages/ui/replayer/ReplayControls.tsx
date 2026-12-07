@@ -21,6 +21,8 @@
  * timeline: after `HOLD_MS` the finger scrubs left and right until it lifts,
  * and the button it started on does not fire. A plain press is still the
  * button's (`useHoldToScrub`).
+ *
+ * Scrolling over the band steps through the actions (`useWheelToStep`).
  */
 
 import { useCallback, useEffect, useRef } from "react";
@@ -167,6 +169,69 @@ function useHoldToScrub(last: number, onSeek: (index: number) => void) {
   };
 }
 
+/** Trackpad travel (px) that counts as one step; an event this big is a notch. */
+const WHEEL_STEP_PX = 40;
+/** A pause this long (ms) starts a new gesture: leftover travel is dropped. */
+const WHEEL_IDLE_MS = 180;
+
+/**
+ * Scrolling over the transport lists the actions: down (or right) steps
+ * forward, up (or left) steps back — one action per mouse notch, and one per
+ * `WHEEL_STEP_PX` of a trackpad's stream of small deltas. The page
+ * does not scroll under it — a native, non-passive listener, because React's
+ * `onWheel` cannot cancel the scroll.
+ */
+function useWheelToStep(
+  ref: React.RefObject<HTMLDivElement | null>,
+  index: number,
+  last: number,
+  onStep: (delta: number) => void,
+) {
+  const state = useRef({ index, last, onStep });
+  // Every render, not on change: a step the parent declined must not leave
+  // the listener's guess of the index ahead of the real one.
+  useEffect(() => {
+    state.current = { index, last, onStep };
+  });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let travel = 0;
+    let lastAt = 0;
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return; // a pinch is the page's zoom
+      const current = state.current;
+      if (current.last <= 0) return;
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? WHEEL_STEP_PX : event.deltaMode === 2 ? WHEEL_STEP_PX * 3 : 1;
+      const raw = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      const delta = raw * unit;
+      if (event.timeStamp - lastAt > WHEEL_IDLE_MS || Math.sign(delta) !== Math.sign(travel)) travel = 0;
+      lastAt = event.timeStamp;
+      let steps: number;
+      if (Math.abs(delta) >= WHEEL_STEP_PX) {
+        // A mouse notch (100px on Windows, a line elsewhere): one action each.
+        steps = Math.sign(delta);
+        travel = 0;
+      } else {
+        // A trackpad's trickle: add it up.
+        travel += delta;
+        steps = Math.trunc(travel / WHEEL_STEP_PX);
+        if (steps === 0) return;
+        travel -= steps * WHEEL_STEP_PX;
+      }
+      const target = Math.max(0, Math.min(current.last, current.index + steps));
+      if (target === current.index) return;
+      current.onStep(target - current.index);
+      // Wheel events can outrun the render that brings the new index back.
+      current.index = target;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [ref]);
+}
+
 /** Glyphs, drawn rather than typed (the ⏮ family is an emoji on Android). */
 function Glyph({ name }: { name: "first" | "prev" | "play" | "pause" | "next" | "last" }) {
   const filled = name === "first" || name === "last" || name === "play" || name === "pause";
@@ -227,6 +292,7 @@ export function ReplayControls({
   // transport is the two steps and play.
   const ends = layout === "desk";
   const holdToScrub = useHoldToScrub(last, onSeek);
+  useWheelToStep(holdToScrub.ref, frame.index, last, onStep);
 
   return (
     <div className="rp__transport" data-layout={layout} {...holdToScrub}>
