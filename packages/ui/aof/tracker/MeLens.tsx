@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * (AoF tracker AT7) The Me lens (design AT-B): our decisions judged against
  * our table and against the best response to the pool (EV lost, mistakes,
@@ -9,23 +11,24 @@
  * money (cents always); rates are bb/100. A decision opens its hand in the
  * replayer.
  */
-import { CLASS_NAMES } from "@rail/ui/charts/model";
-import type { CurrencyUnit } from "@rail/ui/model/phf";
-import { useUiStrings } from "@rail/ui/i18n";
-import { WinrateGraph, type SeriesKey } from "@rail/ui/stats/WinrateGraph";
+import { CLASS_NAMES } from "../../charts/model";
+import type { CurrencyUnit } from "../../model/phf";
+import { useUiStrings } from "../../i18n";
+import { WinrateGraph, type SeriesKey } from "../../stats/WinrateGraph";
 import { useMemo, useState } from "react";
 
-import { useT } from "../../i18n";
-import { liveDateFormat } from "../../i18n/format";
-import type { AofJudged, AofMe, AofMoney, AofSpotSums } from "../../lib/ipc";
-import styles from "./Aof.module.css";
+import type { AofTrackerStrings } from "../../i18n";
+import { useTrackerStrings } from "./strings";
+import { liveDateFormat } from "./live";
+import type { AofJudged, AofMe, AofMoney, AofSpotSums } from "./types";
+import styles from "./tracker.module.css";
 import { cents, count, fixed, NONE, pct, per100, printedDate, printedTime, signed, signedCents, tone } from "./format";
 import { bar, Grid, PAINT, type LegendItem } from "./Grid";
 import { TONE, type ChipView } from "./Matrix";
 import { afterOf, fortuneOf, graphOf, poolFigure, type PoolSpotView } from "./model";
 import { spotParts, verbOf, type TableSize } from "./spots";
 
-type Strings = ReturnType<typeof useT>["aof"];
+type Strings = AofTrackerStrings;
 
 export type MeUnit = "bb" | "money";
 
@@ -74,7 +77,7 @@ interface DecisionRowsProps {
 }
 
 function DecisionRows({ rows, size, withSpot, poolStale, onReplay }: DecisionRowsProps) {
-  const t = useT().aof;
+  const t = useTrackerStrings();
   const keys = rows.map((r) => r.handKey);
   return (
     <div className={styles.list}>
@@ -118,7 +121,7 @@ interface LeftProps {
 
 /** Left, under the matrix: the EV lost and the mistakes, then the worst decisions or the spot's. */
 export function MeLeft({ me, decisions, size, all, computing, onReplay }: LeftProps) {
-  const t = useT().aof;
+  const t = useTrackerStrings();
   const d = me?.decisions ?? null;
   // Against the pool's best response: no figure while it is missing, dimmed while it is of older hands.
   const figure = poolFigure(me?.sizes.map((s) => s.pool) ?? [], computing);
@@ -211,7 +214,7 @@ interface RightProps {
 
 /** Right: the spot's 13x13 with our hands, or the figures, the graph and the sessions. */
 export function MeRight({ meAll, everySize, decisions, views, size, spot, all, unit, onUnit, tierLabel, onFortune }: RightProps) {
-  const t = useT().aof;
+  const t = useTrackerStrings();
   if (!all) {
     const view = views.get(spot);
     const parts = spotParts(spot, size);
@@ -281,7 +284,7 @@ interface ResultsProps {
 }
 
 function Results({ me, everySize, unit, onUnit, tierLabel, onFortune }: ResultsProps) {
-  const t = useT().aof;
+  const t = useTrackerStrings();
   const series = useUiStrings().winrateGraph.series;
   const [hidden, setHidden] = useState<ReadonlySet<SeriesKey>>(() => new Set());
   const r = me.results;

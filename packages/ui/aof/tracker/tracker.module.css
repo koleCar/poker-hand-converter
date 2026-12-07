@@ -1627,3 +1627,41 @@ button.tok {
   font-size: var(--font-size-xs);
   word-break: break-all;
 }
+
+/* The tracker's loading, empty or error state (`State.tsx`: the app's `StateMessage`). */
+
+.stateMessage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  height: 100%;
+  min-height: 12rem;
+  padding: var(--space-6);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-3);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.stateCompact {
+  height: auto;
+  min-height: 0;
+  padding: var(--space-4);
+}
+
+.stateMessage[data-kind="error"] {
+  border-style: solid;
+  border-color: var(--danger-border);
+  color: var(--danger-fg);
+}
+
+.stateText {
+  max-inline-size: 40rem;
+}
+
+/* Loading: the loader alone, where the box would be. */
+.stateMessage[data-kind="loading"] {
+  border-color: transparent;
+}

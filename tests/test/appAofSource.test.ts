@@ -17,7 +17,7 @@ import { jackpotGrid, optimalSets } from "@rail/ui/aof/model";
 
 import { aofViewSource, isAofRefusal, viewRow, type AofViewCalls } from "../../app/src/lib/aofSource.js";
 import { AOF_NOT_ALLOWED, ipc, type AofViewRow } from "../../app/src/lib/ipc.js";
-import { readTab, TABS } from "../../app/src/screens/aof/model.js";
+import { readTab, TABS } from "../../packages/ui/aof/tracker/model.js";
 import { setInvokeHandler } from "./support/tauriCore";
 
 const REPO = join(__dirname, "../..");
@@ -158,7 +158,9 @@ describe("All-in or Fold section: tabs and gate", () => {
     expect(screen).toMatch(/tab === "tables" \? \(\s*<TablesTab onTab=\{setTab\} \/>\s*\) : \(\s*<TrackerTab lens=\{tab\}/);
     expect(screen).toMatch(/aofViewSource\(ipc, /);
     // The tracker's `[` and `]` step through its lenses only: on Tables the view takes them.
-    expect(screen).toMatch(/setTab\(LENSES\[/);
+    // (The tracker moved to the shared package for the web, AoF S4.)
+    expect(read("packages/ui/aof/tracker/AofTracker.tsx")).toMatch(/setTab\(LENSES\[/);
+    expect(screen).toMatch(/<AofTracker\s+source=\{aofTrackerSource\}/);
   });
 
   it("names the section All-in or Fold in the sidebar, in both languages", () => {
