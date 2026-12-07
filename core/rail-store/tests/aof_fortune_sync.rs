@@ -48,18 +48,34 @@ fn a_win_entered_here_is_sent_and_a_removal_is_a_tombstone_until_then() {
     writer
         .aof_fortune_sync_pushed(vec![(win.uuid.clone(), dirty[0].updated_at)])
         .expect("pushed");
-    assert!(reader.aof_fortune_sync_dirty(100).expect("dirty").is_empty());
+    assert!(
+        reader
+            .aof_fortune_sync_dirty(100)
+            .expect("dirty")
+            .is_empty()
+    );
 
     assert!(writer.aof_fortune_delete(win.id).expect("delete"));
-    assert!(reader.aof_fortune(None).expect("list").is_empty(), "gone from the list");
+    assert!(
+        reader.aof_fortune(None).expect("list").is_empty(),
+        "gone from the list"
+    );
     let tomb = reader.aof_fortune_sync_dirty(100).expect("dirty");
     assert_eq!(tomb.len(), 1);
     assert!(tomb[0].deleted && tomb[0].updated_at > dirty[0].updated_at);
     writer
         .aof_fortune_sync_pushed(vec![(win.uuid.clone(), tomb[0].updated_at)])
         .expect("pushed");
-    assert!(reader.aof_fortune_sync_dirty(100).expect("dirty").is_empty());
-    assert!(!writer.aof_fortune_delete(win.id).expect("delete"), "the tombstone is gone");
+    assert!(
+        reader
+            .aof_fortune_sync_dirty(100)
+            .expect("dirty")
+            .is_empty()
+    );
+    assert!(
+        !writer.aof_fortune_delete(win.id).expect("delete"),
+        "the tombstone is gone"
+    );
 
     // Parked: kept here, not sent again until "Sync now".
     let other = writer
@@ -69,7 +85,12 @@ fn a_win_entered_here_is_sent_and_a_removal_is_a_tombstone_until_then() {
     writer
         .aof_fortune_sync_park(vec![(other.uuid.clone(), sent[0].updated_at)])
         .expect("park");
-    assert!(reader.aof_fortune_sync_dirty(100).expect("dirty").is_empty());
+    assert!(
+        reader
+            .aof_fortune_sync_dirty(100)
+            .expect("dirty")
+            .is_empty()
+    );
     assert_eq!(reader.sync_parked().expect("parked"), 1);
     assert_eq!(writer.sync_unpark().expect("unpark"), 1);
     assert_eq!(reader.aof_fortune_sync_dirty(100).expect("dirty").len(), 1);
@@ -97,11 +118,17 @@ fn the_accounts_wins_are_applied_last_writer_wins() {
         )
         .expect("apply");
     assert_eq!((merge.applied, merge.kept, merge.refused), (2, 0, 1));
-    assert_eq!(reader.kv("sync.aof_fortune.u").expect("kv").as_deref(), Some("{}"));
+    assert_eq!(
+        reader.kv("sync.aof_fortune.u").expect("kv").as_deref(),
+        Some("{}")
+    );
     let listed = reader.aof_fortune(Some("0.5/1 USD")).expect("list");
     assert_eq!(listed.len(), 2);
     assert!(
-        reader.aof_fortune_sync_dirty(100).expect("dirty").is_empty(),
+        reader
+            .aof_fortune_sync_dirty(100)
+            .expect("dirty")
+            .is_empty(),
         "a pulled win is clean"
     );
 
