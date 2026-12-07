@@ -333,6 +333,9 @@ select is((select array_agg(distinct p.proname::text order by p.proname::text) f
                 'begin_account_deletion', 'my_account_deletion',
                 -- hand deletion (20271119200000): every plan deletes its own hands
                 'delete_hands', 'delete_hands_by_key', 'delete_all_hands', 'hand_tombstones_since',
+                -- All-in or Fold hands on the account (20271207090000): stored and deleted like
+                -- the other hands on every plan (the pull is gated, as hands_since)
+                'aof_hands_put', 'delete_aof_hands_by_key',
                 -- tags, notes and saved filters (20271130200000, 20271130210000): every plan marks its
                 -- own hands and keeps its filters, on the web and synced with the app
                 'put_hand_annotations', 'hand_annotations_since', 'mark_hands', 'set_hand_note', 'hand_annotation',
@@ -343,8 +346,8 @@ select is((select array_agg(distinct p.proname::text order by p.proname::text) f
 
 select is((select string_agg(feature || ':' || n, ' ' order by feature)
              from (select feature, count(*) as n from public.entitlement_gates group by 1) x),
-  'analysis:53 desktop_sync:3 learn:3 reports_full:6',
-  'the gate list: 53 analysis (20271116090000: the trainer''s sessions; 20271119250000: the Multiway and Bomb pots pages; 20271122090000: the Analytics checker; 20271122100000: the Pool tab; 20271127110000: its "you" figures; 20271204090000: four unused readers and their scans dropped), 3 desktop sync, 3 learn, 6 full reports');
+  'analysis:53 desktop_sync:5 learn:3 reports_full:6',
+  'the gate list: 53 analysis (20271116090000: the trainer''s sessions; 20271119250000: the Multiway and Bomb pots pages; 20271122090000: the Analytics checker; 20271122100000: the Pool tab; 20271127110000: its "you" figures; 20271204090000: four unused readers and their scans dropped), 5 desktop sync (20271207090000: the AoF hands'' pull), 3 learn, 6 full reports');
 
 -- ---------------------------------------------------------- early users --
 
