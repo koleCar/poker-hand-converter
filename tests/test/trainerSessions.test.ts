@@ -11,7 +11,12 @@ import { DEFAULT_CHART_SET } from "../../web/src/lib/charts/index.js";
 import { dealPreflop } from "../../web/src/lib/training/preflop.js";
 import { trainerEn } from "../../web/src/lib/i18n/ns/trainer.en.js";
 import { trainerHr } from "../../web/src/lib/i18n/ns/trainer.hr.js";
-import { DEFAULT_SETTINGS, parseSettings, settingsFields, type TrainerSettings } from "../../web/src/components/trainer/settings.js";
+import {
+  DEFAULT_SETTINGS,
+  parseSettings,
+  settingsFields,
+  type TrainerSettings,
+} from "../../web/src/components/trainer/settings.js";
 import {
   cardsOf,
   defaultName,
@@ -19,8 +24,10 @@ import {
   figuresOf,
   handType,
   localSessionStore,
+  pageList,
   pickRepeat,
   sameTraining,
+  searchSessions,
   sessionTotals,
   spotKey,
   todayOf,
@@ -44,14 +51,32 @@ function answer(over: Partial<SessionAnswer>): SessionAnswer {
     grade: "perfect",
     evLoss: 0,
     score: 100,
-    ref: { request: { kind: "preflop", options: { set: DEFAULT_CHART_SET, family: "vs-open", seat: "BB", vs: "BTN", bias: "range" } }, seed: 1 },
+    ref: {
+      request: {
+        kind: "preflop",
+        options: {
+          set: DEFAULT_CHART_SET,
+          family: "vs-open",
+          seat: "BB",
+          vs: "BTN",
+          bias: "range",
+        },
+      },
+      seed: 1,
+    },
     ...over,
   };
 }
 
 describe("a spot's key and its deal", () => {
   it("deals the very spot again from its request and seed, with the same key", () => {
-    const options = { set: DEFAULT_CHART_SET, family: "vs-open" as const, seat: "BB" as const, vs: "BTN" as const, bias: "range" as const };
+    const options = {
+      set: DEFAULT_CHART_SET,
+      family: "vs-open" as const,
+      seat: "BB" as const,
+      vs: "BTN" as const,
+      bias: "range" as const,
+    };
     const first = dealPreflop(library, options, 1234)!;
     const again = dealPreflop(library, options, 1234)!;
     expect(first).not.toBeNull();
@@ -60,9 +85,18 @@ describe("a spot's key and its deal", () => {
   });
 
   it("tells spots apart by node and cards, not by the order the cards came in", () => {
-    const options = { set: DEFAULT_CHART_SET, family: "vs-open" as const, seat: "BB" as const, vs: "BTN" as const, bias: "range" as const };
+    const options = {
+      set: DEFAULT_CHART_SET,
+      family: "vs-open" as const,
+      seat: "BB" as const,
+      vs: "BTN" as const,
+      bias: "range" as const,
+    };
     const a = dealPreflop(library, options, 1)!;
-    const swapped = { ...a, cards: [a.cards[1], a.cards[0]] as [string, string] };
+    const swapped = {
+      ...a,
+      cards: [a.cards[1], a.cards[0]] as [string, string],
+    };
     expect(spotKey(swapped)).toBe(spotKey(a));
     const other = { ...a, line: `${a.line}x` };
     expect(spotKey(other)).not.toBe(spotKey(a));
@@ -97,17 +131,29 @@ describe("spots dealt again", () => {
   });
 
   it("goes by the latest answer on a spot: a spot answered right since is no longer a mistake", () => {
-    const fixed = [answer({ spotKey: "b", grade: "mistake" }), answer({ spotKey: "b", grade: "perfect" }), answer({ spotKey: "d", grade: "blunder" }), ...history.slice(3)];
+    const fixed = [
+      answer({ spotKey: "b", grade: "mistake" }),
+      answer({ spotKey: "b", grade: "perfect" }),
+      answer({ spotKey: "d", grade: "blunder" }),
+      ...history.slice(3),
+    ];
     expect(pickRepeat(fixed, "often", 0, 0)?.spotKey).toBe("d");
   });
 
   it("not a whole hand's decision (no deal to give it again)", () => {
-    const hands = [answer({ spotKey: "h", grade: "blunder", ref: null }), ...history.slice(3)];
+    const hands = [
+      answer({ spotKey: "h", grade: "blunder", ref: null }),
+      ...history.slice(3),
+    ];
     expect(pickRepeat(hands, "often", 0, 0)).toBeNull();
   });
 
   it("finds every earlier answer on a spot, oldest first", () => {
-    const list = [answer({ spotKey: "x", at: "1" }), answer({ spotKey: "y" }), answer({ spotKey: "x", at: "2" })];
+    const list = [
+      answer({ spotKey: "x", at: "1" }),
+      answer({ spotKey: "y" }),
+      answer({ spotKey: "x", at: "2" }),
+    ];
     expect(earlierOn(list, "x").map((a) => a.at)).toEqual(["1", "2"]);
   });
 });
@@ -125,7 +171,13 @@ describe("a session's figures", () => {
     expect(f.hands).toBe(5);
     expect(f.score).toBeCloseTo(66);
     expect(f.evLoss).toBeCloseTo(1.52);
-    expect(f.counts).toEqual({ perfect: 2, good: 1, inaccurate: 0, mistake: 1, blunder: 1 });
+    expect(f.counts).toEqual({
+      perfect: 2,
+      good: 1,
+      inaccurate: 0,
+      mistake: 1,
+      blunder: 1,
+    });
     expect(f.bestStreak).toBe(2);
     expect(f.repeated).toBe(2);
     expect(f.repeatedRight).toBe(1);
@@ -134,46 +186,92 @@ describe("a session's figures", () => {
 
   it("keeps today's answers apart", () => {
     const now = new Date(2026, 10, 16, 12);
-    const list = [answer({ at: new Date(2026, 10, 15, 23).toISOString() }), answer({ at: new Date(2026, 10, 16, 8).toISOString() })];
+    const list = [
+      answer({ at: new Date(2026, 10, 15, 23).toISOString() }),
+      answer({ at: new Date(2026, 10, 16, 8).toISOString() }),
+    ];
     expect(todayOf(list, now)).toHaveLength(1);
     expect(sessionTotals(list, now).today).toBe(1);
     expect(sessionTotals(list, now).hands).toBe(2);
   });
 
   it("groups preflop hands by kind", () => {
-    expect(["AA", "AKs", "KQo", "T9s", "72o", null].map(handType)).toEqual(["pairs", "aces", "broadway", "suited", "other", "other"]);
+    expect(["AA", "AKs", "KQo", "T9s", "72o", null].map(handType)).toEqual([
+      "pairs",
+      "aces",
+      "broadway",
+      "suited",
+      "other",
+      "other",
+    ]);
   });
 });
 
 describe("a session's settings and name", () => {
-  const bbDefence: TrainerSettings = { ...DEFAULT_SETTINGS, mode: "preflop", family: "vs-open", seat: "BB", vs: "BTN" };
+  const bbDefence: TrainerSettings = {
+    ...DEFAULT_SETTINGS,
+    mode: "preflop",
+    family: "vs-open",
+    seat: "BB",
+    vs: "BTN",
+  };
 
   it("is named from its settings, in both languages", () => {
     expect(defaultName(bbDefence, trainerEn)).toBe("BB vs BTN open");
-    expect(defaultName({ ...bbDefence, family: "vs-3bet" }, trainerEn)).toBe("BB vs BTN 3-bet");
-    expect(defaultName({ ...bbDefence, family: "rfi", vs: null }, trainerEn)).toBe("BB first in");
+    expect(defaultName({ ...bbDefence, family: "vs-3bet" }, trainerEn)).toBe(
+      "BB vs BTN 3-bet",
+    );
+    expect(
+      defaultName({ ...bbDefence, family: "rfi", vs: null }, trainerEn),
+    ).toBe("BB first in");
     expect(defaultName({ ...DEFAULT_SETTINGS }, trainerEn)).toBe("For you");
-    expect(defaultName({ ...bbDefence, mode: "flop", pot: "srp", facing: "bet" }, trainerEn)).toBe("Flop · BB · single-raised · facing bet");
-    expect(defaultName({ ...bbDefence, play: "hand" }, trainerEn)).toBe("BB vs BTN open · whole hand");
+    expect(
+      defaultName(
+        { ...bbDefence, mode: "flop", pot: "srp", facing: "bet" },
+        trainerEn,
+      ),
+    ).toBe("Flop · BB · single-raised · facing bet");
+    expect(defaultName({ ...bbDefence, play: "hand" }, trainerEn)).toBe(
+      "BB vs BTN open · whole hand",
+    );
     expect(defaultName(bbDefence, trainerHr)).toBe("BB protiv BTN opena");
   });
 
   it("trains the same whatever panels it shows, and not when anything dealt changes", () => {
-    expect(sameTraining(bbDefence, { ...bbDefence, strategy: false, facts: false, range: "strategy" })).toBe(true);
+    expect(
+      sameTraining(bbDefence, {
+        ...bbDefence,
+        strategy: false,
+        facts: false,
+        range: "strategy",
+      }),
+    ).toBe(true);
     expect(sameTraining(bbDefence, { ...bbDefence, vs: "CO" })).toBe(false);
-    expect(sameTraining(bbDefence, { ...bbDefence, repeat: "off" })).toBe(false);
+    expect(sameTraining(bbDefence, { ...bbDefence, repeat: "off" })).toBe(
+      false,
+    );
   });
 
   it("keeps the repeat choice with the other settings", () => {
     expect(DEFAULT_SETTINGS.repeat).toBe("some");
     expect(parseSettings({ repeat: "often" }).repeat).toBe("often");
     expect(parseSettings({ repeat: "always" }).repeat).toBe("some");
-    expect(settingsFields({ ...DEFAULT_SETTINGS, repeat: "off" })).toEqual({ repeat: "off" });
+    expect(settingsFields({ ...DEFAULT_SETTINGS, repeat: "off" })).toEqual({
+      repeat: "off",
+    });
   });
 
   it("has the same words in English and Croatian", () => {
     const shape = (value: unknown): unknown =>
-      typeof value === "function" ? "fn" : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, shape((value as Record<string, unknown>)[k])])) : typeof value;
+      typeof value === "function"
+        ? "fn"
+        : value && typeof value === "object"
+          ? Object.fromEntries(
+              Object.keys(value)
+                .sort()
+                .map((k) => [k, shape((value as Record<string, unknown>)[k])]),
+            )
+          : typeof value;
     expect(shape(trainerHr.sessions)).toEqual(shape(trainerEn.sessions));
   });
 });
@@ -192,17 +290,43 @@ describe("sessions on this device", () => {
 
   it("keeps sessions and their answers, last played first, with their figures", async () => {
     const store = localSessionStore();
-    await store.save({ id: "s1", name: "BB defence", fields: { mode: "preflop" }, archived: false });
-    await store.save({ id: "s2", name: "Flop", fields: { mode: "flop" }, archived: false });
-    store.record("s1", answer({ at: new Date(Date.now() + 1000).toISOString(), score: 80, grade: "good" }));
+    await store.save({
+      id: "s1",
+      name: "BB defence",
+      fields: { mode: "preflop" },
+      archived: false,
+    });
+    await store.save({
+      id: "s2",
+      name: "Flop",
+      fields: { mode: "flop" },
+      archived: false,
+    });
+    store.record(
+      "s1",
+      answer({
+        at: new Date(Date.now() + 1000).toISOString(),
+        score: 80,
+        grade: "good",
+      }),
+    );
     const list = await store.list();
     expect(list.map((s) => s.id)).toEqual(["s1", "s2"]);
     expect(list[0].hands).toBe(1);
     expect(list[0].scoreSum).toBe(80);
     expect((await store.answers("s1")).map((a) => a.grade)).toEqual(["good"]);
-    await store.save({ id: "s1", name: "Renamed", fields: { mode: "preflop" }, archived: true });
+    await store.save({
+      id: "s1",
+      name: "Renamed",
+      fields: { mode: "preflop" },
+      archived: true,
+    });
     const again = await store.list();
-    expect(again.find((s) => s.id === "s1")).toMatchObject({ name: "Renamed", archived: true, hands: 1 });
+    expect(again.find((s) => s.id === "s1")).toMatchObject({
+      name: "Renamed",
+      archived: true,
+      hands: 1,
+    });
   });
 
   it("works without storage, for the visit", async () => {
@@ -221,5 +345,43 @@ describe("sessions on this device", () => {
     store.record("s1", answer({}));
     expect((await store.list()).map((s) => s.name)).toEqual(["One"]);
     expect(await store.answers("s1")).toHaveLength(1);
+  });
+});
+
+describe("the session list's search and pages", () => {
+  const named = [
+    "1 · Turn · 3-bet pot kao caller · vs bet",
+    "2 · River · BB vs SB · checkano do tebe",
+    "Čekam river",
+    "Flop",
+  ].map((name) => ({ name }));
+
+  it("finds a session by every word of the query, in any order, case and accents ignored", () => {
+    expect(searchSessions(named, "river").map((s) => s.name)).toEqual([
+      "2 · River · BB vs SB · checkano do tebe",
+      "Čekam river",
+    ]);
+    expect(searchSessions(named, "sb RIVER").map((s) => s.name)).toEqual([
+      "2 · River · BB vs SB · checkano do tebe",
+    ]);
+    expect(searchSessions(named, "cekam").map((s) => s.name)).toEqual([
+      "Čekam river",
+    ]);
+    expect(searchSessions(named, "3-bet caller").map((s) => s.name)).toEqual([
+      "1 · Turn · 3-bet pot kao caller · vs bet",
+    ]);
+    expect(searchSessions(named, "preflop")).toEqual([]);
+  });
+
+  it("keeps every session for a blank query", () => {
+    expect(searchSessions(named, "   ")).toHaveLength(4);
+  });
+
+  it("lists every page up to seven, else the ends and the current page's neighbours", () => {
+    expect(pageList(1, 2)).toEqual([1, 2]);
+    expect(pageList(1, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(pageList(1, 10)).toEqual([1, 2, 3, 4, null, 10]);
+    expect(pageList(5, 10)).toEqual([1, null, 4, 5, 6, null, 10]);
+    expect(pageList(10, 10)).toEqual([1, null, 7, 8, 9, 10]);
   });
 });

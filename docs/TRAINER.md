@@ -213,6 +213,9 @@ new name; the old one stays as it was. Designed on the map canvas (Ideas,
   hands (and today's), the mean move score, the grade bar, EV lost and when it
   was last played; Continue, and a menu (review history, rename, a new session
   from these settings, archive / restore). Sorted by recent, hands or score.
+  A search field finds sessions by name (every word, any order, case and
+  accents ignored; Esc clears it), and the list shows 10 a page with the
+  Live hands table's pager (`searchSessions`, `pageList`, 2026-12-07).
 - **A new session** (`SettingsSheet.tsx`): the name (built from the settings by
   `defaultName` - "BB vs BTN open" - until the player types their own; Auto
   goes back to it) and the settings. Settings another session already trains

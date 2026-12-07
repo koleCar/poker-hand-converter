@@ -65,7 +65,6 @@
   color: var(--text-on-accent);
 }
 
-
 .settingsButton {
   display: inline-flex;
   align-items: center;
@@ -333,7 +332,9 @@
   font: inherit;
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
-  transition: filter 120ms ease, opacity 120ms ease;
+  transition:
+    filter 120ms ease,
+    opacity 120ms ease;
 }
 
 .action:hover:not(:disabled) {
@@ -2026,7 +2027,10 @@
 
 .answerRow {
   display: grid;
-  grid-template-columns: 7rem minmax(5rem, auto) minmax(0, 1fr) minmax(0, 1fr) 7rem 5rem 2rem;
+  grid-template-columns: 7rem minmax(5rem, auto) minmax(0, 1fr) minmax(
+      0,
+      1fr
+    ) 7rem 5rem 2rem;
   gap: var(--space-3);
   align-items: baseline;
   inline-size: 100%;
@@ -2408,7 +2412,8 @@
     inline-size: 100%;
     block-size: auto;
     max-block-size: calc(100dvh - var(--space-8));
-    padding: 0 var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+    padding: 0 var(--space-4)
+      calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
     border-inline-start: 0;
     border-block-start: 1px solid var(--border-subtle);
     border-radius: var(--radius-4) var(--radius-4) 0 0;
@@ -2523,7 +2528,11 @@
 
   .spot:not([data-compact]) > .afterRow:has(.nextRow) {
     padding-block-start: var(--space-5, 20px);
-    background: linear-gradient(to bottom, transparent, var(--surface-base) var(--space-4));
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      var(--surface-base) var(--space-4)
+    );
   }
 
   /* Answered: the buttons go back to their place, only "Next" stays down. */
@@ -2806,4 +2815,57 @@
 .planTableRow {
   border-block-end: 1px solid var(--border-subtle);
   font-size: var(--font-size-sm);
+}
+
+/* The session list's name search and its pages (the Live hands table's pager). */
+.sessionSearch {
+  inline-size: 14rem;
+  max-inline-size: 100%;
+}
+
+.sessionPager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-block-start: 1px solid var(--border-subtle);
+  font-size: var(--font-size-sm);
+}
+
+.pageButtons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pageButton {
+  min-inline-size: 32px;
+  block-size: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pageButton:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+.pageButton:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.pageButton[aria-current="page"] {
+  background: var(--surface-selected);
+  border-color: var(--accent-border);
+  color: var(--text-on-selected);
+  font-weight: var(--font-weight-semibold);
 }
