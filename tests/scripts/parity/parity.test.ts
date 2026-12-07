@@ -493,12 +493,13 @@ describeStack("web/app parity (R4.4)", () => {
     expect(progress.refused).toBe(0);
 
     // GG All-in or Fold hands are kept apart from `hands` on both sides
-    // (docs/AOF-SYNC.md): the app sends them with `aof_hands_put`, and the
-    // web's `ingest_hands` rows of them are diverted into `aof_hands` by the
-    // S1 trigger (and answered as duplicates). They are compared on their
-    // own below; the rest of the comparison is about `hands`.
+    // (docs/AOF-SYNC.md): the app and the web's upload (S3) both send them
+    // with `aof_hands_put`, so the web counts them as `aof`, never as
+    // `inserted`. They are compared on their own below; the rest of the
+    // comparison is about `hands`.
     const aofKeys = [...keyFiles.keys()].filter(isAofKey);
     expect(progress.inserted).toBe(keyFiles.size - aofKeys.length);
+    expect(progress.aof).toBe(aofKeys.length);
     for (const key of aofKeys) {
       aofKeyFiles.set(key, keyFiles.get(key)!);
       keyFiles.delete(key);

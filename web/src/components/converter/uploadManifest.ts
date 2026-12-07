@@ -31,6 +31,8 @@ import type { ResumeState } from "./bulkRun";
 export interface UploadCounts {
   inserted: number;
   duplicates: number;
+  /** (AoF S3) New All-in or Fold hands; absent in manifests written before. */
+  aof?: number;
   refused: number;
   sourcesDone: number;
 }
@@ -69,6 +71,7 @@ export interface ManifestStore {
 export const EMPTY_COUNTS: UploadCounts = {
   inserted: 0,
   duplicates: 0,
+  aof: 0,
   refused: 0,
   sourcesDone: 0,
 };
