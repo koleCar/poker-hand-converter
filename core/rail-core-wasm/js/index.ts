@@ -182,6 +182,8 @@ export interface RailCoreAofWasm {
   /** A JSON array of PHF hands to each one's facts (`null`: not an AoF hand). */
   aofFacts(phfs: string): string;
   aofConfig(): string;
+  /** `{ rows: [{ id, label, updatedAt, data }], settings? }`: the table sets the tracker keeps, with stake, size, tier and `used`. */
+  aofTableSets(ask: string): string;
   aofAdjustSteps(players: number): number;
   AofHands: new () => AofHandsWasm;
 }

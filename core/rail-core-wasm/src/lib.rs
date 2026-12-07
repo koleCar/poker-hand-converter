@@ -81,6 +81,15 @@ pub fn aof_facts(phfs: &str) -> Result<String, JsError> {
     aof::facts(phfs).map_err(|message| JsError::new(&message))
 }
 
+/// `aofTableSets(askJson)`: the served `aof_tables` rows (`{ rows: [{ id,
+/// label, updatedAt, data }], settings? }`) checked as the app checks a
+/// download, each with its stake, size, tier and whether the tracker uses
+/// it, as JSON text.
+#[wasm_bindgen(js_name = aofTableSets)]
+pub fn aof_table_sets(ask: &str) -> Result<String, JsError> {
+    aof::table_sets(ask).map_err(|message| JsError::new(&message))
+}
+
 /// `aofConfig()`: GG's stakes and tiers, as JSON text.
 #[wasm_bindgen(js_name = aofConfig)]
 pub fn aof_config() -> Result<String, JsError> {

@@ -257,6 +257,91 @@ impl Hands {
     }
 }
 
+/// One `aof_tables` row as the web reads it (`kind = table`, `source =
+/// solve`, no jackpot grid point: what the app downloads).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ServedRow {
+    id: String,
+    label: String,
+    /// Ms (`updated_at`).
+    updated_at: i64,
+    /// The document as served.
+    data: serde_json::Value,
+}
+
+/// A served table set as the tracker keeps it, with its stake and size.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct KeptSet {
+    #[serde(flatten)]
+    doc: TableDoc,
+    stake: String,
+    players: u32,
+    /// The Ocean Rewards tier its rakeback names (its label).
+    tier: Option<String>,
+    /// The set the tracker uses for its stake and size at `settings`' tier.
+    used: bool,
+}
+
+/// `{ rows, settings? }`: the served table sets checked as the app checks a
+/// download (`rail_aof::doc::check_table_set`; one that fails, or has no
+/// stake, is left out), each with its stake key, size, tier and whether it
+/// is the one used for its stake and size (`tracker::chosen`): the app's
+/// `aof_table_sets` and its status' marks.
+pub fn table_sets(ask: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct SetsAsk {
+        rows: Vec<ServedRow>,
+        #[serde(default)]
+        settings: Option<Settings>,
+    }
+    let SetsAsk { rows, settings } = read(ask)?;
+    let settings = settings.unwrap_or_default();
+    let stakes = rail_aof::stakes::GgStakes::bundled();
+    let mut kept: Vec<KeptSet> = Vec::new();
+    for row in rows {
+        let data = row.data.to_string();
+        let Ok(facts) = rail_aof::doc::check_table_set(&data) else {
+            continue;
+        };
+        let Some(stake) = facts.stake else {
+            continue;
+        };
+        let tier = rail_aof::pool::EqTable::rakeback_pct(&data)
+            .and_then(|pct| stakes.tier_by_rakeback(pct))
+            .map(|tier| tier.label.clone());
+        kept.push(KeptSet {
+            doc: TableDoc {
+                id: row.id,
+                label: row.label,
+                updated_at: row.updated_at,
+                data,
+            },
+            stake,
+            players: facts.players,
+            tier,
+            used: false,
+        });
+    }
+    // By id, as the store reads them (`aof_table_docs`).
+    kept.sort_by(|a, b| a.doc.id.cmp(&b.doc.id));
+    let mut groups: Vec<(String, u32)> =
+        kept.iter().map(|k| (k.stake.clone(), k.players)).collect();
+    groups.sort();
+    groups.dedup();
+    for (stake, players) in groups {
+        let at: Vec<usize> = (0..kept.len())
+            .filter(|&i| kept[i].stake == stake && kept[i].players == players)
+            .collect();
+        let docs: Vec<TableDoc> = at.iter().map(|&i| kept[i].doc.clone()).collect();
+        if let Some(index) = tracker::chosen(&docs, &settings) {
+            kept[at[index]].used = true;
+        }
+    }
+    json(&kept)
+}
+
 /// GG's stakes and tiers (`aof_config`).
 pub fn config() -> Result<String, String> {
     json(&tracker::config())
