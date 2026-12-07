@@ -19,7 +19,8 @@
 //!   emptied by bulk statements (the per-row triggers dropped and created
 //!   again inside the transaction), so 500 000 hands go in seconds; the
 //!   folders keep their files and read offsets. The All-in or Fold hands
-//!   (store version 35) go too; a server's "every hand" leaves them.
+//!   (store version 35) go too; a server's "every hand" takes those the
+//!   account had by then (store version 36).
 //! - **Locally only** (`owe_server` false): the move of the AF hands out of
 //!   `hands` ([`crate::aof::move_step`]) deletes through the same path, every
 //!   sum taken back the same way and a pending upload dropped by cascade,
@@ -658,6 +659,9 @@ pub(crate) fn delete_all(conn: &Connection, at_ms: i64) -> Result<u64> {
 pub struct Applied {
     /// Hands deleted here.
     pub deleted: u64,
+    /// (Store version 36) All-in or Fold hands deleted here (not in
+    /// `deleted`).
+    pub aof_deleted: u64,
 }
 
 impl WriterHandle {
@@ -713,7 +717,8 @@ impl WriterHandle {
 
     /// The server says these hands were deleted (on the web, or by another
     /// computer): delete them here too, nothing owed, and write `cursor`
-    /// (a `kv` pair) in the same transaction.
+    /// (a `kv` pair) in the same transaction. An All-in or Fold key
+    /// (`delete_aof_hands_by_key`'s tombstone) deletes the AoF hand.
     pub fn apply_server_deletions(
         &self,
         keys: Vec<String>,
@@ -722,6 +727,7 @@ impl WriterHandle {
     ) -> Result<Applied> {
         self.write(move |tx| {
             let deleted = delete_hands(tx, &keys, at_ms, false)?;
+            let aof_deleted = crate::aof::delete_keys(tx, &keys)?;
             // Every key, held here or not: a file read later must not bring
             // it back either.
             let mut done = tx.prepare_cached(
@@ -732,7 +738,10 @@ impl WriterHandle {
                 done.execute(params![key, at_ms])?;
             }
             write_cursor(tx, cursor, at_ms)?;
-            Ok(Applied { deleted })
+            Ok(Applied {
+                deleted,
+                aof_deleted,
+            })
         })
     }
 
@@ -741,9 +750,9 @@ impl WriterHandle {
     /// or before it; a hand still waiting in the outbox stays and is sent).
     /// The two clocks are not compared beyond that: a hand synced in the
     /// same moment on a computer whose clock runs ahead may stay. The All-in
-    /// or Fold hands stay in either branch: the server never had them (only
-    /// "Delete all hands" here, [`WriterHandle::delete_all_hands`], empties
-    /// them).
+    /// or Fold hands go by the same rule (store version 36: the server's
+    /// wipe takes `aof_hands` too): those the account confirmed by then,
+    /// none still waiting in `aof_outbox`.
     pub fn apply_server_wipe(
         &self,
         before_ms: i64,
@@ -765,8 +774,12 @@ impl WriterHandle {
             } else {
                 delete_hands(tx, &keys, at_ms, false)?
             };
+            let aof_deleted = crate::aof::delete_synced_before(tx, before_ms)?;
             write_cursor(tx, cursor, at_ms)?;
-            Ok(Applied { deleted })
+            Ok(Applied {
+                deleted,
+                aof_deleted,
+            })
         })
     }
 }

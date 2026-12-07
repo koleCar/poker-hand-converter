@@ -226,6 +226,8 @@ const NOT_DERIVED: &[&str] = &[
     "aof_table_sets",
     "aof_results",
     "aof_fortune",
+    // Version 36 (docs/AOF-SYNC.md S2): the AoF hands still to be sent.
+    "aof_outbox",
 ];
 
 #[test]

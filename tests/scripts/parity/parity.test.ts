@@ -65,6 +65,11 @@
  * replayer's frames - from the text as `ReplayerTab` builds them and from
  * the PHF as the analysis views do.
  *
+ * **All-in or Fold hands** (docs/AOF-SYNC.md) are in neither path's `hands`:
+ * the app sends them with `aof_hands_put`, the web's `ingest_hands` rows of
+ * them are diverted into `aof_hands`. Their `aof_hands` rows are compared on
+ * their own, every column but the owner, cursor, origin and time stored.
+ *
  * A difference fails with the file, the hand key, the column and the first
  * differing byte and JSON path. A last step edits a few rows inside a
  * rolled-back transaction and checks the comparison reports each edit.
@@ -314,6 +319,8 @@ const keyFiles = new Map<string, Set<string>>();
 const copies = new Map<string, Map<string, string>>();
 /** Keys whose two stored rows came from different files. */
 const split = new Set<string>();
+/** (AoF sync S2) The All-in or Fold hands' keys -> their files: compared in `aof_hands`. */
+const aofKeyFiles = new Map<string, Set<string>>();
 let appUser: User;
 let webUser: User;
 let appClient: SupabaseClient;
@@ -484,23 +491,37 @@ describeStack("web/app parity (R4.4)", () => {
     expect(engine).toBe("wasm");
     expect(progress.state).toBe("done");
     expect(progress.refused).toBe(0);
-    expect(progress.inserted).toBe(keyFiles.size);
 
-    // The app keeps GG All-in or Fold hands out of `hands` (AT1,
-    // docs/AOF-TRACKER.md §2): its own AoF tables, never synced. The web still
-    // stores them, so the web's are removed here and the rest compared.
+    // GG All-in or Fold hands are kept apart from `hands` on both sides
+    // (docs/AOF-SYNC.md): the app sends them with `aof_hands_put`, and the
+    // web's `ingest_hands` rows of them are diverted into `aof_hands` by the
+    // S1 trigger (and answered as duplicates). They are compared on their
+    // own below; the rest of the comparison is about `hands`.
     const aofKeys = [...keyFiles.keys()].filter(isAofKey);
-    if (aofKeys.length > 0) {
-      await psql(`
-delete from public.hands
- where owner_id = '${webUser.id}'
-   and hand_key in (select jsonb_array_elements_text($k$${JSON.stringify(aofKeys)}$k$::jsonb));`);
-      for (const key of aofKeys) {
-        keyFiles.delete(key);
-        copies.delete(key);
-      }
+    expect(progress.inserted).toBe(keyFiles.size - aofKeys.length);
+    for (const key of aofKeys) {
+      aofKeyFiles.set(key, keyFiles.get(key)!);
+      keyFiles.delete(key);
+      copies.delete(key);
     }
-    (report.web as Record<string, unknown>).aofLeftOut = aofKeys.length;
+    (report.web as Record<string, unknown>).aof = aofKeys.length;
+  });
+
+  it("All-in or Fold hands: the same aof_hands rows on both sides, none in hands", async () => {
+    const lines = await psql(compareAofSql({ app: appUser.id, web: webUser.id }));
+    const counts = tagged(lines, "aofcount")[0];
+    report.aof = counts;
+    const problems = tagged(lines, "aofdiff").map(
+      (d) => `aof_hands ${d.handKey} (file ${[...(aofKeyFiles.get(String(d.handKey)) ?? [])].join(", ")}): ${d.app ? firstByte(String(d.app), String(d.web ?? "")) : "only in the web path's rows"}`,
+    );
+    if (problems.length > 0) {
+      console.log(problems.slice(0, 60).join("\n"));
+    }
+    expect(Number(counts.app)).toBe(aofKeyFiles.size);
+    expect(Number(counts.web)).toBe(aofKeyFiles.size);
+    expect(Number(counts.inHands)).toBe(0);
+    expect(Number(counts.badOrigin)).toBe(0);
+    expect(problems).toEqual([]);
   });
 
   it("stored hands: every column byte for byte", async () => {
@@ -723,6 +744,35 @@ function problemsOf(lines: string[]): string[] {
 }
 
 /* ---------------------------------------------------------------- the SQL - */
+
+/**
+ * (AoF sync S2) The two users' `aof_hands` rows: counts (and any AF key left
+ * in `hands`, any row whose origin is not its path's), then every key whose
+ * rows differ, as tagged JSON lines. Compared: every column but the owner,
+ * the cursor, the origin and the time stored, with the PHF's moment of
+ * conversion masked.
+ */
+function compareAofSql({ app, web }: { app: string; web: string }): string {
+  const row = (owner: string) => `
+select hand_key, (to_jsonb(a) - array['owner_id', 'seq', 'origin', 'created_at'])
+         || jsonb_build_object('phf', jsonb_set(a.phf, '{meta,parsedAt}', '"${MASK_TIME}"')) as j
+  from public.aof_hands a where a.owner_id = '${owner}'`;
+  return `
+select 'aofcount ' || jsonb_build_object(
+  'app', (select count(*) from public.aof_hands where owner_id = '${app}'),
+  'web', (select count(*) from public.aof_hands where owner_id = '${web}'),
+  'inHands', (select count(*) from public.hands
+               where owner_id in ('${app}', '${web}') and public.aof_key_of(hand_key) is not null),
+  'badOrigin', (select count(*) from public.aof_hands
+                 where (owner_id = '${app}' and origin <> 'desktop')
+                    or (owner_id = '${web}' and origin <> 'upload')))::text;
+select 'aofdiff ' || jsonb_build_object('handKey', coalesce(a.hand_key, w.hand_key), 'app', a.j::text, 'web', w.j::text)::text
+  from (${row(app)}) a
+  full join (${row(web)}) w using (hand_key)
+ where a.j::text is distinct from w.j::text
+ order by 1
+ limit 60;`;
+}
 
 /**
  * One comparison as a script: counts, then every difference as a tagged JSON

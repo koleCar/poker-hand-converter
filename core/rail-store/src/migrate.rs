@@ -183,6 +183,10 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0035_aof.sql",
         sql: include_str!("../migrations/0035_aof.sql"),
     },
+    Migration {
+        name: "0036_aof_sync.sql",
+        sql: include_str!("../migrations/0036_aof_sync.sql"),
+    },
 ];
 
 /// What a migration fills in Rust after its SQL, in its transaction (SQL
@@ -194,6 +198,7 @@ fn after_sql(version: u32, conn: &Connection) -> Result<()> {
         20 => crate::table_set::fill_leak_table_sets(conn),
         21 => crate::site_fix::move_gg_cash_hands(conn).map(|_| ()),
         23 => crate::facts::fill_caught_bluffing(conn),
+        36 => crate::aof::add_sync_columns(conn).and_then(|()| crate::aof::queue_local(conn)),
         _ => Ok(()),
     }
 }

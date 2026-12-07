@@ -14,7 +14,8 @@
 //!    through `IngestClient` to `ingest_hands` from the folder's own
 //!    `hand_sources` row;
 //! 3. done when every file is read to its end, nothing is queued or being
-//!    read, and the worker is up to date with an empty outbox.
+//!    read, and the worker is up to date with an empty outbox - the All-in
+//!    or Fold hands' too (`aof_hands_put`, docs/AOF-SYNC.md S2).
 //!
 //! Only the upload cap is lifted (`set_cap(None)`): it paces the bytes,
 //! never what is sent.
@@ -172,13 +173,13 @@ async fn main() {
     let synced = Instant::now();
     loop {
         let status = worker.status();
-        if status.phase == SyncPhase::UpToDate && status.outbox == 0 {
+        if status.phase == SyncPhase::UpToDate && status.outbox == 0 && status.aof_outbox == 0 {
             break;
         }
         if Instant::now() > deadline {
             eprintln!(
-                "parity_app: sync timed out: phase {:?}, {} hands wait",
-                status.phase, status.outbox
+                "parity_app: sync timed out: phase {:?}, {} hands and {} AoF hands wait",
+                status.phase, status.outbox, status.aof_outbox
             );
             std::process::exit(3);
         }
@@ -187,6 +188,7 @@ async fn main() {
     let sync_ms = synced.elapsed().as_millis();
 
     let counts = store.status().unwrap();
+    let aof = store.reader().aof_status().unwrap();
     let status = worker.status();
     watcher.stop();
     worker.stop();
@@ -197,6 +199,7 @@ async fn main() {
         json!({
             "files": expected.len(),
             "hands": counts.hands,
+            "aofHands": aof.hands,
             "quarantined": counts.quarantined,
             "rejected": status.rejected.iter().map(|r| json!({"reason": r.reason, "count": r.count})).collect::<Vec<_>>(),
             "importMs": import_ms,
