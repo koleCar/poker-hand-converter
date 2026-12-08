@@ -19,8 +19,8 @@ guide, [`docs/BILLING.md`](../docs/BILLING.md).
 | --- | --- |
 | [`config.toml`](config.toml) | The local stack (`supabase start`): API on 54321, Postgres on 54322, Realtime, Storage, Auth settings, and one `[functions.<name>]` block per Edge Function with the reason it sets `verify_jwt = false` |
 | [`migrations/`](migrations) | The schema, one SQL file per change, applied in filename order |
-| [`tests/database/`](tests/database) | pgTAP tests, one file per migration theme (54 files) |
-| [`functions/`](functions) | Deno Edge Functions: the desktop sign-in handoff, billing, account deletion, and their shared code |
+| [`tests/database/`](tests/database) | pgTAP tests, one file per migration theme (88 files) |
+| [`functions/`](functions) | Deno Edge Functions: the desktop sign-in handoff, billing, account deletion, feedback, and their shared code |
 
 The client code that talks to this database lives elsewhere: the web's
 `web/src/lib/db/` (and its generated types `web/src/lib/db/database.types.ts`),
@@ -65,7 +65,7 @@ A database change goes **only** through a new migration in this folder
 (guideline §14). Never edit a migration that has been applied; write the next
 one.
 
-### What the 69 migrations cover
+### What the 123 migrations cover
 
 Grouped by theme; one or two representative files per group.
 
@@ -85,7 +85,21 @@ Grouped by theme; one or two representative files per group.
 | Desktop | `20270421090000_desktop_sign_in.sql`, `20270428090000_desktop_ingest.sql`, `20270505090000_desktop_pull.sql`, `20270512090000_hand_arrivals.sql`, `20270602090000_hud_layouts.sql` | The sign-in budget, `hand_sources` and `ingest_hands`, the pull `hands_since`, live arrival, the HUD's synced layouts |
 | Web bulk upload | `20270609090000_hand_origin_upload.sql`, `20270609091000_web_bulk_upload.sql`, `20270616090000_live_activity.sql` | The web's own hand source, the private `hand-uploads` bucket for opt-in originals, the `activity:<uid>` Realtime channel |
 | Plans and billing | `20270908090000_entitlements.sql`, `20270915090000_billing_stripe.sql`, `20270929090000_billing_enforced.sql`, `20271013090000_billing_consents.sql` | Plans, the enforcement switch, Stripe state, consents at checkout |
-| Your data | `20271006090000_account_export.sql`, `20271006100000_account_deletion.sql`, `20271006110000_legal_routes.sql` | The data inventory, export readers, the deletion steps; `/terms` and `/privacy` reserved as usernames |
+| Your data | `20271006090000_account_export.sql`, `20271006100000_account_deletion.sql`, `20271006110000_legal_routes.sql`, `20271119200000_hand_deletion.sql` | The data inventory, export readers, the deletion steps; deleting chosen hands or all of them (`hand_wipes`, finished by cron); `/terms` and `/privacy` reserved as usernames |
+| Reserved routes | `20271020090000_solver_route.sql`, `20271103100000_download_route.sql`, `20271119170000_pricing_route.sql` | Top-level web paths (`/solver`, `/download`, `/pricing`) that no username may take |
+| Trainer | `20271028090000_trainer_flop_mode.sql`, `20271104120000_drills_by_table.sql`, `20271116090000_trainer_sessions.sql` | Flop drills, drills by table, Trainer sessions (name + settings) in the account |
+| Preflop chart sets | `20271108090000_table_set_9max_60bb.sql`, `20271113090000_gtow_ante_chart_sets.sql`, `20271113110000_study_plan_ante_set_refs.sql` | The shipped chart sets (GTO Wizard 6-max 100bb with and without ante, 9-max) the analysis and study plan point at |
+| Leaks and analysis by pot | `20271102090000_leak_row_table.sql`, `20271103090000_leak_hands_table.sql`, `20271105090000_leak_pot_type.sql`, `20271119230000_analysis_pot_kinds.sql`, `20271119240000_analysis_heads_up.sql` | Leak rows and their hands as tables, by pot type; multiway and bomb pots apart from heads-up |
+| Filters and hand facts | `20271104090000_game_kind_filter.sql`, `20271116120000_library_builder_filters.sql`, `20271116130000_hand_facts.sql`, `20271116150000_hand_facts_inventory.sql`, `20271122110000_stack_depth_filter.sql` | `hand_facts` (the TypeScript port of `facts.rs`) behind every filter group of the universal filter row; the Cash / Tournaments switch; stack depth |
+| Storage size | `20271113100000_drop_unused_hand_indexes.sql`, `20271114090000_text_storage.sql` | Fewer indexes on `hands`; a hand stored as its standard text instead of PHF JSON when the text reads back identically (`phf` null) |
+| Analytics and the field pool | `20271122090000_analytics_checker_rows.sql`, `20271122100000_analytics_pool.sql`, `20271127090000_derive_queue.sql`, `20271127100000_pool_fields.sql`, `20271127110000_pool_types.sql` | Analytics' per-statistic rows against targets, the pool built from the account's own hands, the derive queue `/api/derive` drains ([`docs/POOL.md`](../docs/POOL.md)) |
+| Sync with the app | `20271111090000_hud_layouts_tiling.sql`, `20271130200000_hand_annotations.sql`, `20271130210000_saved_filters.sql`, `20271130220000_library_page_sorts.sql` | Table tiling and RNG settings with the HUD's layouts; tags and notes per hand, saved filters and list sorts, both ways between web and app |
+| Money across currencies | `20271130090000_fx_rates.sql` | ECB daily rates (`fx_rates`), fetched by `pg_net` from cron, for mixed-currency reports |
+| Free tier | `20271119110000_free_tier_limits.sql`, `20271119120000_remove_early_user.sql`, `20271119210000_pro_waitlist.sql` | Daily hand and solver-flop caps, the `solver_unlimited` and `nodelock` features, the early-user discount removed, the Pro waitlist |
+| Feedback and admin | `20271119090000_feedback.sql`, `20271119100000_admin.sql`, `20271201100000_admin_edit_user.sql` | Feedback reports and their private `feedback` bucket; admins (decided in the database) and `/admin`'s readers and edits (plan until a date, AoF access, username, role, ban) |
+| Profiles | `20271116130500_username_set_once.sql`, `20271117090000_players_list_sort.sql`, `20271116140000_forum_feed_filters.sql` | A public name chosen once; Players list sort; forum feed filters by post type and "no comments yet" |
+| All-in or Fold | `20271205090000_aof_tables.sql`, `20271206120000_aof_access.sql`, `20271207090000_aof_hands.sql`, `20271207100000_aof_fortune.sql` | Equilibrium tables, per-account AoF access, the account's AoF hands (apart from `hands`), Fortune wins ([`docs/AOF-SYNC.md`](../docs/AOF-SYNC.md)) |
+| Clean-ups | `20271204090000_drop_unused_analysis_readers.sql`, `20271204100000_drop_unread_analysis_sums.sql` | Readers and sum tables nothing reads any more |
 
 ### Applying a migration
 
@@ -159,20 +173,22 @@ Deno, in [`functions/`](functions). Each function is `index.ts` (serves),
 [`functions/deno.json`](functions/deno.json) sets the formatter's line width
 and the recommended lint rules.
 
-All six set `verify_jwt = false` in `config.toml`, each for a stated reason:
+All seven set `verify_jwt = false` in `config.toml`, each for a stated reason:
 the gateway's own check knows only the legacy HS256 secret, so the functions
 that take a user verify the token themselves with GoTrue
-(`GET /auth/v1/user`); the webhook has no JWT at all. Deploy each with
+(`GET /auth/v1/user`); the webhook has no JWT at all, and `feedback` accepts
+visitors without one. Deploy each with
 `--no-verify-jwt` (or let `config.toml` set it).
 
 | Function | Called by | Authenticates with | What it does |
 | --- | --- | --- | --- |
 | `desktop-handoff` | `/auth/desktop` on the web | the user's token, verified with GoTrue | Mints a one-time sign-in token for the same account and returns it encrypted to the desktop app's key (`handoff.ts`); per-account budget through `claim_desktop_sign_in()` |
-| `billing-checkout` | the web, Settings → Plan | the user's token | `GET`: prices as Stripe has them (no secret). `POST`: checks both consents, records them (`billing_record_consent`), opens a Stripe Checkout Session with Stripe Tax and the early-user coupon when it applies |
+| `billing-checkout` | the web, Settings → Plan | the user's token | `GET`: prices as Stripe has them (no secret). `POST`: checks both consents, records them (`billing_record_consent`), opens a Stripe Checkout Session with Stripe Tax |
 | `billing-portal` | the web, Settings → Plan | the user's token | A Stripe Customer Portal session for the account's own customer |
 | `billing-webhook` | Stripe | the `Stripe-Signature` header (HMAC over the raw body) | Reads the subscription back from Stripe and applies it with `billing_apply_subscription(...)` (idempotent, out-of-order safe) |
 | `billing-cancel` | server only (account deletion) | the service role key, compared in constant time | Cancels every live subscription of an account |
 | `account-delete` | the web, Settings → Delete account | the user's token, plus a typed username and a recent sign-in | Deletes the account step by step (billing, storage, content, hands, then the auth user); resumable, answers 202 while a large library is still being erased |
+| `feedback` | the web and the desktop app's Feedback dialog | the user's token if GoTrue accepts it, else a visitor | Stores a bug report, feature request or question with up to three screenshots (checked by their bytes) in the private `feedback` bucket; rate-limited per account a day and per visitor address an hour (kept only as an HMAC); a honeypot field drops bots |
 
 [`functions/_shared/billing/`](functions/_shared/billing) is the code the
 billing functions and `account-delete` share: configuration, HTTP helpers,
@@ -196,7 +212,7 @@ What CI's `functions` job runs, from `supabase/functions/`:
 ```bash
 deno fmt --check
 deno lint
-deno check desktop-handoff/*.ts desktop-handoff/testdata/*.ts billing-*/*.ts _shared/billing/*.ts account-delete/*.ts
+deno check desktop-handoff/*.ts desktop-handoff/testdata/*.ts billing-*/*.ts _shared/billing/*.ts account-delete/*.ts feedback/*.ts
 deno test --allow-read=.
 ```
 
@@ -224,19 +240,24 @@ first ([`docs/DATABASE.md`, "Plans and entitlements"](../docs/DATABASE.md#plans-
 - **The switch.** `billing_settings.enforcement_enabled` is `false` until the
   owner launches paid plans. While it is false every account's effective plan
   is Pro and nothing is locked or capped.
-- **The data.** `plan_limits` holds each plan's hand cap and features. As
-  seeded: Free has a cap of 10 000 stored hands and no features; Pro has no
-  cap and `desktop_sync`, `hud`, `reports_full`, `analysis`, `learn`. Both
-  tables are sealed; the owner changes them in SQL.
+- **The data.** `plan_limits` holds each plan's caps and features. As
+  seeded: Free stores up to 10 000 hands, saves 500 a UTC day (web and
+  desktop together) and opens 3 distinct solver flops a day, with the
+  feature `desktop_sync`; Pro has no caps and `desktop_sync`, `hud`,
+  `reports_full`, `analysis`, `learn`, `solver_unlimited`, `nodelock`. Both
+  tables are sealed; the owner changes them in SQL. Prices and the launch
+  order are in [`docs/BILLING.md`](../docs/BILLING.md).
 - **The check.** Every Pro function starts with
   `perform public.require_entitlement('<feature>')`; the list lives in
   `entitlement_gates`, and pgTAP fails when a client-callable function is on
   neither the gated nor the free list. The hand cap is a statement trigger on
-  `hands`. A refusal is SQLSTATE `PT402`, which PostgREST answers as HTTP 402,
-  with the feature (or `hand_cap`) as the hint.
+  `hands`. The daily caps are counted in `hand_daily_counts` and
+  `solver_flop_claims` (`solver_open_flop(flop)`). A refusal is SQLSTATE
+  `PT402`, which PostgREST answers as HTTP 402, with the feature (or
+  `hand_cap` / `daily_cap`) as the hint.
 - **Reading it.** `my_entitlements()` returns the effective plan and why,
-  the features, usage, the Free cap, the subscription, the early-user state
-  and the grace periods. `billing_enforced()` answers only whether the switch
+  the features, usage (hands today, flops today, when the day resets), the
+  caps, the subscription and the grace periods. `billing_enforced()` answers only whether the switch
   is on, to anyone (the desktop app asks it before it has an account).
 - **Who changes the plan.** Only Stripe's webhook, through
   `billing_apply_subscription(...)` → `billing_set_plan(...)` (service role).
@@ -250,7 +271,7 @@ Realtime carries signals, never hand content.
 
 | Channel | Source | Used by |
 | --- | --- | --- |
-| `hand_arrivals` (Postgres Changes, filtered by owner) | One row per account, bumped once per insert statement on `hands` by the trigger `hands_signal_arrival`: a counter, the count, the origin, the time | `/library` and `/stats` refresh when hands arrive from the desktop app or another tab |
+| `hand_arrivals` (Postgres Changes, filtered by owner) | One row per account, bumped once per insert statement on `hands` by the trigger `hands_signal_arrival`: a counter, the count, the origin, the time | `/hands` and `/reports` refresh when hands arrive from the desktop app or another tab |
 | `activity:<uid>` (private Presence) | The uploading tab publishes its state and counts | Other tabs and devices show "Saving N of ~M hands" |
 | `notifications` (Postgres Changes, filtered by user) | Rows written by the forum's fan-out | The unread badge |
 | `post:<public_id>` (Broadcast) | The `comments_broadcast` trigger | "N new comments" on an open thread |
@@ -269,8 +290,26 @@ and ["Notifications and realtime"](../docs/DATABASE.md#notifications-and-realtim
 | Bucket | Access | Holds |
 | --- | --- | --- |
 | `hand-uploads` | private; the owner's own folder only | Original hand-history files, gzip; no longer written since the `/convert` opt-in was removed (2026-11-16), kept for files already stored |
+| `feedback` | private; written only by the `feedback` function | Screenshots attached to feedback reports, under `<user id>/<report id>/` (`anon/` for visitors) |
 | `flop-library` | public, read-only (no policies: nobody can list or write through the API) | The solved flop chunks the analysis fetches; uploaded by the owner's script with the service role |
 | `frontend-site` | inert | Left from an old deploy path |
+
+---
+
+## Scheduled jobs (`pg_cron`)
+
+| Job | Schedule (UTC) | What it does | Migration |
+| --- | --- | --- | --- |
+| `forum-recount` | daily 03:17 | Recounts the forum's counters and karma | `20261026090000_forum_social.sql` |
+| `rate-limit-sweep` | hourly at :07 | Drops expired rate-limit rows | `20261026090000_forum_social.sql` |
+| `account-deletions-purge` | daily 04:23 | Purges finished account-deletion records | `20271006100000_account_deletion.sql` |
+| `account-deletions-finish` | every minute | Continues large account deletions, 50 at a time | `20271006100000_account_deletion.sql` |
+| `hand-wipes-finish` | every minute | Continues large hand deletions, 50 at a time | `20271119200000_hand_deletion.sql` |
+| `fx-rates-request` | daily 15:30 | Asks the ECB for the day's exchange rates (`pg_net`) | `20271130090000_fx_rates.sql` |
+| `fx-rates-collect` | every 15 minutes | Stores the ECB's answer in `fx_rates` | `20271130090000_fx_rates.sql` |
+
+The derive worker (`/api/derive/cron` on the web) is not a `pg_cron` job: it
+is an HTTP route guarded by `CRON_SECRET` ([`docs/POOL.md`](../docs/POOL.md)).
 
 ---
 

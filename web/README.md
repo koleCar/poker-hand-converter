@@ -1,8 +1,9 @@
 # `web/` — the Rail web app
 
 The Next.js 15 (App Router) site at **https://poker-hand-converter.vercel.app**:
-the converter, the library and replayer, statistics, players, analysis, the
-course, the forum, share links and the account pages. It reads and writes the
+the forum, the converter, Hands and the replayer, Reports, Players, Analysis,
+the Solver library, the Trainer, the Learn course, All-in or Fold, share
+links, the account and billing pages, the desktop download and `/admin`. It reads and writes the
 same Supabase data as the desktop app, so a hand synced by the app shows up
 here and a file converted here shows up in the app.
 
@@ -27,9 +28,9 @@ it.
  │                              ▼                        │   │                     │
  │      download as text ◀── preview / replayer          │   │ Auth (cookies)      │
  │                              │ opt-in save            │   │ Realtime            │
- │                              ▼                        │   │ Storage (opt-in     │
- │                 lib/db/* (anon key + user session) ───┼──▶│  original files)    │
- │ /library /stats /players /analysis  ◀─ RPCs under RLS─┼───│ Edge Functions      │
+ │                              ▼                        │   │ Storage (flop       │
+ │                 lib/db/* (anon key + user session) ───┼──▶│  library, feedback) │
+ │ /hands /reports /players /analysis  ◀─ RPCs under RLS─┼───│ Edge Functions      │
  └───────────────────────────────────────────────────────┘   └─────────────────────┘
          ▲  server renders (RSC) as the user or as anon:
          │  /, /f, /p, /u, /h, /learn, OG images, sitemap, feeds  (lib/server/*)
@@ -64,32 +65,42 @@ reserved username (see the comment on `paths.profile`).
 | --- | --- |
 | `/convert` | The converter: drop files, a folder or a zip, or paste text. Conversion in `workers/convert.worker.ts`; optional save to the library while converting; refused hands listed with their reason. [WEB.md: bulk upload](../docs/WEB.md#bulk-upload-r42). |
 | `/convert/manual` | Manual hand entry: build a hand action by action (`lib/manual/`). Kept in `localStorage` until finished; leaves the tab only on an explicit save. |
-| `/library` | The shared Hands screen (`@rail/ui/hands`) over `lib/db/handsSource.ts`, with the replayer beside the list. Not indexed. |
-| `/stats` | The shared Reports screen (`@rail/ui/reports`) over `lib/db/reportSource.ts`, plus the web's own tiles, sessions and opponents panels (`components/stats/StatsTab.tsx`). |
+| `/hands` | The app's Hands screen (`@rail/ui/hands`) over `lib/db/handsSource.ts`: the universal filter row (every builder group, `hand_facts`), saved filters, tags and notes synced with the desktop (`savedFilters.ts`, `annotations.ts`), multi-select, hand deletion (`handDeletion.ts`), the replayer beside the list. Not indexed. |
+| `/reports` | The app's Reports screen (`@rail/ui/reports`) over `lib/db/reportSource.ts`, the breakdown in `?tab=`; mixed currencies converted at the ECB daily rate. |
 | `/players` | The shared Players screen (`@rail/ui/players`) over `lib/db/playersSource.ts`. Pro feature `reports_full`. |
 | `/h/[slug]` | A share link: a capability URL to one hand, server-rendered with Open Graph tags, `noindex`; names hidden unless the owner turned them on. [WEB.md: share links](../docs/WEB.md#share-links-and-names-r45). |
 | `/embed/h/[slug]` | The same share as a bare replayer for an `<iframe>`; never indexed. |
 
 ### Analysis (`/analysis/*`)
 
-All private and not indexed (one account's rows behind RLS), except the two
-public study pages. Gated by the Pro feature `analysis` (see
+The app's Analysis section, tab for tab ([`CLAUDE.md`](../CLAUDE.md), "The
+web follows the app"). All private and not indexed (one account's rows
+behind RLS), except the two public study pages. `/analysis` redirects to
+`/analysis/stats`. Pro parts are gated by the feature `analysis` (see
 [Plans](#plans-and-the-pro-lock)). Specified in
-[`docs/ANALYSIS-PLAN.md`](../docs/ANALYSIS-PLAN.md).
+[`docs/ANALYSIS-PLAN.md`](../docs/ANALYSIS-PLAN.md) and
+[`docs/ANALYTICS.md`](../docs/ANALYTICS.md).
 
 | Route | What it is |
 | --- | --- |
-| `/analysis` | Every hero decision with its facts and grades; the "three biggest leaks" card. |
-| `/analysis/h/[handId]` | One hand in the replayer with the Analysis sheet. |
-| `/analysis/session` | Session review (R5.1): the shared `@rail/ui/review` screen over `lib/db/sessionReview.ts`. |
-| `/analysis/leaks` | Leaks: the spots that cost the most EV, ranked. |
-| `/analysis/reports` | Your frequencies against the reference. |
-| `/analysis/progress` | Score and EV lost over time. |
-| `/analysis/train` | The trainer: preflop and river spots, drills of your own mistakes (`workers/training.worker.ts`). |
-| `/analysis/plan` | The study plan: this week's focus from the leaks, with a checklist. |
-| `/analysis/my-charts` | Redirects to `/analysis/charts`: your own preflop charts were taken out of the UI on 2026-11-16 (node locks will replace them); `preflop_chart_sets`, `lib/db/preflopCharts.ts` and `@rail/ui/charts` remain. |
+| `/analysis/stats` | **Analytics**, the default tab: your statistics against their targets with the cost of each gap (Overview, Streets, All stats, Pool). Not gated as a whole: the free part shows, Pro parts carry an inline lock. |
+| `/analysis/stats/[stat]` | One statistic's drill-down: its spots, hands and the Trainer link. |
+| `/analysis/leaks` | Top leaks: the heads-up spots that cost the most EV, ranked. |
+| `/analysis/multiway`, `/analysis/bomb` | Multiway pots and bomb pots on their own (`lib/db/potKinds.ts`). |
+| `/analysis/h/[handId]` | One hand in the replayer with its graded decisions beside the Solver library. |
+| `/analysis/hand?key=` | The desktop app's "Open on the web": finds a hand by its `hand_key`. |
+| `/analysis/my-charts` | Redirects to `/analysis/charts` (own charts left the UI on 2026-11-16; `preflop_chart_sets` remains). |
 | `/analysis/charts` | **Public, indexable.** Rail's preflop chart browser ([`docs/CHARTS.md`](../docs/CHARTS.md)). |
 | `/analysis/learn`, `/analysis/learn/[concept]` | **Public, indexable.** The concept library. |
+
+### Solver, Trainer and All-in or Fold
+
+| Route | What it is |
+| --- | --- |
+| `/solver` | **Public, indexable.** The Solver library (`components/solver/`): preflop charts and every library flop one decision at a time, turn and river solved in `workers/liveTurn.worker.ts`. Free and signed-out visitors open 3 distinct flops a UTC day (`solver_open_flop`); nodelock is a locked Pro control (nodelocks run only in the desktop app). |
+| `/trainer` | The Trainer ([`docs/TRAINER.md`](../docs/TRAINER.md)): spots on a table, drills of your own mistakes (`workers/training.worker.ts`); sessions (name + settings) in the account (`trainerSessions.ts`). Pro feature `analysis`. |
+| `/trainer/plan` | The weekly study plan with a checklist (`studyPlan.ts`). |
+| `/aof` | All-in or Fold: Tables (`aof_tables`) and the tracker lenses Pool, Adjust and Me over the account's `aof_hands`, computed by the WASM core in `workers/aof.worker.ts`. Only accounts with AoF access (Pro + admin approval, `my_profile().aofAccess`). [`docs/AOF-SYNC.md`](../docs/AOF-SYNC.md). |
 
 ### Learn (`/learn/*`)
 
@@ -114,6 +125,7 @@ browser, from the account when signed in and from browser storage otherwise.
 | `/f/[board]` | One board's threads; RSS at `/f/[board]/feed.xml`. |
 | `/f/[board]/[publicId]/[[...slug]]` | A thread. The id is the key; a stale board or slug redirects (308) to the canonical address. |
 | `/submit` | New post; `?hand=<published id>` attaches one of your published hands. |
+| `/submit/preview` | The post preview the share popover and the desktop app's "Post to the forum" open. |
 | `/p/[publicId]` | A published hand: a scrubbed copy its owner chose to make public. Unlike `/h/`, indexable. |
 | `/embed/p/[publicId]` | A published hand as a bare replayer for an `<iframe>`. |
 | `/u/[username]` | A public profile from the `profiles_public` view; an old name redirects to the current one for a year. |
@@ -127,26 +139,51 @@ browser, from the account when signed in and from browser storage otherwise.
 
 | Route | What it is |
 | --- | --- |
-| `/settings` | Language, username, posting, the Plan panel (`#plan`), password, "Your data" (export) and account deletion. Client-rendered; not indexed. |
+| `/pricing` | Free vs Pro, the three billing periods and the upgrade button (`?from=app` from the desktop). Until Stripe is connected, "Upgrade" opens the Pro waitlist. |
+| `/settings` | Language, username (chosen once), posting, the Plan panel (`#plan`), password, "Your data" (export) and account deletion. Client-rendered; not indexed. |
 | `/billing/success`, `/billing/cancel` | Where Stripe Checkout returns. They grant nothing — the webhook does — and the success page waits for the plan to show it. |
 | `/terms`, `/privacy` | The drafts in `docs/legal/`, copied into `src/lib/legal/texts.generated.ts` by `scripts/legal-docs.mjs`. |
 | `/auth/callback` | Route handler: every sign-in returns here; exchanges `?code=` for a cookie session; `?next=` must be in a fixed allow-list (`lib/auth/nextPath.ts`). |
 | `/auth/desktop` | Signs the desktop app in through this browser (R1.7). See [Auth](#auth). |
+| `/download` | The desktop app page (macOS and Windows); on phones it explains the app instead of offering a download. |
+| `/download/[platform]` | Route handler: `/download/mac`, `/download/windows` check `my_entitlements()` and redirect to the newest installer on GitHub Releases (`lib/download.ts`); otherwise back to `/download`. |
+
+### Admin (`/admin/*`)
+
+The database decides who is an admin (`lib/db/admin.ts`); everyone else sees
+"Admins only".
+
+| Route | What it is |
+| --- | --- |
+| `/admin` | Every account: search, sort, 50 a page. |
+| `/admin/users/[id]` | One account's holdings and reports; edit the plan (Free, Pro until a date or with no end), AoF access, username, role, ban. |
+| `/admin/reports` | Feedback reports (bug / feature / question, with screenshots). |
+| `/admin/waitlist` | The Pro waitlist. |
+| `/admin/aof` | The AoF equilibrium tables. |
 
 ### Machine-facing
 
 | Route | What it is |
 | --- | --- |
 | `/api/oembed` | oEmbed for this site's own `/p/` and `/h/` links only; never fetches the given URL. |
-| `/api/stats/rebuild` | Derives statistics for the caller's hands that have none at the current `stats_version`, next to the database, **as the user** (security-invoker RPCs, RLS). |
+| `/api/derive` | Works out one time-boxed slice of the caller's own `derive_queue` (statistics, facts, pool rows), **as the user**; the upload calls it right after storing hands. [`docs/POOL.md`](../docs/POOL.md). |
+| `/api/derive/cron` | The scheduled worker that drains every account's queue; needs `CRON_SECRET` and `DERIVE_WORKER_JWT`. |
 | `/og/p/[publicId]`, `/og/post/[publicId]` | Open Graph images for a published hand and a forum thread. |
 | `/icons/[size]` | The manifest's PNG icons (192, 512). |
 | `apple-icon.tsx`, `manifest.ts`, `sitemap.ts`, `robots.ts` | Touch icon, PWA manifest (opens on the converter), `/sitemap.xml` (public, stable pages only), `/robots.txt` (`/h/` and the private screens disallowed). |
 | `/sites.json` | Not a route: `scripts/sites-json.mjs` copies `config/sites.json` to `public/sites.json` before every dev and build; the desktop app downloads it to keep its HUD room policy current (stricter only). |
 
-Old addresses redirect permanently in `next.config.ts`: `/upload`,
-`/converter` → `/convert`; `/replay`, `/replayer`, `/hands` → `/library`;
-`/statistics`, `/graph` → `/stats`.
+Old addresses redirect in `next.config.ts`: `/upload`, `/converter` →
+`/convert`; `/library`, `/replay`, `/replayer` → `/hands`; `/stats`,
+`/statistics`, `/graph` → `/reports` (`/stats/:stat` →
+`/analysis/stats/:stat`); `/analysis/session`, `/analysis/progress`,
+`/analysis/reports` → `/analysis/stats`; `/analysis/train` → `/trainer`;
+`/analysis/plan` → `/trainer/plan`.
+
+On phones (below 900 px) `components/shell/MobileNav.tsx` shows a bottom tab
+bar — Forum, Hands, Reports, Analysis and More with a library; Forum,
+Convert, Solver and More without one — and More opens a sheet with the other
+screens, language, theme, feedback and legal links.
 
 `public/sw.js` is a service worker that keeps the converter working with no
 network (static assets cache-first, pages network-first, `/convert` precached).
@@ -164,9 +201,10 @@ network (static assets cache-first, pages network-first, `/convert` precached).
 | `lib/phf/` | The hand format: `types.ts` (re-exports the types generated from the Rust model), `validate.ts`, `serialize.ts`, `detect.ts`. Spec: [`docs/PHF-SPEC.md`](../docs/PHF-SPEC.md). |
 | `lib/parsers/` | The 19 TypeScript parsers and their registry: the fallback engine and CI's oracle for the Rust core. |
 | `lib/wasm/` | `rail-core/` (the committed WebAssembly build — CI's Linux build, never a local one), `core.ts` (loader), `engine.ts` (picks `wasm` or `typescript` once per page or worker). [WEB.md: the WASM core](../docs/WEB.md#the-conversion-core-is-webassembly-r41). |
-| `workers/` | `convert.worker.ts` (conversion and bulk upload), `analysis.worker.ts` (analysis rebuilds and river/turn study solves), `training.worker.ts` (dealing and grading trainer spots). |
+| `workers/` | `convert.worker.ts` (conversion and bulk upload), `analysis.worker.ts` (analysis rebuilds and river/turn study solves), `training.worker.ts` (dealing and grading Trainer spots), `liveTurn.worker.ts` (the Solver library's turn and river), `aof.worker.ts` (the AoF tracker over the WASM core). |
 | `lib/stats/`, `lib/equity/` | The statistics engine (`stats/2`; displayed statistics from `definitions.json`, a copy of `config/stats/standard.json`) and all-in EV. Spec: [`docs/STATS-SPEC.md`](../docs/STATS-SPEC.md). |
-| `lib/analysis/`, `lib/solver/`, `lib/charts/`, `lib/training/` | Hand analysis, the postflop solver, the preflop chart library, the trainer's jobs. |
+| `lib/analysis/`, `lib/solver/`, `lib/charts/`, `lib/training/` | Hand analysis and Analytics, the postflop solver (DCFR, nodelock primitives), the preflop chart library, the Trainer's jobs. |
+| `lib/derive/`, `lib/aof/` | The derive queue's passes; the AoF tracker's source and cache. |
 | `lib/learn/` | The course: catalogue, lessons, practice generators, mastery and review scheduling. |
 | `lib/replay.ts`, `lib/cards.ts`, `lib/format.ts` | PHF → replay frames; cards; number formatting. |
 | `lib/auth/` | `AuthProvider`, `session.ts` (auth calls with user-facing errors), `nextPath.ts` (the redirect allow-list), `desktop.ts` (the desktop sign-in handoff). |
@@ -175,10 +213,10 @@ network (static assets cache-first, pages network-first, `/convert` precached).
 | `lib/i18n/` | `en.ts`, `hr.ts`, namespaces in `ns/`; `server.ts` picks the request's locale (the `rail.locale` cookie, else `Accept-Language`, else English); `ui.ts` cuts the shared package's `UiStrings` from these dictionaries. |
 | `lib/account/` | The data export (a ZIP built in the browser) and the account deletion loop. |
 | `lib/billing/checkout.ts` | Calls the `billing-checkout` / `billing-portal` Edge Functions as the user; holds no secret. |
-| `components/` | The web's own screens and pieces: `converter/`, `library/`, `stats/`, `players/`, `analysis/`, `learn/`, `forum/`, `share/`, `shell/` (`AppShell`, `AppFrame`, `ServerFrame`), `plan/`, `account/`, `live/`, `auth/` … |
+| `components/` | The web's own screens and pieces: `converter/`, `library/`, `stats/`, `players/`, `analysis/`, `learn/`, `forum/`, `share/`, `shell/` (`AppShell`, `AppFrame`, `ServerFrame`, `MobileNav`), `solver/`, `trainer/`, `admin/`, `download/`, `plan/`, `account/`, `live/`, `auth/` … |
 | `styles/` | The web's global CSS, imported in a pinned order from `app/layout.tsx`. New components use CSS Modules. |
 
-The shared screens (Hands, Reports, Players, session review, charts, the
+The shared screens (Hands, Reports, Players, Analysis, AoF, charts, the
 replayer, stat tiles) live in [`packages/ui`](../packages/ui/); the web
 implements their `*Source` interfaces over Supabase. See
 [`packages/ui/README.md`](../packages/ui/README.md).
@@ -218,19 +256,21 @@ renders locked.**
 
 The UI only says it first: `components/plan/ProLock.tsx` replaces a screen
 when `useEntitlements().locked(feature)` is true. Features
-(`lib/db/entitlements.ts`): `desktop_sync`, `hud`, `reports_full` (the
-situation breakdowns, sessions, opponents and `/players`), `analysis` (the
-private `/analysis` screens), `learn` (recording lesson results and review
-cards), plus the Free hand cap (`plan_limits`: 10 000 stored hands for Free,
-unlimited for Pro). Basic statistics — the report, graph and chips — are not
-gated. Stripe setup: [`docs/BILLING.md`](../docs/BILLING.md).
+(`lib/db/entitlements.ts`): `desktop_sync` (free), `hud`, `reports_full`
+(the situation breakdowns, sessions, opponents and `/players`), `analysis`
+(Analysis' Pro parts and the Trainer), `learn` (recording lesson results and
+review cards), `solver_unlimited` (more than 3 solver flops a day) and
+`nodelock`; plus Free's caps in `plan_limits`: 10 000 stored hands, 500 saved
+a UTC day. Basic statistics (the report, graph and chips), the converter,
+replayer, sharing, forum and preflop charts are never gated. Screens are
+gated per tab in `components/shell/AppFrame.tsx`. Stripe setup: [`docs/BILLING.md`](../docs/BILLING.md).
 
 ## Live updates
 
 Signed in, the library's screens follow the account through Supabase
 Realtime: the per-account `hand_arrivals` row (the desktop app or another
 tab saved hands) and presence on the private `activity:<uid>` channel (an
-upload running in another tab or device). `/library` and `/stats` refresh by
+upload running in another tab or device). `/hands` and `/reports` refresh by
 themselves; the analysis screens offer "new hands arrived — refresh". No
 hand content travels this way.
 Details: [WEB.md, "Live progress and arrival"](../docs/WEB.md#live-progress-and-arrival-r110-r43).
@@ -266,6 +306,9 @@ environments):
 | `NEXT_PUBLIC_SITE_URL` | Canonical origin for absolute URLs and the OAuth redirect; defaults to the current `*.vercel.app` host. |
 | `NEXT_PUBLIC_AUTH_GOOGLE` | `off` hides "Continue with Google". |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Cloudflare Turnstile; must match the secret configured in Supabase Auth. |
+| `NEXT_PUBLIC_APP_RELEASES_URL` | Where `/download/[platform]` finds the installers; defaults to this repository's GitHub Releases. |
+| `NEXT_PUBLIC_FULL_SOLVE_BASE` | Where the Solver library fetches full solves; `/full-solve` in development. |
+| `CRON_SECRET`, `DERIVE_WORKER_JWT` | Server only: the derive cron worker's caller check and the token it works with. |
 
 The web has no test runner of its own. Its libraries are tested from
 [`tests/`](../tests/) (Vitest over the real corpus, `npm test` there), which
@@ -305,7 +348,7 @@ Each has a lint rule or test behind it; reasons in
 ## Deployment
 
 Vercel, root directory `web`, framework pinned in `vercel.json` (which also
-disables deployments from `staging`). The build needs `../packages/ui`, so
+disables deployments from `staging` and `prestaging`). The build needs `../packages/ui`, so
 "Include files outside the root directory in the Build Step" must stay on.
 Production deploys from `main`. Runbook:
 [WEB.md, "Deployment (Vercel)"](../docs/WEB.md#deployment-vercel).
