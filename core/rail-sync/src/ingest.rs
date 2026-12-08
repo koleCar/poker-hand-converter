@@ -777,6 +777,7 @@ fn is_uuid(text: &str) -> bool {
 }
 
 mod aof;
+mod aof_fortune;
 mod aof_hands;
 mod delete;
 mod hud;
@@ -788,6 +789,9 @@ mod share;
 mod trainer;
 
 pub use aof::{AOF_GRID_COLUMNS, AOF_TABLE_COLUMNS, AofGridRow, AofTableRow, AofTables};
+pub use aof_fortune::{
+    FORTUNE_ROWS_PER_PAGE, FORTUNE_ROWS_PER_PUT, FortunePut, RemoteFortune, fortune_fits,
+};
 pub use aof_hands::{AOF_KEYS_PER_GET, RemoteAofKey};
 pub use delete::{DELETE_KEYS_PER_CALL, KeysDeleted, Tombstone, WipeStep};
 pub use hud::{HUD_ROWS_PER_PAGE, HUD_ROWS_PER_PUT, PutOutcome};
@@ -799,7 +803,7 @@ pub use plan::FlopOpen;
 pub use profile::{AccountProfile, AofAccess, SetUsernameError};
 pub use pull::{PHF_IDS_PER_CALL, RemoteHand, RemoteKey};
 pub use share::{ShareRequest, is_share_slug};
-pub use trainer::{TRAINER_ROWS_PER_CALL, TrainerResultRow};
+pub use trainer::{TRAINER_ROWS_PER_CALL, TrainerResultRow, TrainerSessionSave};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { paths } from "../../lib/routes";
 import { useDict } from "../../lib/i18n/client";
+import { useMyProfile } from "../../lib/profile/context";
 import type { Dict } from "../../lib/i18n/types";
 import { AuthDialog } from "../auth/AuthDialog";
 import { UserMenu } from "../auth/UserMenu";
@@ -37,6 +38,7 @@ export type ShellTab =
   | "analysis"
   | "solver"
   | "trainer"
+  | "aof"
   | "learn"
   | "download";
 
@@ -69,6 +71,8 @@ const TABS: Array<{ id: ShellTab; label: (en: Dict) => string; path: string; dow
   { id: "analysis", label: (en) => en.nav.analysis, path: paths.analysisStats() },
   { id: "solver", label: (en) => en.nav.solver, path: paths.solver() },
   { id: "trainer", label: (en) => en.nav.trainer, path: paths.trainer() },
+  // All-in or Fold: the desktop app's section, for accounts with AoF access only (`aofAccess`).
+  { id: "aof", label: (en) => en.nav.aof, path: paths.aof() },
   { id: "download", label: (en) => en.download.getApp, path: paths.download(), download: true },
 ];
 
@@ -110,7 +114,9 @@ export function AppShell({
   const en = useDict();
   // The forum, the converter and the Solver library are for everyone; the
   // library, Reports and the rest wait until there is something in them.
-  const tabs = TABS.filter((entry) => OPEN_TABS.includes(entry.id) || showHistoryTab);
+  // All-in or Fold only for an account with AoF access (an admin, or an approved Pro), as in the app.
+  const aofAccess = useMyProfile().profile?.aofAccess === true;
+  const tabs = TABS.filter((entry) => (entry.id === "aof" ? aofAccess : OPEN_TABS.includes(entry.id) || showHistoryTab));
   // A press on a tab (or the logo) waits for the server; the bar says so.
   const navPending = useNavPendingState();
 

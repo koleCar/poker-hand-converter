@@ -32,6 +32,7 @@ import type { potKindsUiEn } from "./strings/potKinds.en";
 import type { analyticsUiEn } from "./strings/analytics.en";
 import type { handAnalysisUiEn } from "./strings/handAnalysis.en";
 import type { aofUiEn } from "./strings/aof.en";
+import type { aofTrackerUiEn } from "./strings/aofTracker.en";
 import type { AnalysisWords } from "./model/analysis";
 
 /** The replayer's strings: `strings/replayer.en.ts` is the English. */
@@ -354,6 +355,12 @@ export type HandAnalysisStrings = HandAnalysisWords & { words: AnalysisWords };
  */
 export type AofStrings = typeof aofUiEn;
 
+/**
+ * The All-in or Fold tracker's (`aof/tracker/`: Pool, Adjust, Me; the
+ * desktop app and the web): `strings/aofTracker.{en,hr}.ts`.
+ */
+export type AofTrackerStrings = typeof aofTrackerUiEn;
+
 /** The feedback dialog's strings: `strings/feedback.en.ts` is the English. */
 export type FeedbackStrings = typeof feedbackUiEn;
 
@@ -384,6 +391,7 @@ export interface UiStrings {
   analytics: AnalyticsStrings;
   handAnalysis: HandAnalysisStrings;
   aof: AofStrings;
+  aofTracker: AofTrackerStrings;
 }
 
 const UiStringsContext = createContext<UiStrings | null>(null);

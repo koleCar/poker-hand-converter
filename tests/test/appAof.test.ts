@@ -1,13 +1,16 @@
 /**
  * The desktop AoF tracker screen's pure helpers (AT7, design AT-B on the
  * canvas page `ideas-aoftrack`): the spots of a table size and the matrix's
- * keys (`app/src/screens/aof/spots.ts`), the numbers in the window's
+ * keys (`packages/ui/aof/tracker/spots.ts`, moved from the app for the web, AoF S4), the numbers in the window's
  * language (`format.ts`), and what the screen derives from the commands'
  * answers (`model.ts`). Every figure here is made up.
  */
 import { afterEach, describe, expect, it } from "vitest";
 
-import { setFormatLocale } from "../../app/src/i18n/format.js";
+import { setLiveLocale } from "../../packages/ui/aof/tracker/live.js";
+
+/** The window's language, as the app's `setFormatLocale` took it. */
+const setFormatLocale = (locale: "en" | "hr") => setLiveLocale(locale === "hr" ? "hr-HR" : "en-GB");
 import type { AofAdjust, AofMoney, AofPoolSpot, AofResults, AofSpotChange, AofStatus } from "../../app/src/lib/ipc.js";
 import {
   cents,
@@ -23,7 +26,7 @@ import {
   signedCents,
   todayField,
   tone,
-} from "../../app/src/screens/aof/format.js";
+} from "../../packages/ui/aof/tracker/format.js";
 import {
   adjustRows,
   adjustSource,
@@ -42,7 +45,7 @@ import {
   stakeChoices,
   stakeTier,
   tokensOf,
-} from "../../app/src/screens/aof/model.js";
+} from "../../packages/ui/aof/tracker/model.js";
 import {
   jammers,
   lineAllIn,
@@ -56,7 +59,7 @@ import {
   spotRows,
   toSeat,
   verbOf,
-} from "../../app/src/screens/aof/spots.js";
+} from "../../packages/ui/aof/tracker/spots.js";
 
 describe("AoF spots", () => {
   it("has 14 spots at 4-max and 6 three-handed, in the table's order, without the walk", () => {

@@ -387,6 +387,16 @@ pub fn wilson(k: f64, n: f64) -> Option<(f64, f64)> {
     Some(((centre - half).max(0.0), (centre + half).min(1.0)))
 }
 
+/// `ln` and `exp` from `libm`, not the platform's: the fits give the same
+/// bits natively and in the web's WebAssembly build (docs/AOF-SYNC.md S4).
+fn ln(x: f64) -> f64 {
+    libm::log(x)
+}
+
+fn exp(x: f64) -> f64 {
+    libm::exp(x)
+}
+
 /// `analyse.mjs`'s exact two-sided binomial test: P(an outcome at most as
 /// likely as `k` | `n`, `p`).
 pub fn binom_two_sided(k: u64, n: u64, p: f64) -> Option<f64> {
@@ -401,12 +411,12 @@ pub fn binom_two_sided(k: u64, n: u64, p: f64) -> Option<f64> {
     }
     let n_f = n as f64;
     let mut pmf = Vec::with_capacity(usize::try_from(n).unwrap_or(0) + 1);
-    let mut lp = n_f * (1.0 - p).ln();
-    pmf.push(lp.exp());
+    let mut lp = n_f * ln(1.0 - p);
+    pmf.push(exp(lp));
     for i in 1..=n {
         let i_f = i as f64;
-        lp += ((n_f - i_f + 1.0) / i_f).ln() + (p / (1.0 - p)).ln();
-        pmf.push(lp.exp());
+        lp += ln((n_f - i_f + 1.0) / i_f) + ln(p / (1.0 - p));
+        pmf.push(exp(lp));
     }
     let reference = pmf[usize::try_from(k).ok()?] * (1.0 + 1e-9);
     Some(
@@ -426,7 +436,7 @@ fn log_likelihood(spots: &[(f64, f64, f64)], f: f64) -> f64 {
         .iter()
         .map(|&(n, k, o)| {
             let p = (f * o).clamp(EPS, 1.0 - EPS);
-            k * p.ln() + (n - k) * (1.0 - p).ln()
+            k * ln(p) + (n - k) * ln(1.0 - p)
         })
         .sum()
 }
@@ -440,9 +450,9 @@ pub fn fit_factor(spots: &[(f64, f64, f64)]) -> Option<f64> {
         return None;
     }
     const STEPS: u32 = 4000;
-    let (lo, hi) = (FACTOR_MIN.ln(), FACTOR_MAX.ln());
+    let (lo, hi) = (ln(FACTOR_MIN), ln(FACTOR_MAX));
     let step = (hi - lo) / f64::from(STEPS);
-    let at = |x: f64| log_likelihood(spots, x.exp());
+    let at = |x: f64| log_likelihood(spots, exp(x));
     let mut best = (lo, at(lo));
     for i in 1..=STEPS {
         let x = lo + step * f64::from(i);
@@ -463,14 +473,13 @@ pub fn fit_factor(spots: &[(f64, f64, f64)]) -> Option<f64> {
         }
     }
     let x = f64::midpoint(a, b);
-    Some(if at(x) >= best.1 { x } else { best.0 }.exp())
+    Some(exp(if at(x) >= best.1 { x } else { best.0 }))
 }
 
 /// The nearest type in log space.
 pub fn classify(f_jam: f64, f_call: f64) -> &'static PlayerType {
-    let distance = |t: &PlayerType| {
-        (f_jam.ln() - t.f_jam.ln()).powi(2) + (f_call.ln() - t.f_call.ln()).powi(2)
-    };
+    let distance =
+        |t: &PlayerType| (ln(f_jam) - ln(t.f_jam)).powi(2) + (ln(f_call) - ln(t.f_call)).powi(2);
     TYPES
         .iter()
         .min_by(|a, b| distance(a).total_cmp(&distance(b)))

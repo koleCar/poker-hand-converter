@@ -1,24 +1,18 @@
+"use client";
+
 /**
- * (AoF tracker AT7) The AoF screen's reads: one answer per key (a stake and
- * table size, a spot), the last one kept while the same key is read again,
- * and the adjustment job (`aof_adjust`: asking starts it when its cache is
- * missing or stale, and stops the job of another key; the `aof-adjust`
- * event carries its progress and its end; a job stopped by
- * `aof_adjust_cancel` or an open poker table ends "stopped", and asking
- * again, on return, starts it again).
+ * (AoF tracker AT7) The tracker's reads from its source (`source.ts`): one
+ * answer per key (a stake and table size, a spot), the last one kept while
+ * the same key is read again, and the adjustment job (asking starts it when
+ * its result is missing or stale, and stops the job of another key; the
+ * source's `onAdjust` carries its progress and its end; a job stopped by
+ * `adjustCancel` or an open poker table ends "stopped", and asking again, on
+ * return, starts it again).
  */
 import { useEffect, useState } from "react";
 
-import {
-  errorText,
-  ipc,
-  onAofAdjust,
-  type AofAdjust,
-  type AofAdjustProgress,
-  type AofJudged,
-  type AofMe,
-  type AofPool,
-} from "../../lib/ipc";
+import { errorText, type AofTrackerSource } from "./source";
+import type { AofAdjust, AofAdjustProgress } from "./types";
 
 export interface Loaded<T> {
   data: T | null;
@@ -29,7 +23,7 @@ export interface Loaded<T> {
 /**
  * `load(key)` for `key` (`null`: nothing to read), again whenever `version`
  * changes; while the same key is read again its last answer stays. `load`
- * must be stable (a module function).
+ * must be stable (`useMemo` over the source).
  */
 export function useLoaded<T>(key: string | null, version: string, load: (key: string) => Promise<T>): Loaded<T> {
   const [state, setState] = useState<{ key: string | null; version: string; data: T | null; error: string | null }>({
@@ -70,22 +64,25 @@ function parts(key: string): string[] {
   return key.split("|");
 }
 
-export const loadPool = (key: string): Promise<AofPool> => {
-  const [stake, size] = parts(key);
-  return ipc.aofPool(stake as string, Number(size));
-};
-
-export const loadMeSize = (key: string): Promise<AofMe> => {
-  const [stake, size] = parts(key);
-  return ipc.aofMe(stake as string, Number(size));
-};
-
-export const loadMeAll = (stake: string): Promise<AofMe> => ipc.aofMe(stake, null);
-
-export const loadSpot = (key: string): Promise<AofJudged[]> => {
-  const [stake, size, spot] = parts(key);
-  return ipc.aofSpotDecisions(stake as string, Number(size), spot ?? "");
-};
+/** The source's reads by key, for {@link useLoaded} (stable per source). */
+export function loaders(source: AofTrackerSource) {
+  return {
+    pool: (key: string) => {
+      const [stake, size] = parts(key);
+      return source.pool(stake as string, Number(size));
+    },
+    meSize: (key: string) => {
+      const [stake, size] = parts(key);
+      return source.me(stake as string, Number(size));
+    },
+    meAll: (stake: string) => source.me(stake, null),
+    spot: (key: string) => {
+      const [stake, size, spot] = parts(key);
+      return source.spotDecisions(stake as string, Number(size), spot ?? "");
+    },
+    config: () => source.config(),
+  };
+}
 
 /** The adjustment at one stake and size, as the screen shows it. */
 export type AdjustState =
@@ -100,12 +97,12 @@ export type AdjustState =
 
 /**
  * The adjustment for `key` (`stake|size`; `null`: not now — no table, or a
- * poker table open). Asking starts the job when its cache is missing or
+ * poker table open). Asking starts the job when its result is missing or
  * stale; its end asks again (and `onDone` reloads what was judged with it).
  * A failed or stopped job is not asked again until `retry`, or until the
  * key comes back (a poker table closed, the screen opened again).
  */
-export function useAdjust(key: string | null, version: string, onDone: () => void): [AdjustState, () => void] {
+export function useAdjust(source: AofTrackerSource, key: string | null, version: string, onDone: () => void): [AdjustState, () => void] {
   const [asked, setAsked] = useState(0);
   const [state, setState] = useState<{ key: string | null; value: AdjustState }>({ key: null, value: { kind: "idle" } });
 
@@ -113,7 +110,7 @@ export function useAdjust(key: string | null, version: string, onDone: () => voi
     if (key === null) return;
     let live = true;
     const [stake, size] = parts(key);
-    ipc.aofAdjust(stake as string, Number(size)).then(
+    source.adjust(stake as string, Number(size)).then(
       (answer) => {
         if (!live) return;
         setState((was) => {
@@ -139,12 +136,12 @@ export function useAdjust(key: string | null, version: string, onDone: () => voi
     return () => {
       live = false;
     };
-  }, [key, version, asked]);
+  }, [source, key, version, asked]);
 
   useEffect(() => {
     if (key === null) return;
     const [stake, size] = parts(key);
-    return onAofAdjust((event) => {
+    return source.onAdjust((event) => {
       if (event.stake !== stake || event.players !== Number(size)) return;
       if (event.finished) {
         if (event.cancelled) {
@@ -165,7 +162,7 @@ export function useAdjust(key: string | null, version: string, onDone: () => voi
         return { key, value: { kind: "computing", progress, since, previous: before?.previous ?? (was.key === key ? resultOf(was.value) : null) } };
       });
     });
-  }, [key, onDone]);
+  }, [source, key, onDone]);
 
   const value = key !== null && state.key === key ? state.value : { kind: "idle" as const };
   return [value, () => setAsked((n) => n + 1)];

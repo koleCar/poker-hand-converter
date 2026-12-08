@@ -93,7 +93,7 @@ all-in, `N`/`Enter` next hand, `S` settings.
 web/src/components/trainer/      host-neutral (no Next, no web i18n, no Supabase)
   host.tsx       TrainerHost: words, deal, grade, focus, record, onSettings, study, extraModes
   settings.ts    TrainerSettings; parse / fields; spotOptions(mode); targetSettings(target)
-  sessions.ts    sessions: SessionStore, spotKey, pickRepeat, figures, defaultName, localSessionStore
+  sessions.ts    sessions: SessionStore, spotKey, pickRepeat, figures, defaultName, syncedSessionStore, localSessionStore
   focus.ts       "For you": trainable areas, rotation, the general list
   felt.ts        the table read off the replayer's frames; the action strip
   principles.ts  which rule of thumb explains a spot
@@ -243,16 +243,34 @@ new name; the old one stays as it was. Designed on the map canvas (Ideas,
   move, seat, street, day; a row filters the hands), every answer newest first
   with grade filters and "Played more than once"; an answer opens to every time
   its spot was played and "Play it again", which deals that spot next.
-- **Where sessions live** (`SessionStore`, `host.sessions`): on the web in the
-  account (`lib/db/trainerSessions.ts`; `20271116090000_trainer_sessions.sql`:
-  `trainer_sessions`, `trainer_session_answers`, written by
-  `save_trainer_session` and `record_trainer_session_answers`, read by
-  `trainer_session_list`; Pro-gated like the Trainer, exported and deleted
-  with the account); in the app and a web build without a database on this
-  device (`localSessionStore`, 1 500 answers a session kept). The app opens the
-  last session again; the web keeps the open one in the address
-  (`?session=<id>`). A link with settings (a leak's, the study plan's) opens a
-  new session on them. Every answer still goes to `trainer_results` too.
+- **Where sessions live** (`SessionStore`, `host.sessions`; the owner's rule
+  of 2026-12-08): **a session's name and settings in the account, its answers
+  on the device.** Every device signed in to one account (the web, the app on
+  any computer) lists the same sessions; a session's hands, score and history
+  are those given on this device, so a session made on another computer opens
+  here with none. The account keeps no answers: they would fill the database
+  for nothing (`syncedSessionStore`, `SessionDirectory`).
+  - The account: `20271116090000_trainer_sessions.sql`, `trainer_sessions`
+    written by `save_trainer_session` and read by `trainer_session_list`
+    (Pro-gated like the Trainer, exported and deleted with the account); the
+    web calls them itself (`lib/db/trainerSessions.ts`), the app through Rust
+    (`trainer_sessions_list`, `trainer_session_save`, `app/src-tauri/src/trainer.rs`).
+    `record_trainer_session_answers` and `trainer_session_answers` are no
+    longer used.
+  - The device: the list and each session's answers in local storage (1 500
+    answers a session kept). A session is written here first, so the Trainer
+    works signed out, offline or without the plan; a change the account has
+    not taken yet (`dirty`) and a session it never had (made here, or made
+    before 2026-12-08) go up the next time the list is read (`mergeSessions`).
+    A session the account once had and no longer has (another account signed
+    in) leaves the list; its answers stay in storage.
+  - A web build without a database keeps everything in the browser
+    (`localSessionStore`).
+
+  The app opens the last session again; the web keeps the open one in the
+  address (`?session=<id>`). A link with settings (a leak's, the study
+  plan's) opens a new session on them. Every answer still goes to
+  `trainer_results` too (the study plan counts it).
 - The saved drills of T4 became sessions on the first opening (`drills.ts`
   is read once and emptied).
 - **Look up in Solver** (#420; the host's `solver`, the app's only for now):

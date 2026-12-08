@@ -96,7 +96,7 @@ pub use analysis::{
 pub use aof::{
     AofDecisionRow, AofFortuneRow, AofHandRow, AofListedRow, AofOutboxEntry, AofRejection,
     AofResultRow, AofStakeCount, AofStatus, AofTableDoc, AofTableSetRow, DownloadedDoc, EquityFill,
-    PreparedAof, PreparedDecision, TablesStored,
+    FortuneSyncRow, PreparedAof, PreparedDecision, TablesStored,
 };
 pub use background::{Activity, StatsWorker, WorkerStatus};
 pub use batch::{

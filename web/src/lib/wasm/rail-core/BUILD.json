@@ -4,23 +4,23 @@
   "rustToolchain": "1.99.0",
   "wasmBindgen": "0.2.129",
   "profile": "wasm-release",
-  "gzip": 767677,
+  "gzip": 1025095,
   "files": {
     "rail_core_wasm.js": {
-      "bytes": 10997,
-      "sha256": "ae9925c5d5d9dae0cd87d101b526eb045de82666c20434415b391c2b9ccf1323"
+      "bytes": 19867,
+      "sha256": "04cd33e10b89701a7d7ebaf63aa43c295b60dd1b66b714ae355bf93316e2be21"
     },
     "rail_core_wasm.d.ts": {
-      "bytes": 3068,
-      "sha256": "b1929036a1c7cb2d05ca71a52a76c49a3dcd1d26e21954103c8a8c4b3df4c49e"
+      "bytes": 5725,
+      "sha256": "39e0a05813bd7a93af045ee5d40c4c070dad590af0399dc694288e0ed16a70e6"
     },
     "rail_core_wasm_bg.wasm": {
-      "bytes": 2274442,
-      "sha256": "3961ff6ca73c12b581e7072629b2f03257689b37769ac87e687036b6ee757d65"
+      "bytes": 3077709,
+      "sha256": "40364db919d96a37f1e34d6dfad0128f9d3d51df516f6658bdd83826ddb86cd7"
     },
     "rail_core_wasm_bg.wasm.d.ts": {
-      "bytes": 923,
-      "sha256": "a5c6b3859f3d8eb445ce488f3a3b4eaae01f8d66f3e1f48c6a1f1f07da02d2a2"
+      "bytes": 2003,
+      "sha256": "4e959c8a48a56f72ac0656ba963b9ad2bd3fd76016c2bd0f6b2b0232e3bc3daf"
     }
   }
 }

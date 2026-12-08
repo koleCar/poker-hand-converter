@@ -512,6 +512,8 @@ pub fn run() {
         share::hand_web_open,
         feedback::feedback_send,
         trainer::trainer_results_record,
+        trainer::trainer_sessions_list,
+        trainer::trainer_session_save,
         hands::hand_annotations,
         hands::hand_set_note,
         hands::hand_add_tag,

@@ -74,6 +74,8 @@ function uiStrings(
     // All-in or Fold (the web's /admin/aof, `@rail/ui/aof/AofScreen`, the section's Tables tab): the package's
     // words; a refusal says what the app says of it (admins and approved Pro accounts see it), not "Admins only".
     aof: { ...(locale === "hr" ? aofUiHr : aofUiEn), denied: dict.aof.notAllowed },
+    // The tracker (Pool, Adjust, Me): the package's words, the same object as this app's `t.aof`.
+    aofTracker: dict.aof,
   };
 }
 

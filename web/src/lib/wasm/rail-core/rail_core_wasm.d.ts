@@ -2,9 +2,61 @@
 /* eslint-disable */
 
 /**
+ * The tracker's hands in the web's worker, and its answers over them.
+ */
+export class AofHands {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Add facts (`aofFacts`' JSON); returns how many hands are held.
+     */
+    add(facts: string): number;
+    /**
+     * The adjustment, on this thread (a worker's): `progress(done, total)`
+     * after each run, `stop()` asked between waves of deals.
+     */
+    adjust(ask: string, progress: Function, stop: Function): string;
+    clear(): void;
+    me(ask: string): string;
+    constructor();
+    pool(ask: string): string;
+    spot(ask: string): string;
+    /**
+     * The hands per stake and table size, as JSON text.
+     */
+    stakeCounts(): string;
+    readonly size: number;
+}
+
+/**
  * `anonymise(bytes)`: the shareable sample of a file, as JSON text.
  */
 export function anonymise(bytes: Uint8Array): string;
+
+/**
+ * `aofAdjustSteps(players)`: the runs an adjustment takes at a table size.
+ */
+export function aofAdjustSteps(players: number): number;
+
+/**
+ * `aofConfig()`: GG's stakes and tiers, as JSON text.
+ */
+export function aofConfig(): string;
+
+/**
+ * `aofFacts(phfsJson)`: each PHF hand's tracker facts (`null` for one that
+ * is no AoF hand), as JSON text. Slow for an all-in showdown of ours (every
+ * board is enumerated for its EV): the web caches the answer per hand.
+ */
+export function aofFacts(phfs: string): string;
+
+/**
+ * `aofTableSets(askJson)`: the served `aof_tables` rows (`{ rows: [{ id,
+ * label, updatedAt, data }], settings? }`) checked as the app checks a
+ * download, each with its stake, size, tier and whether the tracker uses
+ * it, as JSON text.
+ */
+export function aofTableSets(ask: string): string;
 
 /**
  * `convert(bytes, filename, optionsJson)`: one dropped file through the
@@ -41,7 +93,21 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_aofhands_free: (a: number, b: number) => void;
     readonly anonymise: (a: number, b: number) => [number, number];
+    readonly aofAdjustSteps: (a: number) => number;
+    readonly aofConfig: () => [number, number, number, number];
+    readonly aofFacts: (a: number, b: number) => [number, number, number, number];
+    readonly aofTableSets: (a: number, b: number) => [number, number, number, number];
+    readonly aofhands_add: (a: number, b: number, c: number) => [number, number, number];
+    readonly aofhands_adjust: (a: number, b: number, c: number, d: any, e: any) => [number, number, number, number];
+    readonly aofhands_clear: (a: number) => void;
+    readonly aofhands_me: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly aofhands_new: () => number;
+    readonly aofhands_pool: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly aofhands_size: (a: number) => number;
+    readonly aofhands_spot: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly aofhands_stakeCounts: (a: number) => [number, number, number, number];
     readonly convert: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly detect: (a: number, b: number) => [number, number];
     readonly formats: () => [number, number];
@@ -50,8 +116,8 @@ export interface InitOutput {
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
-    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_start: () => void;
 }
 

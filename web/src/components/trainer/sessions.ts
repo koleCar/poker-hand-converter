@@ -8,9 +8,10 @@
  * the seed - the generators are pure in their seed), so a session can deal a
  * spot again ("repeat played spots") and show what the player answered then.
  *
- * Pure apart from {@link localSessionStore} (the app's and the web's
- * fallback store: this device's storage, which may fail - then the session
- * lives for the visit).
+ * Pure apart from the stores ({@link syncedSessionStore}: names and settings
+ * in the account, answers on this device; {@link localSessionStore}: all on
+ * this device). This device's storage may fail - then the session lives for
+ * the visit.
  */
 
 import {
@@ -100,7 +101,7 @@ export interface TrainerSession {
   counts: Record<Grade, number>;
 }
 
-/** Where sessions live: the account (web) or this device (the app, a web without a database). */
+/** Where sessions live: names and settings in the account and answers here ({@link syncedSessionStore}), or all here ({@link localSessionStore}). */
 export interface SessionStore {
   list(): Promise<TrainerSession[]>;
   /** Create or update (name, settings, archived). */
@@ -562,13 +563,63 @@ const ANSWERS_KEY = "rail.trainer.session.";
 /** Answers kept per session on a device, newest kept. */
 export const LOCAL_ANSWERS_MAX = 1500;
 
-interface StoredSession {
+/** A session as this device keeps it (its answers under their own key). */
+export interface StoredSession {
   id: string;
   name: string;
   fields: Record<string, string>;
   archived: boolean;
   createdAt: string;
   playedAt: string;
+  /** Kept in the account as it reads here (synced store only). */
+  synced?: boolean;
+  /** Changed here since the account last took it (synced store only). */
+  dirty?: boolean;
+}
+
+/** A session's name and settings as the account keeps them: no answers. */
+export type AccountSession = Pick<
+  TrainerSession,
+  "id" | "name" | "fields" | "archived" | "createdAt" | "playedAt"
+>;
+
+/**
+ * Where the sessions' names and settings live in the account (the web's
+ * database, the app's account through Rust). Their answers never go there:
+ * they stay on the device that gave them.
+ */
+export interface SessionDirectory {
+  list(): Promise<AccountSession[]>;
+  save(
+    session: Pick<TrainerSession, "id" | "name" | "fields" | "archived">,
+  ): Promise<void>;
+}
+
+/**
+ * `trainer_session_list`'s answer (the web's RPC, the app's through Rust):
+ * each session's name and settings; its answer sums are ignored, as the
+ * answers are on the device. A row without an id or a name is dropped.
+ */
+export function accountSessionsOf(payload: unknown): AccountSession[] {
+  const text = (value: unknown): string =>
+    typeof value === "string" ? value : "";
+  return (Array.isArray(payload) ? (payload as Record<string, unknown>[]) : [])
+    .filter((row) => Boolean(row) && typeof row === "object")
+    .map((row) => {
+      const settings =
+        typeof row.settings === "object" && row.settings !== null
+          ? (row.settings as Record<string, unknown>)
+          : {};
+      return {
+        id: text(row.id),
+        name: text(row.name),
+        fields: settingsFields(parseSettings(settings)),
+        archived: row.archived === true,
+        createdAt: text(row.created_at),
+        playedAt: text(row.played_at),
+      };
+    })
+    .filter((s) => s.id !== "" && s.name !== "");
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -602,12 +653,66 @@ export function parseAnswers(raw: unknown): SessionAnswer[] {
   );
 }
 
+const later = (a: string, b: string): string =>
+  a.localeCompare(b) >= 0 ? a : b;
+
 /**
- * Sessions on this device (the app; the web without a database): the list
- * under one key, each session's answers under its own. Storage that fails
- * keeps them in memory for the visit.
+ * This device's sessions brought in line with the account's: what the list
+ * keeps and which sessions go up.
+ *
+ *   * A session in the account takes its name, settings and archived flag
+ *     from there - unless it was changed here and the account has not taken
+ *     the change yet (`dirty`): then this device's goes up.
+ *   * A session only here that never reached the account (made here, or
+ *     made before sessions were kept in the account) goes up.
+ *   * A session only here that the account once had is gone from the
+ *     account (another account signed in, or removed there): dropped from
+ *     the list. Its answers stay in storage.
+ *
+ * Last played is the later of the two: the account's is when the session
+ * was made, this device's when it was last trained here.
  */
-export function localSessionStore(): SessionStore {
+export function mergeSessions(
+  local: readonly StoredSession[],
+  account: readonly AccountSession[],
+): { list: StoredSession[]; push: StoredSession[] } {
+  const here = new Map(local.map((s) => [s.id, s]));
+  const there = new Set(account.map((s) => s.id));
+  const list: StoredSession[] = [];
+  const push: StoredSession[] = [];
+  for (const remote of account) {
+    const mine = here.get(remote.id);
+    if (mine?.dirty) {
+      const kept = {
+        ...mine,
+        createdAt: remote.createdAt || mine.createdAt,
+        playedAt: later(mine.playedAt, remote.playedAt),
+      };
+      list.push(kept);
+      push.push(kept);
+      continue;
+    }
+    list.push({
+      id: remote.id,
+      name: remote.name,
+      fields: remote.fields,
+      archived: remote.archived,
+      createdAt: remote.createdAt || mine?.createdAt || remote.playedAt,
+      playedAt: mine ? later(mine.playedAt, remote.playedAt) : remote.playedAt,
+      synced: true,
+    });
+  }
+  for (const mine of local) {
+    if (there.has(mine.id)) continue;
+    if (mine.synced && !mine.dirty) continue;
+    list.push(mine);
+    push.push(mine);
+  }
+  return { list, push };
+}
+
+/** This device's storage of sessions: storage that fails keeps them in memory for the visit. */
+function deviceSessions() {
   const memory = new Map<string, unknown>();
   const read = <T>(key: string, fallback: T): T =>
     memory.has(key) ? (memory.get(key) as T) : readJson(key, fallback);
@@ -622,36 +727,58 @@ export function localSessionStore(): SessionStore {
   const answersOf = (id: string) =>
     parseAnswers(read<unknown>(ANSWERS_KEY + id, []));
   return {
-    async list() {
-      return stored()
+    stored,
+    keep: (list: StoredSession[]) => write(LIST_KEY, list),
+    answersOf,
+    /** The list with each session's figures from this device's answers, last played first. */
+    listed: (): TrainerSession[] =>
+      stored()
         .map((s) => ({
-          ...s,
+          id: s.id,
+          name: s.name,
+          archived: s.archived,
+          createdAt: s.createdAt,
+          playedAt: s.playedAt,
           fields: settingsFields(parseSettings(s.fields)),
           ...sessionTotals(answersOf(s.id)),
         }))
-        .sort((a, b) => b.playedAt.localeCompare(a.playedAt));
-    },
-    async save(session) {
+        .sort((a, b) => b.playedAt.localeCompare(a.playedAt)),
+    /** Create or update one session; `mark` is merged into what is kept. */
+    put: (
+      session: Pick<TrainerSession, "id" | "name" | "fields" | "archived">,
+      mark: Partial<StoredSession> = {},
+    ) => {
       const now = new Date().toISOString();
       const list = stored();
       const at = list.findIndex((s) => s.id === session.id);
+      const before = at >= 0 ? list[at] : undefined;
       const next: StoredSession = {
+        ...before,
         id: session.id,
         name: session.name.trim().slice(0, 60),
         fields: session.fields,
         archived: session.archived,
-        createdAt: at >= 0 ? list[at].createdAt : now,
-        playedAt: at >= 0 ? list[at].playedAt : now,
+        createdAt: before?.createdAt ?? now,
+        playedAt: before?.playedAt ?? now,
+        ...mark,
       };
       write(
         LIST_KEY,
         at >= 0 ? list.map((s, i) => (i === at ? next : s)) : [next, ...list],
       );
     },
-    async answers(id) {
-      return answersOf(id);
-    },
-    record(id, answer) {
+    /** Mark sessions as the account now has them (unless changed here meanwhile). */
+    taken: (ids: ReadonlySet<string>, sent: ReadonlyMap<string, string>) =>
+      write(
+        LIST_KEY,
+        stored().map((s) =>
+          ids.has(s.id) &&
+          sent.get(s.id) === JSON.stringify([s.name, s.fields, s.archived])
+            ? { ...s, synced: true, dirty: false }
+            : s,
+        ),
+      ),
+    record: (id: string, answer: SessionAnswer) => {
       write(
         ANSWERS_KEY + id,
         [...answersOf(id), answer].slice(-LOCAL_ANSWERS_MAX),
@@ -660,6 +787,96 @@ export function localSessionStore(): SessionStore {
         LIST_KEY,
         stored().map((s) => (s.id === id ? { ...s, playedAt: answer.at } : s)),
       );
+    },
+  };
+}
+
+/**
+ * Sessions on this device only (the web without a database): the list
+ * under one key, each session's answers under its own.
+ */
+export function localSessionStore(): SessionStore {
+  const device = deviceSessions();
+  return {
+    async list() {
+      return device.listed();
+    },
+    async save(session) {
+      device.put(session);
+    },
+    async answers(id) {
+      return device.answersOf(id);
+    },
+    record(id, answer) {
+      device.record(id, answer);
+    },
+  };
+}
+
+/**
+ * Sessions whose names and settings are kept in the account, so every
+ * device signed in to it lists the same sessions, and whose answers stay on
+ * the device that gave them (`docs/TRAINER.md` §7): the account keeps no
+ * answers. A session is always written here first, so the Trainer works
+ * signed out, offline or on a plan without sessions; what the account has
+ * not taken yet goes up the next time the list is read.
+ */
+export function syncedSessionStore(directory: SessionDirectory): SessionStore {
+  const device = deviceSessions();
+  let pushing: Promise<void> | null = null;
+
+  const send = (sessions: readonly StoredSession[]): Promise<void> => {
+    const run = async () => {
+      const taken = new Set<string>();
+      const sent = new Map<string, string>();
+      // One at a time: the account's rate limit counts every save.
+      for (const s of sessions) {
+        try {
+          await directory.save({
+            id: s.id,
+            name: s.name,
+            fields: s.fields,
+            archived: s.archived,
+          });
+          taken.add(s.id);
+          sent.set(
+            s.id,
+            JSON.stringify([s.name.trim().slice(0, 60), s.fields, s.archived]),
+          );
+        } catch {
+          // Signed out, offline, the plan, the rate limit: it goes with the next list.
+          break;
+        }
+      }
+      if (taken.size > 0) device.taken(taken, sent);
+    };
+    pushing = (pushing ?? Promise.resolve()).then(run, run);
+    return pushing;
+  };
+
+  return {
+    async list() {
+      let account: AccountSession[];
+      try {
+        account = await directory.list();
+      } catch {
+        // Signed out, offline, no plan: this device's sessions.
+        return device.listed();
+      }
+      const { list, push } = mergeSessions(device.stored(), account);
+      device.keep(list);
+      if (push.length > 0) void send(push);
+      return device.listed();
+    },
+    async save(session) {
+      device.put(session, { dirty: true });
+      await send([{ ...session, createdAt: "", playedAt: "" }]);
+    },
+    async answers(id) {
+      return device.answersOf(id);
+    },
+    record(id, answer) {
+      device.record(id, answer);
     },
   };
 }
