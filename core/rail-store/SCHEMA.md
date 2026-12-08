@@ -65,7 +65,8 @@ app's local data directory (`app_local_data_dir`): on macOS
 | 28 | `0028_analytics_pool.sql` | (docs/ANALYTICS.md Step 10) `pool_player_results`: each opponent's hands, result and result squared (hands the hero played, bomb pots and money-less hands out) and the hero's own rows under the same key; empty, the background pass sums it (`pool::pool_step`, `kv` `pool.counted_to`). On open the Analytics catalogue's rates are installed as custom statistics `an_<id>` (hidden from the user's list), which the custom pass counts into `custom_player_rollups` |
 | 33 | `0033_hand_marks_sync.sql` | (docs/WEB-PARITY.md S1) `hand_notes`, `hand_tags`, `saved_filters` rebuilt with `updated_at`, `dirty` (0 clean, 1 to send, 2 parked: refused by the server) and `deleted` (a tombstone until the sync sent it); `saved_filters.uuid` (the server's id) and the unique (screen, name) index on live rows only; `hand_tags_tag_idx` on live rows; `hand_tags_dirty_idx`, `hand_notes_dirty_idx`. Every existing row starts dirty (the first sync uploads it); a time the server would refuse becomes now. Rows kept, nothing to rebuild |
 | 34 | `0034_multiway_solves.sql` | (docs/MULTIWAY.md §5 M4) the Multiway solver: `node_lock_folders` rebuilt so `scope` takes `multiway` (rows kept, `node_lock_folders_parent` again); its solves are `node_locks` rows with `set_id = 'multiway'`, their chunk stored zstd-compressed (no column change); **never synced** |
-| 35 | `0035_aof.sql` | (docs/AOF-TRACKER.md §2-§3) the All-in or Fold tracker: `aof_hands` (`aof_hands_played_idx`, `aof_hands_file_idx`, `aof_hands_stake_idx`), `aof_decisions`, `aof_table_sets`, `aof_results`, `aof_fortune` (`aof_fortune_won_idx`); every `CREATE` `IF NOT EXISTS`. From this version the import keeps GG AoF hands out of `hands`; the AF hands already there move once, in the background pass (`aof::move_step`, `kv` `aof.move_after` / `aof.moved_at`), not in the migration, and leave `hands` on this computer only (no deletion owed to the account; an unreadable one stays); **never synced** |
+| 35 | `0035_aof.sql` | (docs/AOF-TRACKER.md §2-§3) the All-in or Fold tracker: `aof_hands` (`aof_hands_played_idx`, `aof_hands_file_idx`, `aof_hands_stake_idx`), `aof_decisions`, `aof_table_sets`, `aof_results`, `aof_fortune` (`aof_fortune_won_idx`); every `CREATE` `IF NOT EXISTS`. From this version the import keeps GG AoF hands out of `hands`; the AF hands already there move once, in the background pass (`aof::move_step`, `kv` `aof.move_after` / `aof.moved_at`), not in the migration, and leave `hands` on this computer only (no deletion owed to the account; an unreadable one stays); **never synced** (until version 36) |
+| 36 | `0036_aof_sync.sql` | (docs/AOF-SYNC.md S2) the AoF hands go to the account (`public.aof_hands`) and come back: `aof_outbox` (`aof_outbox_due_idx`); `aof_hands.synced_at` and `pulled_at`, added by the Rust step only when missing (`aof::add_sync_columns`), which then queues every AoF hand kept here once (`aof::queue_local`) |
 
 No migration is reserved for a later step today; each lands as the next
 free number.
@@ -1436,8 +1437,21 @@ jam or fold, at about 8 bb): they are kept apart from the normal tracking.
   `files.hands` and `source_days` count only the normal hands.
 - **Not consulted: `deleted_hands`.** Its tombstones are the normal
   tracking's; an AF file imports into these tables whatever they hold.
-- **The pull** (`import_pulled`, `hands_present`) treats an AF key as held:
-  an AoF hand the account still has is never fetched or stored.
+- **Synced apart** (version 36, docs/AOF-SYNC.md S2). A hand stored here
+  from a file (or moved here, unless it was pulled) is queued in
+  `aof_outbox`, not `outbox`; `rail-sync` sends it with `aof_hands_put`
+  (`Reader::aof_outbox_next`, `WriterHandle::aof_outbox_mark_sent` /
+  `_mark_failed` / `_reject`), and the account's AoF hands come back with
+  `aof_hands_since` / `aof_hands_get` through the same insert as a file's
+  (`WriterHandle::import_pulled_aof`: the same decisions; `pulled_at` and
+  `synced_at` set, never queued; `kv` `sync.aof_pull.<user>` the `seq`
+  cursor). An AF key the normal pull still meets (`hands_present` looks in
+  `aof_hands`, `import_pulled`) is stored here the same way, never in
+  `hands`. A refused hand stays in `aof_outbox` with `rejected` (counted and
+  listed with the normal refusals, `sync_counts` / `sync_rejected`) until
+  `rejected_requeue`; `outbox_retry_now` and `sync_set_owner(.., requeue)`
+  cover it too. A server tombstone of an AF key (`apply_server_deletions`)
+  deletes the AoF hand (`aof::delete_keys`).
 - **The move.** An older build stored AF hands in `hands`. From this version
   the background pass's first step (`aof::move_step`, also
   `WriterHandle::move_aof_hands`) moves them, a page of 500 a transaction
@@ -1462,11 +1476,11 @@ jam or fold, at about 8 bb): they are kept apart from the normal tracking.
   store; here a failure leaves the store open.
 - **Delete all hands** (`WriterHandle::delete_all_hands`, Settings' Danger
   zone) empties `aof_hands`, `aof_decisions` and `aof_results` as well
-  (`aof::delete_all`), and keeps `aof_table_sets` and `aof_fortune`. A wipe
-  pulled from the account (`apply_server_wipe`) leaves the AoF tables: they
-  were never on the server. The AoF tables read no tombstones, so importing
-  the files again brings the AoF hands back.
-- **Never synced**, like `node_locks`.
+  (`aof::delete_all`, `aof_outbox` too), and keeps `aof_table_sets` and
+  `aof_fortune`. A wipe pulled from the account (`apply_server_wipe`) takes
+  the AoF hands the account confirmed by then (`synced_at`), none still in
+  `aof_outbox` (version 36; `Applied::aof_deleted`). The AoF tables read no
+  tombstones, so importing the files again brings the AoF hands back.
 
 ### `aof_hands`
 
@@ -1487,8 +1501,22 @@ jam or fold, at about 8 bb): they are kept apart from the normal tracking.
 | `hero_jackpot` | INTEGER | 0/1: the hero's |
 | `irregular` | INTEGER | 0/1: the preflop actions do not follow the expected order |
 | `phf`, `phf_size` | BLOB, INTEGER | the canonical PHF, zstd-compressed (as `hands.phf`) |
-| `file_id` | INTEGER | `files.id`, `ON DELETE SET NULL` |
+| `file_id` | INTEGER | `files.id`, `ON DELETE SET NULL`; NULL for a pulled hand |
 | `imported_at` | INTEGER | ms |
+| `synced_at` | INTEGER | (version 36) ms the account confirmed it (sent, or pulled); NULL while it waits |
+| `pulled_at` | INTEGER | (version 36) ms it was pulled from the account; NULL for a hand from a file here |
+
+### `aof_outbox` (version 36)
+
+One row per AoF hand still to be sent with `aof_hands_put`. STRICT,
+WITHOUT ROWID; `hand_key` references `aof_hands` (`ON DELETE CASCADE`).
+
+| Column | Type | |
+| --- | --- | --- |
+| `hand_key` | TEXT PK | `ggpoker:<id>` |
+| `enqueued_at`, `next_attempt_at` | INTEGER | ms; due when `next_attempt_at` is past (`aof_outbox_due_idx`, refused rows left out) |
+| `attempts`, `last_error` | INTEGER, TEXT | failed sends so far, the last failure |
+| `rejected`, `field`, `rejected_at` | TEXT, TEXT, INTEGER | set when the server refused it (`not-aof`, `invalid`, ...): out of the send order until `rejected_requeue` |
 
 ### `aof_decisions`
 
@@ -1566,3 +1594,7 @@ point for a stake's table (`Reader::aof_table_docs`).
 | `Reader::aof_stake_mark(stake)` | (AT6) the data mark of every size together |
 | `aof_fill_all_in_evs(...)` | (AT6) the all-in EVs from the `me-equity` cache, the rest computed from the PHF |
 | `Reader::aof_fortune(stake)` / `WriterHandle::aof_fortune_add` / `aof_fortune_delete` | (AT6) the Fortune wins entered, newest first |
+| `Reader::aof_outbox_next(now, limit)` / `aof_outbox_count()` | (version 36) the AoF hands due to be sent, oldest due first, with their PHF; how many wait |
+| `Reader::aof_present(keys)` | (version 36) which keys (either form) the AoF tables hold |
+| `WriterHandle::aof_outbox_mark_sent` / `aof_outbox_mark_failed` / `aof_outbox_reject` | (version 36) the server's answer to a batch |
+| `WriterHandle::import_pulled_aof(hands, cursor, at)` | (version 36) the account's AoF hands stored as a file's, with the pull's cursor |

@@ -11,9 +11,19 @@
 //!   read again must still bring it here.
 //! - **The key** is `ggpoker:<id>` whoever read the hand, so a hand an older
 //!   build keyed `standard:AF…` and the GG parser's `ggpoker:AF…` are one.
-//! - **Never synced**: nothing here enters `outbox`; `rail-sync` reads none
-//!   of it; the pull does not store an AoF hand the server still serves
-//!   ([`crate::WriterHandle::import_pulled`]).
+//! - **Synced apart** (store version 36, docs/AOF-SYNC.md S2): nothing here
+//!   enters `outbox`. A hand stored from a file here (or moved here) enters
+//!   `aof_outbox` instead, which `rail-sync` sends with `aof_hands_put`
+//!   ([`Reader::aof_outbox_next`], [`WriterHandle::aof_outbox_mark_sent`]);
+//!   the account's AoF hands come back with `aof_hands_since` /
+//!   `aof_hands_get` and are stored through [`insert`] as a file's are, so
+//!   their decisions are the same ([`WriterHandle::import_pulled_aof`],
+//!   `pulled_at` set, never queued). An AF key the normal pull still meets
+//!   is stored here too ([`crate::WriterHandle::import_pulled`]). The AoF
+//!   hands kept before version 36 were queued once ([`queue_local`]).
+//!   A server tombstone of an AF key deletes the hand here
+//!   ([`delete_keys`]); the server's "every hand" deletes the AoF hands the
+//!   account confirmed by then, as for `hands`.
 //! - **The move** ([`move_step`], a step of the background pass): the AF
 //!   hands an earlier build stored in `hands` come here, [`MOVE_PAGE`] a
 //!   transaction, each page's AoF rows and its deletion from `hands`
@@ -29,13 +39,16 @@
 //!   (`deleted_hands.server` 0): another computer applies the server's
 //!   deletions without moving its AF hands first (an older build, or this
 //!   one with a pull before its own move), and would lose hands whose files
-//!   it has read already. The account's copy of old AF hands stays until a
-//!   separate cleanup on the owner's word (docs/AOF-TRACKER.md §9.3).
+//!   it has read already. The account's copy of old AF hands moves on the
+//!   server (`aof_hands_move`, docs/AOF-SYNC.md S1); a hand moved here is
+//!   queued for `aof_hands_put` all the same (a duplicate there once the
+//!   server moved it), unless it was pulled.
 //! - **Delete all hands** ([`WriterHandle::delete_all_hands`]) empties
 //!   `aof_hands`, `aof_decisions` and `aof_results` too ([`delete_all`]);
 //!   the downloaded tables and the Fortune wins entered stay. The server's
-//!   "every hand" ([`WriterHandle::apply_server_wipe`]) leaves them: the
-//!   account never had them, as a hand still to upload stays.
+//!   "every hand" ([`WriterHandle::apply_server_wipe`]) takes the AoF hands
+//!   the account had by then (`synced_at`), as it takes `hands`; a hand
+//!   still to upload stays.
 //! - **The equilibrium tables** (`aof_table_sets`, AT3): the documents of
 //!   `public.aof_tables` the app downloads with the admin's token
 //!   ([`WriterHandle::aof_store_downloaded`]). Each is checked with
@@ -111,6 +124,14 @@ pub fn is_aof_key(hand_key: &str) -> bool {
     hand_key
         .split_once(':')
         .is_some_and(|(site, id)| hh::is_aof_id(site, id))
+}
+
+/// The AoF tables' key of a store key (`standard:AF1` and `ggpoker:AF1` are
+/// one hand), or `None` when it is no AoF hand's: the server's
+/// `aof_key_of`.
+pub fn aof_key_of(hand_key: &str) -> Option<String> {
+    let (site, id) = hand_key.split_once(':')?;
+    hh::is_aof_id(site, id).then(|| aof_key(id))
 }
 
 /// The AoF tables' key of a hand id: `ggpoker:<id>`.
@@ -219,22 +240,36 @@ impl PreparedAof {
     }
 }
 
-/// Store one AoF hand and its decisions unless its key is stored already.
-/// Returns whether it was new. `tx` is the caller's transaction.
+/// Where a hand stored by [`insert`] comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Arrival {
+    /// A file here (or the move out of `hands`): queued for the account.
+    Local,
+    /// The account (`aof_hands`): already there, never queued.
+    Pulled,
+}
+
+/// Store one AoF hand and its decisions unless its key is stored already;
+/// a new local hand is queued for the account (`aof_outbox`), a pulled one
+/// marked as the account's. Returns whether it was new. `tx` is the
+/// caller's transaction.
 pub(crate) fn insert(
     tx: &Connection,
     hand: &PreparedAof,
     file_id: Option<i64>,
     imported_at: i64,
+    arrival: Arrival,
 ) -> Result<bool> {
+    let pulled_at = (arrival == Arrival::Pulled).then_some(imported_at);
     let inserted = tx
         .prepare_cached(
             "INSERT INTO aof_hands (hand_key, site_hand_id, played_at, variant, currency,
                                     small_blind, big_blind, table_name, players, button_seat,
                                     hero_position, hero_net, hero_contributed, showdown, jackpot,
-                                    hero_jackpot, irregular, phf, phf_size, file_id, imported_at)
+                                    hero_jackpot, irregular, phf, phf_size, file_id, imported_at,
+                                    synced_at, pulled_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-                     ?18, ?19, ?20, ?21)
+                     ?18, ?19, ?20, ?21, ?22, ?22)
              ON CONFLICT (hand_key) DO NOTHING",
         )?
         .execute(params![
@@ -259,9 +294,17 @@ pub(crate) fn insert(
             i64::try_from(hand.phf_size).map_err(|_| Error::OutOfRange("PHF size"))?,
             file_id,
             imported_at,
+            pulled_at,
         ])?;
     if inserted == 0 {
         return Ok(false);
+    }
+    if arrival == Arrival::Local {
+        tx.prepare_cached(
+            "INSERT INTO aof_outbox (hand_key, enqueued_at, next_attempt_at) VALUES (?1, ?2, ?2)
+             ON CONFLICT (hand_key) DO NOTHING",
+        )?
+        .execute(params![hand.hand_key, imported_at])?;
     }
     let mut decision = tx.prepare_cached(
         "INSERT INTO aof_decisions (hand_key, ord, node, position, player, class, act, eff_bb,
@@ -360,13 +403,25 @@ impl Moved {
 /// logged), the hand stays in `hands`; else its AoF key and whether it was
 /// new there.
 fn store_moved(tx: &Connection, key: &str) -> Result<Option<(String, bool)>> {
-    let (blob, size, file_id, imported_at): (Vec<u8>, i64, Option<i64>, i64) = tx
+    let (blob, size, file_id, imported_at, pulled): (Vec<u8>, i64, Option<i64>, i64, bool) = tx
         .prepare_cached(
-            "SELECT phf, phf_size, file_id, imported_at FROM hands WHERE hand_key = ?1",
+            "SELECT phf, phf_size, file_id, imported_at, pulled_at IS NOT NULL
+             FROM hands WHERE hand_key = ?1",
         )?
         .query_row([key], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
         })?;
+    let arrival = if pulled {
+        Arrival::Pulled
+    } else {
+        Arrival::Local
+    };
     let prepared = u64::try_from(size)
         .map_err(|_| Error::OutOfRange("PHF size"))
         .and_then(|size| {
@@ -383,7 +438,7 @@ fn store_moved(tx: &Connection, key: &str) -> Result<Option<(String, bool)>> {
         }
     };
     tx.execute_batch("SAVEPOINT aof_move_hand")?;
-    match insert(tx, &prepared, file_id, imported_at) {
+    match insert(tx, &prepared, file_id, imported_at, arrival) {
         Ok(new) => {
             tx.execute_batch("RELEASE aof_move_hand")?;
             Ok(Some((prepared.hand_key, new)))
@@ -515,10 +570,264 @@ impl WriterHandle {
 /// hands. Returns the AoF hands deleted.
 pub(crate) fn delete_all(tx: &Connection) -> Result<u64> {
     let hands: i64 = tx.query_row("SELECT count(*) FROM aof_hands", [], |row| row.get(0))?;
-    for table in ["aof_decisions", "aof_hands", "aof_results"] {
+    for table in ["aof_outbox", "aof_decisions", "aof_hands", "aof_results"] {
         tx.execute(&format!("DELETE FROM {table}"), [])?;
     }
     count(hands)
+}
+
+// ------------------------------------------------------------- the sync --
+
+/// (Store version 36) Add `aof_hands.synced_at` and `pulled_at` when
+/// missing (the migration's Rust step: SQLite has no `ADD COLUMN IF NOT
+/// EXISTS`, and the tests run a migration again on a stepped-back store).
+pub(crate) fn add_sync_columns(conn: &Connection) -> Result<()> {
+    for column in ["synced_at", "pulled_at"] {
+        let present = conn
+            .prepare("SELECT 1 FROM pragma_table_info('aof_hands') WHERE name = ?1")?
+            .exists([column])?;
+        if !present {
+            conn.execute(
+                &format!("ALTER TABLE aof_hands ADD COLUMN {column} INTEGER"),
+                [],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// (Store version 36) Queue every AoF hand from this computer's files that
+/// the account does not have yet, in the order they were imported: the
+/// hands kept before version 36 go to the account once.
+pub(crate) fn queue_local(conn: &Connection) -> Result<()> {
+    let queued = conn.execute(
+        "INSERT INTO aof_outbox (hand_key, enqueued_at, next_attempt_at)
+         SELECT hand_key, imported_at, imported_at FROM aof_hands
+         WHERE pulled_at IS NULL AND synced_at IS NULL
+         ON CONFLICT (hand_key) DO NOTHING",
+        [],
+    )?;
+    if queued > 0 {
+        log::info!("AoF: {queued} hands kept here queued for the account");
+    }
+    Ok(())
+}
+
+/// Delete these AoF hands here (any key form, [`aof_key_of`]; other keys
+/// are ignored), with their decisions and their place in `aof_outbox`.
+/// Returns the hands deleted. The cached answers need nothing: their marks
+/// ([`Reader::aof_data_mark`]) change with the hands.
+pub(crate) fn delete_keys(tx: &Connection, keys: &[String]) -> Result<u64> {
+    let mut decisions = tx.prepare_cached("DELETE FROM aof_decisions WHERE hand_key = ?1")?;
+    let mut outbox = tx.prepare_cached("DELETE FROM aof_outbox WHERE hand_key = ?1")?;
+    let mut hands = tx.prepare_cached("DELETE FROM aof_hands WHERE hand_key = ?1")?;
+    let mut deleted = 0;
+    for key in keys.iter().filter_map(|key| aof_key_of(key)) {
+        decisions.execute([&key])?;
+        outbox.execute([&key])?;
+        deleted += u64::try_from(hands.execute([&key])?).unwrap_or(0);
+    }
+    Ok(deleted)
+}
+
+/// The server's "every hand" up to `before_ms`: delete the AoF hands the
+/// account confirmed by then (`synced_at`), but none still waiting in
+/// `aof_outbox` (sent next). All of them: as "Delete all hands" here
+/// ([`delete_all`]). Returns the hands deleted.
+pub(crate) fn delete_synced_before(tx: &Connection, before_ms: i64) -> Result<u64> {
+    let keys: Vec<String> = tx
+        .prepare(
+            "SELECT hand_key FROM aof_hands
+             WHERE synced_at IS NOT NULL AND synced_at <= ?1
+               AND hand_key NOT IN (SELECT hand_key FROM aof_outbox)",
+        )?
+        .query_map([before_ms], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    if keys.is_empty() {
+        return Ok(0);
+    }
+    let total: i64 = tx.query_row("SELECT count(*) FROM aof_hands", [], |row| row.get(0))?;
+    if i64::try_from(keys.len()).ok() == Some(total) {
+        return delete_all(tx);
+    }
+    delete_keys(tx, &keys)
+}
+
+/// An AoF hand waiting to be sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AofOutboxEntry {
+    /// `ggpoker:<id>`.
+    pub hand_key: String,
+    /// Failed sends so far.
+    pub attempts: i64,
+    /// The canonical PHF JSON.
+    pub phf: String,
+}
+
+/// A refused AoF hand: out of the send order, kept with the reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AofRejection {
+    pub hand_key: String,
+    pub reason: String,
+    pub field: Option<String>,
+}
+
+impl Reader {
+    /// Up to `limit` AoF hands to send now (`next_attempt_at <= now_ms`,
+    /// not refused), oldest due first.
+    pub fn aof_outbox_next(&self, now_ms: i64, limit: u32) -> Result<Vec<AofOutboxEntry>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT o.hand_key, o.attempts, h.phf, h.phf_size
+                 FROM aof_outbox o INDEXED BY aof_outbox_due_idx
+                 JOIN aof_hands h ON h.hand_key = o.hand_key
+                 WHERE o.rejected IS NULL AND o.next_attempt_at <= ?1
+                 ORDER BY o.next_attempt_at, o.enqueued_at
+                 LIMIT ?2",
+            )?;
+            let rows = stmt
+                .query_map(params![now_ms, limit], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, Vec<u8>>(2)?,
+                        row.get::<_, i64>(3)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            rows.into_iter()
+                .map(|(hand_key, attempts, blob, size)| {
+                    let size = u64::try_from(size).map_err(|_| Error::OutOfRange("PHF size"))?;
+                    Ok(AofOutboxEntry {
+                        hand_key,
+                        attempts,
+                        phf: decompress_phf(&blob, size)?,
+                    })
+                })
+                .collect()
+        })
+    }
+
+    /// AoF hands waiting to be sent (refused ones not counted).
+    pub fn aof_outbox_count(&self) -> Result<u64> {
+        self.with(|conn| {
+            let n: i64 = conn.query_row(
+                "SELECT count(*) FROM aof_outbox WHERE rejected IS NULL",
+                [],
+                |row| row.get(0),
+            )?;
+            count(n)
+        })
+    }
+
+    /// Which of `keys` (any key form) the AoF tables hold.
+    pub fn aof_present(&self, keys: &[String]) -> Result<std::collections::HashSet<String>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached("SELECT 1 FROM aof_hands WHERE hand_key = ?1")?;
+            let mut present = std::collections::HashSet::new();
+            for key in keys {
+                if let Some(aof) = aof_key_of(key)
+                    && stmt.exists([&aof])?
+                {
+                    present.insert(key.clone());
+                }
+            }
+            Ok(present)
+        })
+    }
+}
+
+impl WriterHandle {
+    /// The account has these AoF hands: out of `aof_outbox`, marked synced.
+    /// Returns how many left the outbox.
+    pub fn aof_outbox_mark_sent(&self, hand_keys: Vec<String>, at_ms: i64) -> Result<u64> {
+        self.write(move |tx| {
+            let mut delete = tx.prepare_cached("DELETE FROM aof_outbox WHERE hand_key = ?1")?;
+            let mut mark = tx.prepare_cached(
+                "UPDATE aof_hands SET synced_at = ?2 WHERE hand_key = ?1 AND synced_at IS NULL",
+            )?;
+            let mut removed = 0;
+            for key in hand_keys.iter().filter_map(|key| aof_key_of(key)) {
+                removed += u64::try_from(delete.execute([&key])?).unwrap_or(0);
+                mark.execute(params![key, at_ms])?;
+            }
+            Ok(removed)
+        })
+    }
+
+    /// A send failed: count the attempt, keep the error, wait until
+    /// `next_attempt_at_ms`.
+    pub fn aof_outbox_mark_failed(
+        &self,
+        hand_keys: Vec<String>,
+        error: &str,
+        next_attempt_at_ms: i64,
+    ) -> Result<()> {
+        let error = error.to_owned();
+        self.write(move |tx| {
+            let mut update = tx.prepare_cached(
+                "UPDATE aof_outbox SET attempts = attempts + 1, last_error = ?2,
+                                       next_attempt_at = ?3
+                 WHERE hand_key = ?1",
+            )?;
+            for key in hand_keys.iter().filter_map(|key| aof_key_of(key)) {
+                update.execute(params![key, error, next_attempt_at_ms])?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The server refused these AoF hands (or they cannot be sent): kept in
+    /// `aof_outbox` with the reason, out of the send order until
+    /// [`WriterHandle::rejected_requeue`]. Returns how many.
+    pub fn aof_outbox_reject(&self, rejections: Vec<AofRejection>, at_ms: i64) -> Result<u64> {
+        self.write(move |tx| {
+            let mut update = tx.prepare_cached(
+                "UPDATE aof_outbox SET rejected = ?2, field = ?3, rejected_at = ?4
+                 WHERE hand_key = ?1",
+            )?;
+            let mut moved = 0;
+            for rejection in &rejections {
+                let Some(key) = aof_key_of(&rejection.hand_key) else {
+                    continue;
+                };
+                moved += u64::try_from(update.execute(params![
+                    key,
+                    rejection.reason,
+                    rejection.field,
+                    at_ms
+                ])?)
+                .unwrap_or(0);
+            }
+            Ok(moved)
+        })
+    }
+
+    /// Store AoF hands pulled from the account (`aof_hands`) as a file's
+    /// are ([`insert`]: the same decisions), marked as the account's and
+    /// never queued; hands stored already are left as they are. `cursor`
+    /// is a `kv` pair written in the same transaction.
+    pub fn import_pulled_aof(
+        &self,
+        hands: Vec<PreparedAof>,
+        cursor: Option<(String, String)>,
+        at_ms: i64,
+    ) -> Result<crate::sync::PulledOutcome> {
+        self.write(move |tx| {
+            let mut outcome = crate::sync::PulledOutcome::default();
+            for hand in &hands {
+                if insert(tx, hand, None, at_ms, Arrival::Pulled)? {
+                    outcome.aof_inserted += 1;
+                } else {
+                    outcome.present += 1;
+                }
+            }
+            if let Some((key, value)) = cursor {
+                kv_set(tx, &key, &value)?;
+            }
+            Ok(outcome)
+        })
+    }
 }
 
 /// The AoF tables' counts.
@@ -1443,6 +1752,8 @@ pub fn aof_fill_all_in_evs(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AofFortuneRow {
     pub id: i64,
+    /// The win's id on the account (`public.aof_fortune.id`).
+    pub uuid: String,
     /// When it was won (ms, the time as printed; a date alone is its
     /// midnight).
     pub won_at: i64,
@@ -1472,19 +1783,21 @@ impl Reader {
     pub fn aof_fortune(&self, stake: Option<&str>) -> Result<Vec<AofFortuneRow>> {
         self.with(|conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT id, won_at, amount, currency, stake, note, created_at FROM aof_fortune
-                 WHERE ?1 IS NULL OR stake = ?1 ORDER BY won_at DESC, id DESC",
+                "SELECT id, uuid, won_at, amount, currency, stake, note, created_at FROM aof_fortune
+                 WHERE deleted = 0 AND (?1 IS NULL OR stake = ?1)
+                 ORDER BY won_at DESC, id DESC",
             )?;
             let rows = stmt
                 .query_map([stake], |r| {
                     Ok(AofFortuneRow {
                         id: r.get(0)?,
-                        won_at: r.get(1)?,
-                        amount: r.get(2)?,
-                        currency: r.get(3)?,
-                        stake: r.get(4)?,
-                        note: r.get(5)?,
-                        created_at: r.get(6)?,
+                        uuid: r.get(1)?,
+                        won_at: r.get(2)?,
+                        amount: r.get(3)?,
+                        currency: r.get(4)?,
+                        stake: r.get(5)?,
+                        note: r.get(6)?,
+                        created_at: r.get(7)?,
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -1496,7 +1809,7 @@ impl Reader {
 impl WriterHandle {
     /// Enter a Fortune win: `amount` cents at a stake (its key, whose
     /// currency it is in), won at `won_at` (ms, as printed). The row as
-    /// stored.
+    /// stored; the sync sends it to the account.
     pub fn aof_fortune_add(
         &self,
         won_at: i64,
@@ -1514,13 +1827,21 @@ impl WriterHandle {
         let created_at = crate::time::now_ms();
         let stake = stake.to_owned();
         self.write(move |tx| {
-            tx.prepare_cached(
-                "INSERT INTO aof_fortune (won_at, amount, currency, stake, note, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            )?
-            .execute(params![won_at, amount, currency, stake, note, created_at])?;
+            let uuid: String = tx
+                .prepare_cached(&format!(
+                    "INSERT INTO aof_fortune (uuid, won_at, amount, currency, stake, note, created_at,
+                                              updated_at, dirty, deleted)
+                     VALUES ({}, ?1, ?2, ?3, ?4, ?5, ?6, ?6, 1, 0)
+                     RETURNING uuid",
+                    crate::hand_list::NEW_UUID_SQL
+                ))?
+                .query_row(
+                    params![won_at, amount, currency, stake, note, created_at],
+                    |r| r.get(0),
+                )?;
             Ok(AofFortuneRow {
                 id: tx.last_insert_rowid(),
+                uuid,
                 won_at,
                 amount,
                 currency,
@@ -1531,13 +1852,209 @@ impl WriterHandle {
         })
     }
 
-    /// Remove a Fortune win; whether there was one by that id.
+    /// Remove a Fortune win (a tombstone, until the sync has sent it);
+    /// whether there was one by that id.
     pub fn aof_fortune_delete(&self, id: i64) -> Result<bool> {
         self.write(move |tx| {
             Ok(tx
-                .prepare_cached("DELETE FROM aof_fortune WHERE id = ?1")?
-                .execute([id])?
+                .prepare_cached(
+                    "UPDATE aof_fortune SET deleted = 1, dirty = 1,
+                            updated_at = max(?2, updated_at + 1)
+                      WHERE id = ?1 AND deleted = 0",
+                )?
+                .execute(params![id, crate::time::now_ms()])?
                 > 0)
+        })
+    }
+}
+
+// ------------------------------------------------- Fortune wins, synced --
+
+/// One Fortune win as the server's `aof_fortune` row travels (`put_aof_fortune`,
+/// `aof_fortune_since`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FortuneSyncRow {
+    /// The server's id (`aof_fortune.uuid` here).
+    pub id: String,
+    pub won_at: i64,
+    pub amount: i64,
+    pub currency: String,
+    pub stake: String,
+    pub note: Option<String>,
+    pub created_at: i64,
+    pub deleted: bool,
+    pub updated_at: i64,
+}
+
+/// (Store version 37) The sync columns of `aof_fortune`, only when missing
+/// (the tests run the migration again on stores stepped back); every win
+/// kept before gets a uuid and `updated_at = created_at`, and stays dirty
+/// so the first sync sends it.
+pub(crate) fn add_fortune_sync_columns(conn: &Connection) -> Result<()> {
+    for (column, kind) in [
+        ("uuid", "TEXT"),
+        ("updated_at", "INTEGER NOT NULL DEFAULT 0"),
+        (
+            "dirty",
+            "INTEGER NOT NULL DEFAULT 1 CHECK (dirty IN (0, 1, 2))",
+        ),
+        (
+            "deleted",
+            "INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))",
+        ),
+    ] {
+        let present = conn
+            .prepare("SELECT 1 FROM pragma_table_info('aof_fortune') WHERE name = ?1")?
+            .exists([column])?;
+        if !present {
+            conn.execute(
+                &format!("ALTER TABLE aof_fortune ADD COLUMN {column} {kind}"),
+                [],
+            )?;
+        }
+    }
+    conn.execute(
+        &format!(
+            "UPDATE aof_fortune SET uuid = {} WHERE uuid IS NULL",
+            crate::hand_list::NEW_UUID_SQL
+        ),
+        [],
+    )?;
+    conn.execute(
+        "UPDATE aof_fortune SET updated_at = created_at WHERE updated_at = 0",
+        [],
+    )?;
+    conn.execute_batch(
+        "CREATE UNIQUE INDEX IF NOT EXISTS aof_fortune_uuid_idx ON aof_fortune (uuid);
+         CREATE INDEX IF NOT EXISTS aof_fortune_dirty_idx ON aof_fortune (id) WHERE dirty = 1;",
+    )?;
+    Ok(())
+}
+
+impl Reader {
+    /// Up to `limit` Fortune wins written here since the last sync,
+    /// tombstones included. Parked rows are left out.
+    pub fn aof_fortune_sync_dirty(&self, limit: u32) -> Result<Vec<FortuneSyncRow>> {
+        self.with(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT uuid, won_at, amount, currency, stake, note, created_at, deleted, updated_at
+                 FROM aof_fortune WHERE dirty = 1 ORDER BY id LIMIT ?1",
+            )?;
+            let rows = stmt.query_map([limit], |r| {
+                Ok(FortuneSyncRow {
+                    id: r.get(0)?,
+                    won_at: r.get(1)?,
+                    amount: r.get(2)?,
+                    currency: r.get(3)?,
+                    stake: r.get::<_, Option<String>>(4)?.unwrap_or_default(),
+                    note: r.get(5)?,
+                    created_at: r.get(6)?,
+                    deleted: r.get::<_, i64>(7)? != 0,
+                    updated_at: r.get(8)?,
+                })
+            })?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
+    }
+}
+
+impl WriterHandle {
+    /// The server has these wins (`(id, updated_at as sent)`, newer or not):
+    /// the dirty mark goes, unless the row changed since it was read, and
+    /// the tombstones sent are dropped.
+    pub fn aof_fortune_sync_pushed(&self, rows: Vec<(String, i64)>) -> Result<()> {
+        self.write(move |tx| {
+            for (id, updated_at) in &rows {
+                tx.prepare_cached(
+                    "UPDATE aof_fortune SET dirty = 0
+                      WHERE uuid = ?1 AND updated_at = ?2 AND dirty = 1",
+                )?
+                .execute(params![id, updated_at])?;
+                tx.prepare_cached(
+                    "DELETE FROM aof_fortune WHERE uuid = ?1 AND deleted = 1 AND dirty = 0",
+                )?
+                .execute([id])?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The server refused these wins (`(id, updated_at as sent)`): parked
+    /// until written again or "Sync now".
+    pub fn aof_fortune_sync_park(&self, rows: Vec<(String, i64)>) -> Result<()> {
+        self.write(move |tx| {
+            for (id, updated_at) in &rows {
+                tx.prepare_cached(
+                    "UPDATE aof_fortune SET dirty = 2
+                      WHERE uuid = ?1 AND updated_at = ?2 AND dirty = 1",
+                )?
+                .execute(params![id, updated_at])?;
+            }
+            Ok(())
+        })
+    }
+
+    /// A page of the account's Fortune wins, oldest first, and the `kv`
+    /// cursor after it, in one transaction. Last writer wins by
+    /// `updated_at`; a tie keeps the row here. A tombstone removes the win.
+    pub fn aof_fortune_sync_apply(
+        &self,
+        rows: Vec<FortuneSyncRow>,
+        cursor: Option<(String, String)>,
+    ) -> Result<crate::marks_sync::SyncMerge> {
+        self.write(move |tx| {
+            let mut out = crate::marks_sync::SyncMerge::default();
+            for row in &rows {
+                let fits = row.amount > 0
+                    && rail_aof::stakes::parse_stake_key(&row.stake)
+                        .is_some_and(|(_, _, currency)| currency == row.currency);
+                if !fits {
+                    out.refused += 1;
+                    continue;
+                }
+                let here: Option<i64> = tx
+                    .prepare_cached("SELECT updated_at FROM aof_fortune WHERE uuid = ?1")?
+                    .query_row([&row.id], |r| r.get(0))
+                    .optional()?;
+                if here.is_some_and(|at| at >= row.updated_at) {
+                    out.kept += 1;
+                    continue;
+                }
+                if row.deleted {
+                    let n = tx
+                        .prepare_cached("DELETE FROM aof_fortune WHERE uuid = ?1")?
+                        .execute([&row.id])?;
+                    if n > 0 {
+                        out.applied += 1;
+                    } else {
+                        out.kept += 1;
+                    }
+                    continue;
+                }
+                tx.prepare_cached(
+                    "INSERT INTO aof_fortune (uuid, won_at, amount, currency, stake, note,
+                                              created_at, updated_at, dirty, deleted)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, 0)
+                     ON CONFLICT (uuid) DO UPDATE SET
+                       won_at = excluded.won_at, amount = excluded.amount,
+                       currency = excluded.currency, stake = excluded.stake,
+                       note = excluded.note, created_at = excluded.created_at,
+                       updated_at = excluded.updated_at, dirty = 0, deleted = 0",
+                )?
+                .execute(params![
+                    row.id,
+                    row.won_at,
+                    row.amount,
+                    row.currency,
+                    row.stake,
+                    row.note,
+                    row.created_at,
+                    row.updated_at
+                ])?;
+                out.applied += 1;
+            }
+            crate::marks_sync::write_cursor(tx, cursor.as_ref())?;
+            Ok(out)
         })
     }
 }

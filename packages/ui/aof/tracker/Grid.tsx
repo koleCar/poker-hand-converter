@@ -1,13 +1,15 @@
+"use client";
+
 /**
  * (AoF tracker AT7) A spot's 13x13 as one lens paints it (design AT-B): each
  * class a cell with its own background and marks, the hovered class read out
  * under it, the lens's legend under that. Read-only.
  */
-import { CLASS_NAMES } from "@rail/ui/charts/model";
+import { CLASS_NAMES } from "../../charts/model";
 import { useState, type ReactNode } from "react";
 
-import { useT } from "../../i18n";
-import styles from "./Aof.module.css";
+import { useTrackerStrings } from "./strings";
+import styles from "./tracker.module.css";
 
 export type CellMark = "sd" | "up" | "down" | "mine" | "mis";
 
@@ -46,7 +48,7 @@ interface GridProps {
 }
 
 export function Grid({ spot, paint, readout, legend }: GridProps) {
-  const t = useT().aof.grid;
+  const t = useTrackerStrings().grid;
   const [hover, setHover] = useState<number | null>(null);
   return (
     <div className={styles.gridWrap}>

@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * (AoF tracker AT7) The Adjust lens (design AT-B, the computing state of
  * AT-States): the best response to the measured pool, or to one type of
@@ -8,12 +10,13 @@
  * one; a job stopped (the screen left, a poker table opened) keeps nothing
  * and resumes when asked again.
  */
-import { CLASS_NAMES } from "@rail/ui/charts/model";
+import { CLASS_NAMES } from "../../charts/model";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { useT } from "../../i18n";
-import type { AofAdjust } from "../../lib/ipc";
-import styles from "./Aof.module.css";
+import type { AofTrackerStrings } from "../../i18n";
+import { useTrackerStrings } from "./strings";
+import type { AofAdjust } from "./types";
+import styles from "./tracker.module.css";
 import type { AdjustState } from "./data";
 import { count, fixed, NONE, pct, signed, tone } from "./format";
 import { bar, Grid, PAINT, type LegendItem } from "./Grid";
@@ -21,7 +24,7 @@ import { TONE, type ChipView } from "./Matrix";
 import { adjustRows, FISH_TYPES, GAIN_EPSILON, secondsLeft, tokensOf, type AdjustSource, type Against, type PoolSpotView, type Token } from "./model";
 import { orderedSpots, seatsOf, spotParts, verbOf, type TableSize } from "./spots";
 
-type Strings = ReturnType<typeof useT>["aof"];
+type Strings = AofTrackerStrings;
 
 /** The figures' decimals: against the pool, two; against one type, one (design AT-B). */
 const HEAD_DIGITS = { pool: 2, fish: 1 } as const;
@@ -51,7 +54,7 @@ export function adjustChip(t: Strings, state: AdjustState, source: AdjustSource 
 
 /** `clipped`: past the edge of a one-line row, hidden from screen readers too. */
 function TokenChip({ token, clipped = false }: { token: Token; clipped?: boolean }) {
-  const t = useT().aof.adjust;
+  const t = useTrackerStrings().adjust;
   const classes = [styles.tok, token.up ? styles.tokUp : styles.tokDown];
   if (Math.abs(token.best - token.table) < 0.95) classes.push(styles.tokPart);
   return (
@@ -67,7 +70,7 @@ function TokenChip({ token, clipped = false }: { token: Token; clipped?: boolean
 }
 
 function Tokens({ tokens, max }: { tokens: readonly Token[]; max: number }) {
-  const t = useT().aof.adjust;
+  const t = useTrackerStrings().adjust;
   return (
     <>
       {tokens.slice(0, max).map((token) => (
@@ -86,7 +89,7 @@ const ROW_TOKENS = 3;
  * and the count of the rest beside them, never clipped.
  */
 function FitTokens({ tokens, max }: { tokens: readonly Token[]; max: number }) {
-  const t = useT().aof.adjust;
+  const t = useTrackerStrings().adjust;
   const line = useRef<HTMLSpanElement>(null);
   const shown = tokens.slice(0, max);
   const [fit, setFit] = useState(shown.length);
@@ -146,7 +149,7 @@ interface LeftProps {
 
 /** Left, under the matrix: whom to adjust to, what it gains, the spot's changes. */
 export function AdjustLeft({ state, result, source, against, fishSeat, size, spot, all, decisions, now, onAgainst, onFishSeat, onRetry }: LeftProps) {
-  const t = useT().aof;
+  const t = useTrackerStrings();
   const a = t.adjust;
   const fish = against !== "pool";
   const digits = HEAD_DIGITS[fish ? "fish" : "pool"];
@@ -307,7 +310,7 @@ export function AdjustLeft({ state, result, source, against, fishSeat, size, spo
 
 /** The job: what it computes, how far, the time left. */
 function Progress({ state, decisions, size, now }: { state: Extract<AdjustState, { kind: "computing" }>; decisions: number; size: TableSize; now: number }) {
-  const t = useT().aof;
+  const t = useTrackerStrings();
   const share = state.progress.total > 0 ? state.progress.done / state.progress.total : 0;
   const left = secondsLeft(state.progress, state.since, now);
   return (
@@ -352,7 +355,7 @@ interface RightProps {
 
 /** Right: the spot's 13x13 with the changes, or every spot's changes. */
 export function AdjustRight({ state, source, views, against, size, spot, all, onSpot }: RightProps) {
-  const t = useT().aof;
+  const t = useTrackerStrings();
   const a = t.adjust;
   if (all) {
     const rows = source ? adjustRows(source, size) : [];

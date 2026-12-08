@@ -5,8 +5,11 @@
 //! path and locally only (no server tombstone, no upload left), and the
 //! statistics are then what a store without them holds; an unreadable one
 //! stays in `hands` and the move still ends; an AF file still imports after
-//! that move; the pull leaves AF hands alone; "delete all hands" here
-//! empties the AoF hands, the server's "every hand" does not.
+//! that move; an AF hand the normal pull meets goes to the AoF tables;
+//! "delete all hands" here empties the AoF hands, the server's "every
+//! hand" takes the synced ones; (store version 36) the AoF outbox: queued
+//! on import and once on the upgrade, sent, refused and queued again,
+//! deleted by a server tombstone.
 
 mod common;
 
@@ -728,10 +731,11 @@ fn keys_of(file: &str) -> Vec<String> {
 /// "Delete all hands" here empties the AoF hands, their decisions and the
 /// cached answers, and keeps the downloaded tables and the Fortune wins
 /// entered; the server's "every hand" (another computer's delete-all, or
-/// the web's) keeps the AoF hands even when it takes every hand of
-/// `hands`: the account never had them.
+/// the web's) keeps the AoF hands still waiting to be sent even when it
+/// takes every hand of `hands`, and (store version 36) takes those the
+/// account confirmed by then.
 #[test]
-fn delete_all_here_clears_the_aof_hands_and_a_server_wipe_does_not() {
+fn delete_all_here_clears_the_aof_hands_and_a_server_wipe_the_synced_ones() {
     let (store, path) = clean_store("aof-delete-all");
     let conn = Connection::open(&path).expect("open");
     for (file, _) in AOF_FILES {
@@ -788,6 +792,40 @@ fn delete_all_here_clears_the_aof_hands_and_a_server_wipe_does_not() {
     );
     assert_eq!(count(&conn, "SELECT count(*) FROM aof_results"), 1);
 
+    // (Store version 36) The AoF hands the account confirmed go with the
+    // next wipe; one still waiting to be sent stays.
+    let aof_keys: Vec<String> = conn
+        .prepare("SELECT hand_key FROM aof_hands ORDER BY hand_key")
+        .expect("prepare")
+        .query_map([], |row| row.get(0))
+        .expect("keys")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    let (sent, waiting) = aof_keys.split_at(aof_keys.len() - 1);
+    assert_eq!(
+        writer
+            .aof_outbox_mark_sent(sent.to_vec(), 300)
+            .expect("sent"),
+        u64::try_from(sent.len()).expect("n")
+    );
+    let applied = writer.apply_server_wipe(250, None, 7).expect("wipe");
+    assert_eq!((applied.deleted, applied.aof_deleted), (0, 0), "after it");
+    let applied = writer.apply_server_wipe(400, None, 8).expect("wipe");
+    assert_eq!(
+        (applied.deleted, applied.aof_deleted),
+        (0, u64::try_from(sent.len()).expect("n"))
+    );
+    let left: Vec<String> = conn
+        .prepare("SELECT hand_key FROM aof_hands")
+        .expect("prepare")
+        .query_map([], |row| row.get(0))
+        .expect("keys")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    assert_eq!(left, waiting);
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_outbox"), 1);
+    assert_integrity(&conn);
+
     // "Delete all hands" here.
     writer.delete_all_hands(6, false).expect("delete all");
     for (table, left) in [
@@ -809,32 +847,278 @@ fn delete_all_here_clears_the_aof_hands_and_a_server_wipe_does_not() {
     store.close();
 }
 
+/// (Store version 36) An AF hand the normal pull still meets (an older
+/// server, or one not moved yet) is fetched and stored in the AoF tables,
+/// as the account's (never queued), with the decisions a file gives; never
+/// in `hands`. A second pull finds it held.
 #[test]
-fn the_pull_leaves_af_hands_alone() {
+fn the_pull_stores_af_hands_in_the_aof_tables() {
     let dir = scratch_dir("aof-pull");
-    let batch = old_build_batch(&corpus_file(AOF_FILES[2].0), None, false);
+    let batch = old_build_batch(&corpus_file(AOF_FILES[2].0), None, true);
     let keys: Vec<String> = batch.hands.iter().map(|h| h.hand_key.clone()).collect();
     assert_eq!(keys.len(), 4);
+    assert!(keys[0].starts_with("standard:AF"), "{keys:?}");
     let path = dir.join("rail.db");
     let store = Store::open(&path).expect("open");
     let conn = Connection::open(&path).expect("open");
-    assert_eq!(
-        store.reader().hands_present(&keys).expect("present").len(),
-        4,
-        "never fetched"
+    assert!(
+        store
+            .reader()
+            .hands_present(&keys)
+            .expect("present")
+            .is_empty(),
+        "fetched"
     );
-    let outcome = store
-        .writer()
-        .expect("writer")
+    let writer = store.writer().expect("writer");
+    let outcome = writer
         .import_pulled(
-            batch.hands,
+            batch.hands.clone(),
             Some(("sync.pull.u".into(), "c1".into())),
             rail_store::time::now_ms(),
         )
         .expect("pull");
-    assert_eq!((outcome.inserted, outcome.present), (0, 4));
+    assert_eq!(
+        (outcome.inserted, outcome.present, outcome.aof_inserted),
+        (0, 0, 4)
+    );
+    assert_eq!(
+        store.reader().hands_present(&keys).expect("present").len(),
+        4
+    );
+    let again = writer
+        .import_pulled(batch.hands, None, rail_store::time::now_ms())
+        .expect("pull");
+    assert_eq!(
+        (again.inserted, again.present, again.aof_inserted),
+        (0, 4, 0)
+    );
     drain(&store);
     assert_tracking_empty(&conn);
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_hands"), 4);
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM aof_hands WHERE pulled_at IS NOT NULL AND synced_at IS NOT NULL"
+        ),
+        4
+    );
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_outbox"), 0);
+    // The decisions a file read here gives.
+    let file_dir = scratch_dir("aof-pull-file");
+    let file_store = Store::open(file_dir.join("rail.db")).expect("open");
+    import_file(&file_store, &corpus_file(AOF_FILES[2].0), &options(None)).expect("import");
+    let file_conn = Connection::open(file_dir.join("rail.db")).expect("open");
+    assert_eq!(decision_rows(&conn), decision_rows(&file_conn));
+    drop(writer);
+    file_store.close();
+    store.close();
+}
+
+fn aof_store(name: &str) -> (Store, PathBuf) {
+    let path = scratch_dir(name).join("rail.db");
+    let store = Store::open(&path).expect("open");
+    for (file, _) in AOF_FILES {
+        import_file(&store, &corpus_file(file), &options(None)).expect("import");
+    }
+    (store, path)
+}
+
+/// (Store version 36) Every imported AoF hand waits in `aof_outbox` (not in
+/// `outbox`), oldest first; a sent one leaves it marked synced, a refused
+/// one stays out of the send order with its reason (counted and listed with
+/// the normal refusals) until the user sends the refused hands again;
+/// "Sync now" makes a failed one due; another account gets them all again.
+#[test]
+fn aof_hands_wait_in_their_own_outbox() {
+    let (store, path) = aof_store("aof-outbox");
+    let conn = Connection::open(&path).expect("open");
+    let (hands, _) = golden_counts();
+    let n = u64::try_from(hands).expect("n");
+    let reader = store.reader();
+    let writer = store.writer().expect("writer");
+    let far = i64::MAX / 2;
+    let counts = reader.sync_counts(far, far).expect("counts");
+    assert_eq!((counts.outbox, counts.aof_outbox), (0, n));
+    assert_eq!(reader.local_hands().expect("local"), n);
+    let next = reader.aof_outbox_next(far, 1_000).expect("next");
+    assert_eq!(next.len(), usize::try_from(hands).expect("n"));
+    for entry in &next {
+        assert!(entry.hand_key.starts_with("ggpoker:AF"));
+        assert_eq!(entry.attempts, 0);
+        let phf: PhfHand = serde_json::from_str(&entry.phf).expect("PHF");
+        assert_eq!(format!("ggpoker:{}", phf.meta.hand_id), entry.hand_key);
+    }
+    let keys: Vec<String> = next.iter().map(|e| e.hand_key.clone()).collect();
+
+    // Sent: out, synced (any key form).
+    let relabelled = keys[0].replacen("ggpoker:", "standard:", 1);
+    assert_eq!(
+        writer
+            .aof_outbox_mark_sent(vec![relabelled, keys[1].clone()], 50)
+            .expect("sent"),
+        2
+    );
+    assert_eq!(
+        count(&conn, "SELECT count(*) FROM aof_hands WHERE synced_at = 50"),
+        2
+    );
+    // Failed: due again later, or at once on "Sync now".
+    writer
+        .aof_outbox_mark_failed(vec![keys[2].clone()], "offline: x", far + 1)
+        .expect("failed");
+    assert_eq!(
+        reader.aof_outbox_next(far, 1_000).expect("next").len(),
+        keys.len() - 3
+    );
+    writer.outbox_retry_now(far).expect("now");
+    let due = reader.aof_outbox_next(far, 1_000).expect("next");
+    assert_eq!(due.len(), keys.len() - 2);
+    assert_eq!(
+        due.iter()
+            .find(|e| e.hand_key == keys[2])
+            .expect("due")
+            .attempts,
+        1
+    );
+    // Refused: kept with its reason, counted and listed.
+    assert_eq!(
+        writer
+            .aof_outbox_reject(
+                vec![rail_store::AofRejection {
+                    hand_key: keys[3].clone(),
+                    reason: "not-aof".into(),
+                    field: None,
+                }],
+                60,
+            )
+            .expect("reject"),
+        1
+    );
+    let counts = reader.sync_counts(far, far).expect("counts");
+    assert_eq!(counts.aof_outbox, n - 3);
+    assert_eq!(counts.rejected, vec![("not-aof".to_owned(), 1)]);
+    let listed = reader.sync_rejected(10).expect("list");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].hand_key, keys[3]);
+    assert_eq!(writer.rejected_requeue(70).expect("requeue"), 1);
+    let counts = reader.sync_counts(far, far).expect("counts");
+    assert_eq!((counts.aof_outbox, counts.rejected.len()), (n - 2, 0));
+
+    // Another account: every AoF hand from the files goes again.
+    let queued = writer
+        .sync_set_owner(r#"{"userId":"b","email":"b@x"}"#.into(), true, 80)
+        .expect("owner");
+    assert_eq!(queued, 2, "the two sent ones; the rest were queued");
+    assert_eq!(reader.sync_counts(far, far).expect("counts").aof_outbox, n);
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM aof_hands WHERE synced_at IS NOT NULL"
+        ),
+        0
+    );
+    assert_tracking_empty(&conn);
+    assert_integrity(&conn);
+    drop(writer);
+    store.close();
+}
+
+/// (Store version 36) A store from version 35 queues the AoF hands it
+/// kept, once: the upgrade queues each (in import order), opening the
+/// store again queues nothing more, and a hand sent then stays sent.
+#[test]
+fn the_aof_hands_kept_before_version_36_are_queued_once() {
+    let (store, path) = aof_store("aof-upgrade");
+    let (hands, _) = golden_counts();
+    store.close();
+    {
+        // Back to version 35: no outbox, no sync columns.
+        let conn = Connection::open(&path).expect("open");
+        conn.execute_batch(
+            "DROP TABLE aof_outbox;
+             ALTER TABLE aof_hands DROP COLUMN synced_at;
+             ALTER TABLE aof_hands DROP COLUMN pulled_at;
+             PRAGMA user_version = 35;",
+        )
+        .expect("step back");
+    }
+    let store = Store::open(&path).expect("upgrade");
+    let conn = Connection::open(&path).expect("open");
+    assert_eq!(
+        conn.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0))
+            .expect("version"),
+        rail_store::migrate::LATEST
+    );
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_outbox"), hands);
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM aof_outbox o JOIN aof_hands h USING (hand_key)
+             WHERE o.enqueued_at = h.imported_at AND o.attempts = 0"
+        ),
+        hands
+    );
+    let keys: Vec<String> = store
+        .reader()
+        .aof_outbox_next(i64::MAX / 2, 1_000)
+        .expect("next")
+        .into_iter()
+        .map(|e| e.hand_key)
+        .collect();
+    store
+        .writer()
+        .expect("writer")
+        .aof_outbox_mark_sent(keys, 5)
+        .expect("sent");
+    store.close();
+    let store = Store::open(&path).expect("again");
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_outbox"), 0);
+    assert_eq!(
+        count(
+            &conn,
+            "SELECT count(*) FROM aof_hands WHERE synced_at = 5 AND pulled_at IS NULL"
+        ),
+        hands
+    );
+    assert_integrity(&conn);
+    store.close();
+}
+
+/// (Store version 36) A server tombstone of an AF key (either key form)
+/// deletes the AoF hand here, its decisions and its place in the outbox.
+#[test]
+fn a_server_tombstone_deletes_an_aof_hand() {
+    let (store, path) = aof_store("aof-tombstone");
+    let conn = Connection::open(&path).expect("open");
+    let (hands, _) = golden_counts();
+    let key = "ggpoker:AF1398802403";
+    let decisions = count(
+        &conn,
+        &format!("SELECT count(*) FROM aof_decisions WHERE hand_key = '{key}'"),
+    );
+    assert!(decisions > 0);
+    let applied = store
+        .writer()
+        .expect("writer")
+        .apply_server_deletions(
+            vec!["standard:AF1398802403".into(), "ggpoker:AF1".into()],
+            Some(("sync.tombstones.u".into(), "c".into())),
+            9,
+        )
+        .expect("apply");
+    assert_eq!((applied.deleted, applied.aof_deleted), (0, 1));
+    assert_eq!(count(&conn, "SELECT count(*) FROM aof_hands"), hands - 1);
+    for table in ["aof_hands", "aof_decisions", "aof_outbox"] {
+        assert_eq!(
+            count(
+                &conn,
+                &format!("SELECT count(*) FROM {table} WHERE hand_key = '{key}'")
+            ),
+            0,
+            "{table}"
+        );
+    }
+    assert_integrity(&conn);
     store.close();
 }
 

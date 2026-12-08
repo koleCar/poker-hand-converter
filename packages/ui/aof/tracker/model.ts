@@ -5,7 +5,7 @@
  * the changes as tokens, the graph's buckets, the job's time left. Pure, so
  * the tests run it (`tests/test/appAof.test.ts`).
  */
-import type { WinrateGraphBucket, WinrateGraphData } from "@rail/ui/stats/WinrateGraph";
+import type { WinrateGraphBucket, WinrateGraphData } from "../../stats/WinrateGraph";
 
 import type {
   AofAdjust,
@@ -18,9 +18,9 @@ import type {
   AofSeries,
   AofShown,
   AofSpotChange,
-  AofStatus,
   AofTypeAdjust,
-} from "../../lib/ipc";
+} from "./types";
+import type { AofTrackerStatus } from "./source";
 import { orderedSpots, seatsOf, type TableSize } from "./spots";
 
 /** Fewer chances than this: no interval, no mark, the chip dashed (design AT-States, "Sample too small"). */
@@ -65,7 +65,7 @@ export interface StakeChoice {
 }
 
 /** Every stake with AoF hands, the highest first (as `aof_status` lists them). */
-export function stakeChoices(status: AofStatus): StakeChoice[] {
+export function stakeChoices(status: AofTrackerStatus): StakeChoice[] {
   const out: StakeChoice[] = [];
   for (const row of status.stakes) {
     let choice = out.find((c) => c.key === row.stake);

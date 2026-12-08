@@ -81,6 +81,22 @@ struct Server {
     /// (S1) Hand keys `put_hand_annotations` refuses (`22023`, the whole
     /// call).
     mark_refuse: Mutex<Vec<String>>,
+    /// (AoF sync S2) `aof_hands`: `seq` is the cursor, `id` unused.
+    aof: Mutex<Vec<ServerHand>>,
+    /// (AoF sync S2) A server without the `aof_*` calls (404, `PGRST202`).
+    no_aof: AtomicBool,
+    /// (AoF S4) `aof_fortune`: (user, seq, the row as sent, camelCase).
+    fortune: Mutex<Vec<(String, u64, Value)>>,
+}
+
+/// (AoF sync S2) `aof_key_of`: `standard:AF1` and `ggpoker:AF1` are one.
+fn server_aof_key(key: &str) -> Option<String> {
+    let (site, id) = key.split_once(':')?;
+    let digits = id.strip_prefix("AF")?;
+    ((site == "ggpoker" || site == "standard")
+        && !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit()))
+    .then(|| format!("ggpoker:{id}"))
 }
 
 /// (S1) A tag or note row: as `hand_tags` / `hand_notes` keep it.
@@ -161,7 +177,112 @@ impl Server {
             keys: Vec::new(),
             after: None,
         };
+        if call.path.starts_with("/rest/v1/rpc/aof_hands") && self.no_aof.load(Ordering::SeqCst) {
+            self.calls.lock().unwrap().push(call);
+            return (404, r#"{"code":"PGRST202"}"#.into());
+        }
         let answer = match (method, call.path.as_str()) {
+            ("POST", "/rest/v1/rpc/aof_hands_put") => {
+                assert_eq!(body["p_origin"], "desktop");
+                assert!(body.get("p_source").is_none());
+                let rows = body["p_rows"].as_array().cloned().unwrap_or_default();
+                let mut out = Vec::new();
+                let (mut ins, mut dup, mut rej) = (0, 0, 0);
+                for row in &rows {
+                    let key = row["hand_key"].as_str().unwrap_or("").to_owned();
+                    call.keys.push(key.clone());
+                    assert_eq!(row["phf"]["meta"]["rawText"], "", "no raw text is sent");
+                    let Some(aof) = server_aof_key(&key) else {
+                        rej += 1;
+                        out.push(
+                            json!({"handKey": key, "status": "rejected", "reason": "not-aof"}),
+                        );
+                        continue;
+                    };
+                    let mut stored = self.aof.lock().unwrap();
+                    if stored.iter().any(|h| h.user == user && h.key == aof) {
+                        dup += 1;
+                        out.push(json!({"handKey": key, "status": "duplicate"}));
+                    } else {
+                        ins += 1;
+                        let seq = u64::from(self.seq.fetch_add(1, Ordering::SeqCst));
+                        stored.push(ServerHand {
+                            id: String::new(),
+                            seq,
+                            user: user.clone(),
+                            key: aof,
+                            phf: if row["standard_text"].is_string() {
+                                Value::Null
+                            } else {
+                                row["phf"].clone()
+                            },
+                            text: row["standard_text"].as_str().map(str::to_owned),
+                            origin: "desktop",
+                        });
+                        out.push(json!({"handKey": key, "status": "inserted"}));
+                    }
+                }
+                (
+                    200,
+                    json!({"received": rows.len(), "inserted": ins, "duplicates": dup,
+                           "rejected": rej, "rows": out})
+                    .to_string(),
+                )
+            }
+            ("POST", "/rest/v1/rpc/aof_hands_since") => {
+                let after = body["p_after_seq"].as_u64();
+                call.after = after.map(|a| a.to_string());
+                let limit = usize::try_from(body["p_limit"].as_u64().unwrap()).unwrap();
+                let mut rows: Vec<ServerHand> = self
+                    .aof
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|h| h.user == user && after.is_none_or(|a| h.seq > a))
+                    .cloned()
+                    .collect();
+                rows.sort_by_key(|h| h.seq);
+                let page: Vec<Value> = rows
+                    .into_iter()
+                    .take(limit)
+                    .map(|h| {
+                        json!({"seq": h.seq, "created_at": "2026-12-07T10:00:00+00:00",
+                               "hand_key": h.key})
+                    })
+                    .collect();
+                (200, Value::Array(page).to_string())
+            }
+            ("POST", "/rest/v1/rpc/aof_hands_get") => {
+                let keys: Vec<String> = body["p_keys"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|k| server_aof_key(k.as_str().unwrap()))
+                    .collect();
+                assert!(keys.len() <= 200);
+                call.keys.clone_from(&keys);
+                let rows: Vec<Value> = self
+                    .aof
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|h| h.user == user && keys.contains(&h.key))
+                    .map(|h| {
+                        json!({
+                            "seq": h.seq,
+                            "created_at": "2026-12-07T10:00:00.123456+00:00",
+                            "hand_key": h.key,
+                            "phf": h.phf,
+                            "standard_text": h.text,
+                            "source_text": null,
+                            "site": "ggpoker",
+                            "parser_version": null,
+                            "source_filename": null,
+                        })
+                    })
+                    .collect();
+                (200, Value::Array(rows).to_string())
+            }
             ("POST", "/rest/v1/rpc/register_hand_source") => {
                 let key = (
                     user.clone(),
@@ -385,6 +506,58 @@ impl Server {
                         json!({"kind": m.kind, "seq": m.seq, "synced_at": format!("t{}", m.seq),
                                "hand_key": m.key, "tag": m.tag, "note": m.note,
                                "deleted": m.deleted, "updated_at": m.updated_at})
+                    })
+                    .collect();
+                (200, Value::Array(page).to_string())
+            }
+            ("POST", "/rest/v1/rpc/put_aof_fortune") => {
+                // As `put_aof_fortune`: by id, last writer wins.
+                let rows = body["p_rows"].as_array().cloned().unwrap_or_default();
+                let mut fortune = self.fortune.lock().unwrap();
+                let mut out = Vec::new();
+                for row in rows {
+                    let id = row["id"].as_str().unwrap().to_owned();
+                    call.keys.push(id.clone());
+                    let at = row["updatedAt"].as_i64().unwrap();
+                    let stored = fortune
+                        .iter()
+                        .position(|(u, _, r)| *u == user && r["id"] == id.as_str());
+                    if let Some(i) = stored
+                        && fortune[i].2["updatedAt"].as_i64().unwrap() >= at
+                    {
+                        let deleted = fortune[i].2["deleted"].as_bool().unwrap();
+                        out.push(json!({"id": id, "applied": false, "deleted": deleted}));
+                        continue;
+                    }
+                    let seq = u64::from(self.seq.fetch_add(1, Ordering::SeqCst) + 1);
+                    let deleted = row["deleted"].as_bool().unwrap_or(false);
+                    match stored {
+                        Some(i) => fortune[i] = (user.clone(), seq, row),
+                        None => fortune.push((user.clone(), seq, row)),
+                    }
+                    out.push(json!({"id": id, "applied": true, "deleted": deleted}));
+                }
+                (200, Value::Array(out).to_string())
+            }
+            ("POST", "/rest/v1/rpc/aof_fortune_since") => {
+                let after = body["p_after_seq"].as_u64();
+                let mut rows: Vec<(u64, Value)> = self
+                    .fortune
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(u, seq, _)| *u == user && after.is_none_or(|a| *seq > a))
+                    .map(|(_, seq, row)| (*seq, row.clone()))
+                    .collect();
+                rows.sort_by_key(|(seq, _)| *seq);
+                let page: Vec<Value> = rows
+                    .into_iter()
+                    .map(|(seq, r)| {
+                        json!({"id": r["id"], "won_at": r["wonAt"], "amount": r["amount"],
+                               "currency": r["currency"], "stake": r["stake"], "note": r["note"],
+                               "created_at": r["createdAt"], "deleted": r["deleted"],
+                               "updated_at": r["updatedAt"], "synced_at": format!("t{seq}"),
+                               "seq": seq})
                     })
                     .collect();
                 (200, Value::Array(page).to_string())
@@ -2692,5 +2865,283 @@ async fn refused_marks_are_parked_and_the_rest_go() {
             && store.reader().sync_parked().unwrap() == 1
     })
     .await;
+    rig.stop().await;
+}
+
+// ------------------------------------------------- All-in or Fold (S2) --
+
+/// The committed GG All-in or Fold samples (12 hands).
+fn aof_files() -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(repo().join("fixtures/samples/ggpoker"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.contains("pokercraft-cash-aof"))
+        })
+        .collect();
+    files.sort();
+    assert_eq!(files.len(), 3);
+    files
+}
+
+/// Every AoF hand of a store with its decisions, by key.
+fn aof_rows(store: &Store) -> Vec<(String, Vec<rail_store::AofDecisionRow>)> {
+    let reader = store.reader();
+    let mut rows: Vec<(String, Vec<rail_store::AofDecisionRow>)> = reader
+        .aof_hands(10_000)
+        .unwrap()
+        .into_iter()
+        .map(|row| {
+            let decisions = reader.aof_decisions(&row.hand_key).unwrap();
+            (row.hand_key, decisions)
+        })
+        .collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    rows
+}
+
+/// (AoF sync S2) One computer imports All-in or Fold hands: they go to the
+/// account with `aof_hands_put` (never `ingest_hands`), out of the AoF
+/// outbox. A second computer of the account pulls them (`aof_hands_since`,
+/// then `aof_hands_get`) into its AoF tables - not `hands`, not queued -
+/// with the same `aof_status` and the same decisions, and its hook runs; a
+/// pull later fetches nothing again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn aof_hands_reach_the_account_and_another_computer() {
+    let files = aof_files();
+    let a = Rig::new("aof-a", FakeAccount::signed_in("a"), &files, config()).await;
+    let local = a.store().reader().aof_status().unwrap();
+    assert_eq!(local.hands, 12);
+    let status = a
+        .until("the AoF hands sent", |s| {
+            s.phase == SyncPhase::UpToDate && s.aof_outbox == 0
+        })
+        .await;
+    assert_eq!((status.outbox, status.aof_pulled), (0, 0));
+    let server = Arc::clone(&a.server);
+    assert_eq!(server.aof.lock().unwrap().len(), 12);
+    assert!(server.hands.lock().unwrap().is_empty());
+    assert!(
+        server.ingest_calls().is_empty(),
+        "no AF hand in ingest_hands"
+    );
+    assert!(
+        server
+            .aof
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|h| h.user == "a" && h.key.starts_with("ggpoker:AF"))
+    );
+    // Sent once: nothing waits, every hand is marked synced.
+    let synced: i64 = a
+        .store()
+        .reader()
+        .with(|conn| {
+            Ok(conn.query_row(
+                "SELECT count(*) FROM aof_hands WHERE synced_at IS NOT NULL AND pulled_at IS NULL",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(synced, 12);
+    let (a_store, _, _) = a.stop().await;
+
+    let url = serve(Arc::clone(&server)).await;
+    let dir = scratch("aof-b");
+    let store = Store::open(dir.join("rail.db")).unwrap();
+    // Signed in after the hook is set: nothing is pulled before.
+    let account = Arc::new(FakeAccount::default());
+    let b = Rig::start(
+        Arc::clone(&server),
+        &url,
+        store,
+        dir,
+        Arc::clone(&account),
+        config(),
+    );
+    let hooked = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&hooked);
+    b.worker.on_aof_hands(move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+    });
+    account.sign_in("a");
+    b.worker.account_changed();
+    let status = b
+        .until("the AoF hands pulled", |s| {
+            s.phase == SyncPhase::UpToDate && s.aof_pulled == 12
+        })
+        .await;
+    assert_eq!(
+        (status.pulled, status.pull_skipped, status.aof_outbox),
+        (0, 0, 0)
+    );
+    let pulled = b.store().reader().aof_status().unwrap();
+    assert_eq!(
+        (pulled.hands, pulled.decisions, pulled.on_tree),
+        (local.hands, local.decisions, local.on_tree)
+    );
+    assert_eq!(aof_rows(b.store()), aof_rows(&a_store));
+    assert_eq!(b.hands(), 0, "never in hands");
+    assert_eq!(b.store().reader().local_hands().unwrap(), 0);
+    assert_eq!(hooked.load(Ordering::SeqCst), 1);
+    let calls = |server: &Server, function: &str| {
+        server
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.path.ends_with(function))
+            .count()
+    };
+    let (gets, pages) = (
+        calls(&server, "/aof_hands_get"),
+        calls(&server, "/aof_hands_since"),
+    );
+    b.worker.sync_now();
+    b.until("pulled again", |_| {
+        calls(&server, "/aof_hands_since") > pages
+    })
+    .await;
+    b.until("up to date", |s| s.phase == SyncPhase::UpToDate)
+        .await;
+    assert_eq!(
+        calls(&server, "/aof_hands_get"),
+        gets,
+        "nothing fetched twice"
+    );
+    assert_eq!(hooked.load(Ordering::SeqCst), 1);
+    assert!(server.ingest_calls().is_empty());
+    b.stop().await;
+    a_store.close();
+}
+
+/// (AoF sync S2) A server without the AoF calls refuses them (404): the
+/// normal hands still go, the AoF hands wait in their outbox with the
+/// attempt counted, the phase says up to date; once the server has the
+/// call, "Sync now" sends them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_without_the_aof_calls_holds_only_the_aof_hands() {
+    let server = Arc::new(Server::default());
+    server.no_aof.store(true, Ordering::SeqCst);
+    let url = serve(Arc::clone(&server)).await;
+    let dir = scratch("aof-old-server");
+    let store = Store::open(dir.join("rail.db")).unwrap();
+    let mut files = aof_files();
+    files.extend(stars_files().into_iter().take(2));
+    import(&store, &files);
+    let normal = store.status().unwrap().hands;
+    assert!(normal > 0);
+    let rig = Rig::start(
+        Arc::clone(&server),
+        &url,
+        store,
+        dir,
+        FakeAccount::signed_in("a"),
+        config(),
+    );
+    let status = rig.drained().await;
+    assert_eq!(status.aof_outbox, 12);
+    assert_eq!(
+        u64::try_from(server.rows_of("a").len()).unwrap(),
+        normal,
+        "the normal hands went"
+    );
+    assert!(server.aof.lock().unwrap().is_empty());
+    let attempts: i64 = rig
+        .store()
+        .reader()
+        .with(|conn| {
+            Ok(conn.query_row("SELECT min(attempts) FROM aof_outbox", [], |row| row.get(0))?)
+        })
+        .unwrap();
+    assert_eq!(attempts, 1);
+
+    server.no_aof.store(false, Ordering::SeqCst);
+    rig.worker.sync_now();
+    rig.until("the AoF hands sent", |s| {
+        s.phase == SyncPhase::UpToDate && s.aof_outbox == 0
+    })
+    .await;
+    assert_eq!(server.aof.lock().unwrap().len(), 12);
+    rig.stop().await;
+}
+
+/// (AoF S4) A Fortune win entered here reaches the account; one entered
+/// elsewhere (the web) comes back, and the All-in or Fold hook hears it.
+#[tokio::test]
+async fn fortune_wins_travel_both_ways() {
+    let rig = marks_rig("fortune", FakeAccount::signed_in("a")).await;
+    let heard = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&heard);
+    rig.worker.on_aof_hands(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    let server = Arc::clone(&rig.server);
+    let store = rig.store();
+    let won_at = now_ms() - 3_600_000;
+    let win = store
+        .writer()
+        .unwrap()
+        .aof_fortune_add(won_at, 1250, "0.5/1 USD", None)
+        .unwrap();
+    rig.worker.wake();
+    rig.until("the win on the server", |_| {
+        server
+            .fortune
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(u, _, r)| u == "a" && r["id"] == win.uuid.as_str() && r["amount"] == 1250)
+            && store
+                .reader()
+                .aof_fortune_sync_dirty(10)
+                .unwrap()
+                .is_empty()
+    })
+    .await;
+
+    // The web enters one.
+    {
+        let seq = u64::from(server.seq.fetch_add(1, Ordering::SeqCst) + 1);
+        server.fortune.lock().unwrap().push((
+            "a".into(),
+            seq,
+            json!({"id": "00000000-0000-4000-8000-00000000f0f0", "wonAt": won_at, "amount": 400,
+                   "currency": "USD", "stake": "0.5/1 USD", "note": "web", "createdAt": won_at,
+                   "deleted": false, "updatedAt": now_ms()}),
+        ));
+    }
+    rig.until("the web's win here", |_| {
+        store.reader().aof_fortune(Some("0.5/1 USD")).unwrap().len() == 2
+    })
+    .await;
+    assert!(
+        heard.load(Ordering::SeqCst) > 0,
+        "the AoF hook heard the pull"
+    );
+    assert!(store.reader().kv("sync.aof_fortune.a").unwrap().is_some());
+
+    // Removed here: a tombstone on the server, gone here.
+    assert!(store.writer().unwrap().aof_fortune_delete(win.id).unwrap());
+    rig.worker.wake();
+    rig.until("the removal on the server", |_| {
+        server
+            .fortune
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, _, r)| r["id"] == win.uuid.as_str() && r["deleted"] == true)
+            && store
+                .reader()
+                .aof_fortune_sync_dirty(10)
+                .unwrap()
+                .is_empty()
+    })
+    .await;
+    assert_eq!(store.reader().aof_fortune(None).unwrap().len(), 1);
     rig.stop().await;
 }

@@ -20,6 +20,7 @@
 //! doc        checking downloaded table sets and rewards summaries
 //! stakes     GG's stakes: fees, Fortune, Jackpot, leaderboard, tiers' rakeback
 //! hh         a GG All-in or Fold hand (PHF) as the tracker's facts
+//! tracker    the tracker's answers from rows: the app and the web call it
 //! hu         the heads-up check: exact 169x169 equities, exact CFR+
 //! check      the slow self-checks behind `aof check`
 //! ```
@@ -59,4 +60,5 @@ pub mod sim;
 pub mod solver;
 pub mod stakes;
 pub mod table;
+pub mod tracker;
 pub mod tree;

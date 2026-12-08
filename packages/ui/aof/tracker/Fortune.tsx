@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * (AoF tracker AT7) A Fortune win entered by hand (design AT-States,
  * "Fortune entry"): the All-In Fortune is paid outside the hand history, so
@@ -5,14 +7,15 @@
  * stake — and listed with a delete each. Me counts the wins entered in place
  * of the expected Fortune once a stake has any.
  */
-import { Dialog } from "@rail/ui/dialog/Dialog";
+import { Dialog } from "../../dialog/Dialog";
 import { useEffect, useId, useState } from "react";
 
-import { useT } from "../../i18n";
-import { liveDateFormat } from "../../i18n/format";
-import { errorText, ipc, type AofFortune } from "../../lib/ipc";
-import { money } from "../hands/format";
-import styles from "./Aof.module.css";
+import { useTrackerStrings } from "./strings";
+import { liveDateFormat } from "./live";
+import { errorText, type AofTrackerSource } from "./source";
+import type { AofFortune } from "./types";
+import { money } from "../../hands/format";
+import styles from "./tracker.module.css";
 import { fixed, parseCents, parseDay, printedDate, signed, todayField } from "./format";
 import { currencyOf } from "./MeLens";
 import type { StakeChoice } from "./model";
@@ -20,6 +23,7 @@ import type { StakeChoice } from "./model";
 const DAY = liveDateFormat({ dateStyle: "medium" });
 
 interface FortuneProps {
+  source: AofTrackerSource;
   stakes: readonly StakeChoice[];
   stake: string;
   /** The current stake's expected Fortune (bb), when known. */
@@ -29,8 +33,8 @@ interface FortuneProps {
   onClose: () => void;
 }
 
-export function Fortune({ stakes, stake: initial, expectedBb, currency, onClose }: FortuneProps) {
-  const t = useT().aof.fortune;
+export function Fortune({ source, stakes, stake: initial, expectedBb, currency, onClose }: FortuneProps) {
+  const t = useTrackerStrings().fortune;
   const ids = { date: useId(), amount: useId(), stake: useId() };
   const [date, setDate] = useState(() => todayField());
   const [amount, setAmount] = useState("");
@@ -43,7 +47,7 @@ export function Fortune({ stakes, stake: initial, expectedBb, currency, onClose 
 
   useEffect(() => {
     let live = true;
-    ipc.aofFortuneList(stake).then(
+    source.fortuneList(stake).then(
       (rows) => {
         if (live) setListed({ stake, rows, version });
       },
@@ -54,7 +58,7 @@ export function Fortune({ stakes, stake: initial, expectedBb, currency, onClose 
     return () => {
       live = false;
     };
-  }, [stake, version]);
+  }, [source, stake, version]);
 
   const save = () => {
     const wonAt = parseDay(date);
@@ -63,8 +67,8 @@ export function Fortune({ stakes, stake: initial, expectedBb, currency, onClose 
     if (cents === null) return setError(t.invalidAmount);
     setBusy(true);
     setError(null);
-    ipc
-      .aofFortuneAdd(wonAt, cents, stake, null)
+    source
+      .fortuneAdd(wonAt, cents, stake, null)
       .then(() => onClose())
       .catch((e: unknown) => {
         setError(t.failed(errorText(e)));
@@ -74,8 +78,8 @@ export function Fortune({ stakes, stake: initial, expectedBb, currency, onClose 
 
   const remove = (row: AofFortune) => {
     setError(null);
-    ipc
-      .aofFortuneDelete(row.id)
+    source
+      .fortuneDelete(row)
       .then(() => setVersion((v) => v + 1))
       .catch((e: unknown) => setError(t.removeFailed(errorText(e))));
   };

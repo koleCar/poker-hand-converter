@@ -1629,6 +1629,51 @@ visit every settled row once in order (ties on `created_at` included),
 desktop and web rows alike, never another account's, a fresh row hidden
 until it settles and then found after the cursor, the page size clamped.
 
+### All-in or Fold hands: `aof_hands`
+
+`20271207090000_aof_hands.sql` ([AOF-SYNC.md](AOF-SYNC.md) S1). GG All-in or
+Fold hands (`ggpoker:AF<digits>`; an older reader's `standard:AF<digits>` is
+the same hand, `aof_key_of`) are stored on the account in their own table, so
+no reader of normal tracking (Hands, Reports, Players, Analysis, the pool,
+`hand_facts`, the derive queue) sees them; those keep reading `hands`.
+
+- **`aof_hands`**: one row per `(owner_id, hand_key)`, the key always
+  `ggpoker:AF…`. The PHF or the verified standard text, the web's source
+  text, the columns a text-only row is restored from (`site`,
+  `parser_version`, `source_filename`), the stake columns, `origin`,
+  `created_at`, and `seq` (identity, the pull's cursor). RLS: the owner
+  SELECTs their own rows; no client writes the table directly.
+- **`hands_aof_divert_before_insert`** (BEFORE INSERT on `hands`, per row,
+  before `hands_normalize_before_insert` by name): an AF key goes to
+  `aof_hands` (`on conflict do nothing`, the caller's account) and the row is
+  dropped. A dropped row is in no AFTER trigger's transition table, so the
+  library counts, queue, plan caps, day counter and arrival signal never see
+  it. `ingest_hands` and `save_hands` report it as a `duplicate`. A `web`
+  row is charged to the global web budget in the trigger.
+- **`aof_hands_put(p_rows, p_origin)`** (`desktop` or `upload`): the shape,
+  checks, budgets and answer of `ingest_hands`, plus `not-aof`; idempotent.
+  A desktop page needs `desktop_sync` while enforcement is on, as
+  `hands_enforce_plan` asks.
+- **`aof_hands_since(p_after_seq, p_limit)`**: keys by `seq` (at most 1 000,
+  rows older than a minute, as `hands_since`); **`aof_hands_get(p_keys)`**:
+  the content of up to 200 of them. Both gated `desktop_sync`.
+- **`delete_aof_hands_by_key(p_keys)`**: up to 200, each with a
+  `hand_tombstones` row (key, no hand id). `delete_all_hands`
+  (`hand_wipe_continue`) deletes the AoF hands stored before the wipe too,
+  counted in `deleted` / `remaining`. Account deletion: foreign key,
+  cascade. Export: `aof_hands.ndjson` (`export_my_rows`).
+- **`aof_hands_move(p_limit, p_owner)`** (service role only): moves the AF
+  rows already in `hands` through `hand_delete_owned`, the `delete_hands`
+  path, so every summary, the per-hand rows, pool seats and queue rows are
+  taken back exactly; it removes the tombstones that path writes (moved, not
+  deleted). Returns `{moved, remaining}`; loop until `remaining` is 0. With
+  `p_owner` it reads the `(owner_id, hand_key)` index.
+
+The stored-hands cap and daily counter of the Free plan count `hands` only,
+so AoF hands count toward neither.
+
+`supabase/tests/database/aof_hands.test.sql` (54).
+
 ### Live arrival on the web: `hand_arrivals`
 
 `20270512090000_hand_arrivals.sql` (Rail R1.10). The web's `/library` and

@@ -63,10 +63,15 @@ export const converterHr: Dict["converter"] = {
     workerStopped: "Pretvaranje se neočekivano zaustavilo.",
     progressBulk: (handsDone: number, files: number, read: string, total: string, percent: number) =>
       `${converted(handsDone)} · ${num(files)} ${plural(files, "datoteka", "datoteke", "datoteka")} · ${read} od ${total} (${percent} %)`,
-    saveLive: (inserted: number, duplicates: number, refused: number) =>
-      `${num(inserted)} ${plural(inserted, "spremljena", "spremljene", "spremljenih")} u biblioteku${
-        duplicates ? ` · ${num(duplicates)} ${plural(duplicates, "već postoji", "već postoje", "već postoji")}` : ""
-      }${refused ? ` · ${num(refused)} ${plural(refused, "odbijena", "odbijene", "odbijenih")}` : ""}`,
+    saveLive: (inserted: number, duplicates: number, refused: number, aof: number) =>
+      [
+        inserted || !aof ? `${num(inserted)} ${plural(inserted, "spremljena", "spremljene", "spremljenih")} u biblioteku` : "",
+        aof ? `${num(aof)} All-in or Fold` : "",
+        duplicates ? `${num(duplicates)} ${plural(duplicates, "već postoji", "već postoje", "već postoji")}` : "",
+        refused ? `${num(refused)} ${plural(refused, "odbijena", "odbijene", "odbijenih")}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     saveRetrying: (seconds: number) => `Problem s vezom — novi pokušaj za ${num(seconds)} s.`,
     saveWaitingBudget: (time: string) =>
       `Ovaj račun je na nekoliko minuta potrošio kvotu za učitavanje — nastavljamo u ${time}.`,
@@ -105,10 +110,16 @@ export const converterHr: Dict["converter"] = {
     savingOffBuild: "Spremanje je isključeno u ovoj verziji — preuzmi datoteku da zadržiš svoje ruke.",
     savingSwitchedOff: "Spremanje je isključeno. Tvoje ruke ostaju samo u ovoj kartici.",
     savingProgress: (done: number, total: number) => `Spremam u tvoju biblioteku… ${num(done)} od ${num(total)}`,
-    savedLine: (inserted: number, duplicates: number) =>
-      `${num(inserted)} ${plural(inserted, "spremljena", "spremljene", "spremljeno")} u tvoju biblioteku${
-        duplicates ? `, ${num(duplicates)} ${plural(duplicates, "već je bila", "već su bile", "već je bilo")} ondje` : ""
-      }.`,
+    savedLine: (inserted: number, duplicates: number, aof: number) =>
+      `${[
+        inserted || !aof
+          ? `${num(inserted)} ${plural(inserted, "spremljena", "spremljene", "spremljeno")} u tvoju biblioteku`
+          : "",
+        aof ? `${num(aof)} All-in or Fold` : "",
+        duplicates ? `${num(duplicates)} ${plural(duplicates, "već je bila", "već su bile", "već je bilo")} ondje` : "",
+      ]
+        .filter(Boolean)
+        .join(", ")}.`,
     saveError: "Neke ruke nije bilo moguće spremiti. Tvoja pretvorena datoteka i dalje je potpuna.",
     downloadAll: "Preuzmi sve",
     downloadAllName: (stamp: string, count: number) => `pokerconverter ${stamp} - ${count} ${ruka(count)}.txt`,
@@ -120,6 +131,7 @@ export const converterHr: Dict["converter"] = {
     statFiles: (total: number) => `od ${num(total)} ${plural(total, "datoteke", "datoteke", "datoteka")}`,
     statSaved: "spremljeno",
     statDuplicates: "već u tvojoj biblioteci",
+    statAof: "All-in or Fold",
     statFailed: "nije pretvoreno",
     sitesDetected: "Prepoznate sobe",
     handsChip: (count: number) => `${num(count)} ${ruka(count)}`,

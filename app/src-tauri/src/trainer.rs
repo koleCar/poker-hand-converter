@@ -3,12 +3,19 @@
 //! `record_trainer_results` stores them with the account's token, as the
 //! web's trainer does (`rail_sync::ingest::trainer`).
 //!
+//! The Trainer's sessions' names and settings are kept there too
+//! ([`trainer_sessions_list`], [`trainer_session_save`]), so every computer
+//! signed in lists the same sessions; their answers stay on the computer
+//! (`app/src/trainer/host.ts`, `syncedSessionStore`).
+//!
 //! Errors the window acts on come back as codes ([`SIGNED_OUT`],
 //! [`RATE_LIMITED`], [`PLAN`], [`UNAVAILABLE`], [`UNREACHABLE`]): it keeps
 //! the rows and tries again later. Anything else (a refusal) is a sentence,
 //! and the window drops that batch.
 
-use rail_sync::ingest::{IngestClient, IngestError, TRAINER_ROWS_PER_CALL, TrainerResultRow};
+use rail_sync::ingest::{
+    IngestClient, IngestError, TRAINER_ROWS_PER_CALL, TrainerResultRow, TrainerSessionSave,
+};
 use tauri::State;
 
 use crate::account::AccountState;
@@ -52,6 +59,41 @@ pub async fn trainer_results_record(
     let client = IngestClient::new(account.config()).map_err(code_of)?;
     client
         .record_trainer_results_as(account.as_ref(), &rows)
+        .await
+        .map_err(code_of)
+}
+
+/// The account's Trainer sessions (`trainer_session_list`), as the server
+/// answers them: the window keeps their names and settings.
+#[tauri::command]
+pub async fn trainer_sessions_list(
+    account: State<'_, AccountState>,
+) -> Result<serde_json::Value, String> {
+    let account = account.0.clone().ok_or_else(|| UNAVAILABLE.to_owned())?;
+    if account.user().is_none() {
+        return Err(SIGNED_OUT.to_owned());
+    }
+    let client = IngestClient::new(account.config()).map_err(code_of)?;
+    client
+        .trainer_session_list_as(account.as_ref())
+        .await
+        .map_err(code_of)
+}
+
+/// Create or update one of the account's Trainer sessions (its name, settings
+/// and archived flag; never its answers).
+#[tauri::command]
+pub async fn trainer_session_save(
+    account: State<'_, AccountState>,
+    session: TrainerSessionSave,
+) -> Result<(), String> {
+    let account = account.0.clone().ok_or_else(|| UNAVAILABLE.to_owned())?;
+    if account.user().is_none() {
+        return Err(SIGNED_OUT.to_owned());
+    }
+    let client = IngestClient::new(account.config()).map_err(code_of)?;
+    client
+        .save_trainer_session_as(account.as_ref(), &session)
         .await
         .map_err(code_of)
 }

@@ -220,7 +220,7 @@ export function ResultsPanel({
       case "saving":
         return t.savingProgress(saveState.done, saveState.total);
       case "done":
-        return t.savedLine(saveState.inserted, saveState.duplicates);
+        return t.savedLine(saveState.inserted, saveState.duplicates, saveState.aof);
       case "error":
         return t.saveError;
       default:
@@ -284,10 +284,17 @@ export function ResultsPanel({
           <span className="conv-stat__value">{count(totals.filesWithHands)}</span>
           <span className="conv-stat__label">{t.statFiles(sources.length)}</span>
         </div>
-        {dbConfigured && autoSave && !converting ? (
+        {/* An All-in or Fold file saves nothing to the library: no "0 saved". */}
+        {dbConfigured && autoSave && !converting && (saveState.inserted > 0 || saveState.aof === 0) ? (
           <div className="conv-stat conv-stat--good">
             <span className="conv-stat__value">{count(saveState.inserted)}</span>
             <span className="conv-stat__label">{t.statSaved}</span>
+          </div>
+        ) : null}
+        {dbConfigured && autoSave && !converting && saveState.aof > 0 ? (
+          <div className="conv-stat conv-stat--good">
+            <span className="conv-stat__value">{count(saveState.aof)}</span>
+            <span className="conv-stat__label">{t.statAof}</span>
           </div>
         ) : null}
         {/* Re-uploading a session you already imported is normal, and a lone

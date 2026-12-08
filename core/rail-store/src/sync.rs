@@ -22,6 +22,7 @@ use std::collections::HashSet;
 
 use rusqlite::{OptionalExtension, params};
 
+use crate::aof::{Arrival, PreparedAof};
 use crate::batch::{PreparedHand, decompress_phf};
 use crate::error::{Error, Result};
 use crate::read::Reader;
@@ -49,6 +50,9 @@ pub struct OutboxEntry {
 /// The outbox's state for the status line.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SyncCounts {
+    /// (Store version 36) All-in or Fold hands waiting to be sent
+    /// (`aof_outbox`, refused ones not counted); not in the counts below.
+    pub aof_outbox: u64,
     /// Hands waiting to be sent.
     pub outbox: u64,
     /// Of them, queued in the last minutes.
@@ -57,7 +61,8 @@ pub struct SyncCounts {
     pub retrying: u64,
     /// The earliest retry still in the future, ms.
     pub next_retry_at: Option<i64>,
-    /// Refused hands per reason, most frequent first.
+    /// Refused hands per reason, most frequent first (the All-in or Fold
+    /// hands' refusals counted in).
     pub rejected: Vec<(String, u64)>,
 }
 
@@ -76,6 +81,18 @@ pub struct PulledOutcome {
     pub inserted: u64,
     /// Hands the store had already.
     pub present: u64,
+    /// (Store version 36) New All-in or Fold hands stored in the AoF tables
+    /// (never in `hands`).
+    pub aof_inserted: u64,
+}
+
+/// A pulled hand prepared for `hands` (an AF key), read again for the AoF
+/// tables.
+fn pulled_aof(hand: &PreparedHand) -> Result<PreparedAof> {
+    let json = decompress_phf(&hand.phf_zstd, hand.phf_size)?;
+    let phf = serde_json::from_str::<rail_core::phf::PhfHand>(&json)
+        .map_err(|error| Error::Corrupt(format!("pulled PHF: {error}")))?;
+    PreparedAof::from_phf(&phf)
 }
 
 fn count(value: i64) -> Result<u64> {
@@ -175,10 +192,13 @@ impl Reader {
                 |row| row.get(0),
             )?;
             let mut stmt = conn.prepare_cached(
-                "SELECT r.reason, count(*) AS n FROM sync_rejected r
-                 JOIN hands h ON h.hand_key = r.hand_key
-                 WHERE h.variant NOT LIKE 'omaha%'
-                 GROUP BY r.reason ORDER BY n DESC, r.reason",
+                "SELECT reason, count(*) AS n FROM (
+                   SELECT r.reason FROM sync_rejected r
+                   JOIN hands h ON h.hand_key = r.hand_key
+                   WHERE h.variant NOT LIKE 'omaha%'
+                   UNION ALL
+                   SELECT rejected FROM aof_outbox WHERE rejected IS NOT NULL)
+                 GROUP BY reason ORDER BY n DESC, reason",
             )?;
             let rejected = stmt
                 .query_map([], |row| {
@@ -189,7 +209,13 @@ impl Reader {
                     Ok((reason, count(n)?))
                 })
                 .collect::<Result<Vec<_>>>()?;
+            let aof_outbox: i64 = conn.query_row(
+                "SELECT count(*) FROM aof_outbox WHERE rejected IS NULL",
+                [],
+                |row| row.get(0),
+            )?;
             Ok(SyncCounts {
+                aof_outbox: count(aof_outbox)?,
                 outbox: count(outbox)?,
                 live: count(live)?,
                 retrying: count(retrying)?,
@@ -201,7 +227,7 @@ impl Reader {
 
     /// Hands from this computer's files (not pulled): what uploading to
     /// another account would send. The hands minus the pulled ones, both
-    /// index counts.
+    /// index counts, and the All-in or Fold hands not pulled.
     pub fn local_hands(&self) -> Result<u64> {
         self.with(|conn| {
             let all: i64 = conn.query_row("SELECT count(*) FROM hands", [], |row| row.get(0))?;
@@ -210,7 +236,12 @@ impl Reader {
                 [],
                 |row| row.get(0),
             )?;
-            count(all - pulled)
+            let aof: i64 = conn.query_row(
+                "SELECT count(*) FROM aof_hands WHERE pulled_at IS NULL",
+                [],
+                |row| row.get(0),
+            )?;
+            count(all - pulled + aof)
         })
     }
 
@@ -220,10 +251,14 @@ impl Reader {
     pub fn sync_rejected(&self, limit: u32) -> Result<Vec<Rejection>> {
         self.with(|conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT r.hand_key, r.reason, r.field FROM sync_rejected r
-                 JOIN hands h ON h.hand_key = r.hand_key
-                 WHERE h.variant NOT LIKE 'omaha%'
-                 ORDER BY r.rejected_at DESC, r.hand_key LIMIT ?1",
+                "SELECT hand_key, reason, field FROM (
+                   SELECT r.hand_key, r.reason, r.field, r.rejected_at FROM sync_rejected r
+                   JOIN hands h ON h.hand_key = r.hand_key
+                   WHERE h.variant NOT LIKE 'omaha%'
+                   UNION ALL
+                   SELECT hand_key, rejected, field, rejected_at FROM aof_outbox
+                   WHERE rejected IS NOT NULL)
+                 ORDER BY rejected_at DESC, hand_key LIMIT ?1",
             )?;
             let rows = stmt.query_map([limit], |row| {
                 Ok(Rejection {
@@ -236,15 +271,21 @@ impl Reader {
         })
     }
 
-    /// Which of `keys` the store holds. A GG All-in or Fold key counts as
-    /// held (store version 35): it never goes to `hands`, so the pull does
-    /// not fetch it.
+    /// Which of `keys` the store holds. A GG All-in or Fold key is looked
+    /// for in the AoF tables (store version 36): it never goes to `hands`,
+    /// and one the server still serves among the normal hands is stored
+    /// there by [`WriterHandle::import_pulled`].
     pub fn hands_present(&self, keys: &[String]) -> Result<HashSet<String>> {
         self.with(|conn| {
             let mut stmt = conn.prepare_cached("SELECT 1 FROM hands WHERE hand_key = ?1")?;
+            let mut aof = conn.prepare_cached("SELECT 1 FROM aof_hands WHERE hand_key = ?1")?;
             let mut present = HashSet::new();
             for key in keys {
-                if crate::aof::is_aof_key(key) || stmt.exists([key])? {
+                let held = match crate::aof::aof_key_of(key) {
+                    Some(aof_key) => aof.exists([aof_key])?,
+                    None => stmt.exists([key])?,
+                };
+                if held {
                     present.insert(key.clone());
                 }
             }
@@ -316,14 +357,20 @@ impl WriterHandle {
         })
     }
 
-    /// "Sync now": every hand waiting for a retry is due at `at_ms`.
+    /// "Sync now": every hand waiting for a retry is due at `at_ms`, the
+    /// All-in or Fold hands' too.
     pub fn outbox_retry_now(&self, at_ms: i64) -> Result<u64> {
         self.write(move |tx| {
             let n = tx.execute(
                 "UPDATE outbox SET next_attempt_at = ?1 WHERE attempts > 0 AND next_attempt_at > ?1",
                 [at_ms],
             )?;
-            Ok(u64::try_from(n).unwrap_or(0))
+            let aof = tx.execute(
+                "UPDATE aof_outbox SET next_attempt_at = ?1
+                 WHERE attempts > 0 AND next_attempt_at > ?1 AND rejected IS NULL",
+                [at_ms],
+            )?;
+            Ok(u64::try_from(n + aof).unwrap_or(0))
         })
     }
 
@@ -355,7 +402,7 @@ impl WriterHandle {
     }
 
     /// Queue every refused hand again (after an update that may accept
-    /// them). Returns how many.
+    /// them), the All-in or Fold hands' too. Returns how many.
     pub fn rejected_requeue(&self, at_ms: i64) -> Result<u64> {
         self.write(move |tx| {
             let moved = tx.execute(
@@ -367,7 +414,13 @@ impl WriterHandle {
                 [at_ms],
             )?;
             tx.execute("DELETE FROM sync_rejected", [])?;
-            Ok(u64::try_from(moved).unwrap_or(0))
+            let aof = tx.execute(
+                "UPDATE aof_outbox SET rejected = NULL, field = NULL, rejected_at = NULL,
+                                       attempts = 0, last_error = NULL, next_attempt_at = ?1
+                 WHERE rejected IS NOT NULL",
+                [at_ms],
+            )?;
+            Ok(u64::try_from(moved + aof).unwrap_or(0))
         })
     }
 
@@ -377,7 +430,9 @@ impl WriterHandle {
     /// synced mark, and the refused hands are tried again: the new account
     /// has none of them. Pulled hands (another account's library) are not
     /// queued; the tags, notes and saved filters are marked to be sent
-    /// again. Returns how many hands were queued.
+    /// again. The All-in or Fold hands from this computer's files are
+    /// queued the same way (`aof_outbox`). Returns how many hands were
+    /// queued.
     pub fn sync_set_owner(&self, owner: String, requeue: bool, at_ms: i64) -> Result<u64> {
         self.write(move |tx| {
             tx.execute(
@@ -410,7 +465,24 @@ impl WriterHandle {
                  ON CONFLICT (hand_key) DO NOTHING",
                 [at_ms],
             )?;
-            Ok(u64::try_from(queued).unwrap_or(0))
+            tx.execute(
+                "UPDATE aof_hands SET synced_at = NULL
+                 WHERE pulled_at IS NULL AND synced_at IS NOT NULL",
+                [],
+            )?;
+            tx.execute(
+                "UPDATE aof_outbox SET attempts = 0, last_error = NULL, next_attempt_at = ?1,
+                                       rejected = NULL, field = NULL, rejected_at = NULL",
+                [at_ms],
+            )?;
+            let aof = tx.execute(
+                "INSERT INTO aof_outbox (hand_key, enqueued_at, next_attempt_at)
+                 SELECT hand_key, imported_at, ?1 FROM aof_hands
+                 WHERE pulled_at IS NULL
+                 ON CONFLICT (hand_key) DO NOTHING",
+                [at_ms],
+            )?;
+            Ok(u64::try_from(queued + aof).unwrap_or(0))
         })
     }
 
@@ -446,11 +518,23 @@ impl WriterHandle {
             let mut outcome = PulledOutcome::default();
             let mut stats = crate::stats::Pending::new(tx)?;
             for hand in &hands {
-                // (Store version 35) A GG All-in or Fold hand the server
-                // still serves (uploaded before the split, or on the web)
-                // stays out of `hands`: the AoF tracker is local only.
+                // (Store version 36) A GG All-in or Fold hand the server
+                // still serves among the normal hands (an older server, or
+                // one not moved yet) goes to the AoF tables, as one pulled
+                // from `aof_hands` does - never to `hands`.
                 if crate::aof::is_aof_key(&hand.hand_key) {
-                    outcome.present += 1;
+                    let stored = match pulled_aof(hand) {
+                        Ok(aof) => crate::aof::insert(tx, &aof, None, at_ms, Arrival::Pulled)?,
+                        Err(error) => {
+                            log::warn!("pull: AoF hand {}: {error}; not stored", hand.hand_key);
+                            false
+                        }
+                    };
+                    if stored {
+                        outcome.aof_inserted += 1;
+                    } else {
+                        outcome.present += 1;
+                    }
                     continue;
                 }
                 match owed

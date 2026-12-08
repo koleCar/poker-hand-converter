@@ -843,6 +843,120 @@ export type Database = {
           },
         ]
       }
+      aof_fortune: {
+        Row: {
+          amount: number
+          created_at: number
+          currency: string
+          deleted: boolean
+          id: string
+          note: string | null
+          owner_id: string
+          seq: number
+          stake: string
+          synced_at: string
+          updated_at: number
+          won_at: number
+        }
+        Insert: {
+          amount: number
+          created_at: number
+          currency: string
+          deleted?: boolean
+          id: string
+          note?: string | null
+          owner_id: string
+          seq?: number
+          stake: string
+          synced_at?: string
+          updated_at: number
+          won_at: number
+        }
+        Update: {
+          amount?: number
+          created_at?: number
+          currency?: string
+          deleted?: boolean
+          id?: string
+          note?: string | null
+          owner_id?: string
+          seq?: number
+          stake?: string
+          synced_at?: string
+          updated_at?: number
+          won_at?: number
+        }
+        Relationships: []
+      }
+      aof_hands: {
+        Row: {
+          big_blind: number | null
+          created_at: string
+          currency: string | null
+          currency_minor_units: number | null
+          hand_key: string
+          max_seats: number | null
+          origin: Database["public"]["Enums"]["hand_origin"]
+          owner_id: string
+          parser_version: string | null
+          phf: Json | null
+          played_at: string | null
+          player_count: number | null
+          schema_version: string
+          seq: number
+          site: string
+          site_hand_id: string | null
+          small_blind: number | null
+          source_filename: string | null
+          source_text: string | null
+          standard_text: string | null
+        }
+        Insert: {
+          big_blind?: number | null
+          created_at?: string
+          currency?: string | null
+          currency_minor_units?: number | null
+          hand_key: string
+          max_seats?: number | null
+          origin?: Database["public"]["Enums"]["hand_origin"]
+          owner_id: string
+          parser_version?: string | null
+          phf?: Json | null
+          played_at?: string | null
+          player_count?: number | null
+          schema_version?: string
+          seq?: never
+          site: string
+          site_hand_id?: string | null
+          small_blind?: number | null
+          source_filename?: string | null
+          source_text?: string | null
+          standard_text?: string | null
+        }
+        Update: {
+          big_blind?: number | null
+          created_at?: string
+          currency?: string | null
+          currency_minor_units?: number | null
+          hand_key?: string
+          max_seats?: number | null
+          origin?: Database["public"]["Enums"]["hand_origin"]
+          owner_id?: string
+          parser_version?: string | null
+          phf?: Json | null
+          played_at?: string | null
+          player_count?: number | null
+          schema_version?: string
+          seq?: never
+          site?: string
+          site_hand_id?: string | null
+          small_blind?: number | null
+          source_filename?: string | null
+          source_text?: string | null
+          standard_text?: string | null
+        }
+        Relationships: []
+      }
       aof_tables: {
         Row: {
           data: Json
@@ -5644,6 +5758,56 @@ export type Database = {
           valid_until: string
         }[]
       }
+      aof_fortune_since: {
+        Args: { p_after_at?: string; p_after_seq?: number; p_limit?: number }
+        Returns: {
+          amount: number
+          created_at: number
+          currency: string
+          deleted: boolean
+          id: string
+          note: string
+          seq: number
+          stake: string
+          synced_at: string
+          updated_at: number
+          won_at: number
+        }[]
+      }
+      aof_hands_get: {
+        Args: { p_keys: string[] }
+        Returns: {
+          created_at: string
+          hand_key: string
+          parser_version: string
+          phf: Json
+          seq: number
+          site: string
+          source_filename: string
+          source_text: string
+          standard_text: string
+        }[]
+      }
+      aof_hands_move: {
+        Args: { p_limit?: number; p_owner?: string }
+        Returns: Json
+      }
+      aof_hands_put: {
+        Args: {
+          p_origin?: Database["public"]["Enums"]["hand_origin"]
+          p_rows: Json
+        }
+        Returns: Json
+      }
+      aof_hands_since: {
+        Args: { p_after_seq?: number; p_limit?: number }
+        Returns: {
+          created_at: string
+          hand_key: string
+          seq: number
+        }[]
+      }
+      aof_key_of: { Args: { p_key: string }; Returns: string }
       begin_account_deletion: { Args: { p_confirm: string }; Returns: Json }
       billing_account: {
         Args: { p_owner: string }
@@ -5796,6 +5960,7 @@ export type Database = {
         Returns: Json
       }
       delete_all_hands: { Args: { p_confirm: string }; Returns: Json }
+      delete_aof_hands_by_key: { Args: { p_keys: string[] }; Returns: Json }
       delete_comment: {
         Args: { p_post_public_id: string; p_seq: number }
         Returns: boolean
@@ -6624,6 +6789,7 @@ export type Database = {
         Returns: Json
       }
       purge_account_deletions: { Args: never; Returns: number }
+      put_aof_fortune: { Args: { p_rows: Json }; Returns: Json }
       put_hand_annotations: { Args: { p_rows: Json }; Returns: Json }
       put_hud_layouts: { Args: { p_rows: Json }; Returns: Json }
       put_saved_filters: { Args: { p_rows: Json }; Returns: Json }

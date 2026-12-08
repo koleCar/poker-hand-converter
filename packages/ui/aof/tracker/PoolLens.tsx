@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * (AoF tracker AT7) The Pool lens (design AT-B): how often the opponents jam
  * or call at each spot against our table's share, with its 95% interval
@@ -5,18 +7,19 @@
  * in the pool, the modelled range under ours on the 13x13, and the hands
  * shown down that our table never plays there (they open in the replayer).
  */
-import { CLASS_NAMES } from "@rail/ui/charts/model";
+import { CLASS_NAMES } from "../../charts/model";
 
-import { useT } from "../../i18n";
-import type { AofAdjust, AofPool } from "../../lib/ipc";
-import styles from "./Aof.module.css";
+import type { AofTrackerStrings } from "../../i18n";
+import { useTrackerStrings } from "./strings";
+import type { AofAdjust, AofPool } from "./types";
+import styles from "./tracker.module.css";
 import { fixed, NONE, pct, points, signed, tone } from "./format";
 import { Grid, PAINT, splitBar, type LegendItem } from "./Grid";
 import { TONE, type ChipView } from "./Matrix";
 import { FEW, markDigits, poolOrder, poolSpotView, type PoolSpotView } from "./model";
 import { orderedSpots, spotParts, verbOf, type TableSize } from "./spots";
 
-type Strings = ReturnType<typeof useT>["aof"];
+type Strings = AofTrackerStrings;
 
 /** The pool chip: the pool's share and ours, the gap in points, the sample. */
 export function poolChip(t: Strings, view: PoolSpotView | undefined): ChipView {
@@ -60,7 +63,7 @@ interface LeftProps {
 
 /** Left, under the matrix: the spot's figures (not in All spots), and the opponents. */
 export function PoolLeft({ pool, views, spot, size, all }: LeftProps) {
-  const t = useT().aof;
+  const t = useTrackerStrings();
   const view = views.get(spot);
   const parts = spotParts(spot, size);
   const verb = verbOf(spot);
@@ -180,7 +183,7 @@ interface RightProps {
 
 /** Right: the spot's 13x13 and the hands shown down, or every spot's figures. */
 export function PoolRight({ views, adjust, spot, size, all, onSpot, onReplay }: RightProps) {
-  const t = useT().aof;
+  const t = useTrackerStrings();
   if (all) {
     const rows = poolOrder(orderedSpots(size).map((id) => views.get(id)).filter((v): v is PoolSpotView => v !== undefined));
     const marked = rows.filter((r) => r.mark).length;

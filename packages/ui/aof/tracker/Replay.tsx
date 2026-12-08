@@ -1,37 +1,39 @@
+"use client";
+
 /**
  * (AoF tracker AT7) An AoF hand in the shared replayer, over the screen: AF
  * hands live in `aof_hands`, never in Hands, so the hand comes from
- * `aof_hand` (admins only) and the replayer is drawn alone — no tags, notes,
+ * the source (`aof_hand` in the app, `aof_hands` on the web) and the replayer is drawn alone — no tags, notes,
  * share or delete, which belong to Hands' own hands. Up and Down step
  * through the list the hand was opened from; Escape closes.
  */
-import type { PhfHand } from "@rail/ui/model/phf";
-import { ReplayViewer } from "@rail/ui/replayer/ReplayViewer";
+import type { PhfHand } from "../../model/phf";
+import { ReplayViewer } from "../../replayer/ReplayViewer";
 import { useEffect, useRef, useState } from "react";
 
-import { StateMessage } from "../../components/StateMessage";
-import { useT } from "../../i18n";
-import { errorText, ipc } from "../../lib/ipc";
-import { hiddenDuringPlay } from "../../lib/duringPlay";
-import { useTablesOpen } from "../../lib/useTablesOpen";
-import styles from "./Aof.module.css";
+import { StateMessage } from "./State";
+import { useTrackerStrings } from "./strings";
+import { errorText, type AofTrackerSource } from "./source";
+import styles from "./tracker.module.css";
 
 type HandLoad = { key: string; state: "ready"; hand: PhfHand } | { key: string; state: "missing" } | { key: string; state: "failed"; reason: string };
 
 interface ReplayProps {
+  source: AofTrackerSource;
+  /** Pot odds on the replayer (the app hides them while a poker table is open). */
+  potOdds: boolean;
   hands: readonly string[];
   at: number;
   onAt: (at: number) => void;
   onClose: () => void;
 }
 
-export function Replay({ hands, at, onAt, onClose }: ReplayProps) {
-  const all = useT().aof;
+export function Replay({ source, potOdds, hands, at, onAt, onClose }: ReplayProps) {
+  const all = useTrackerStrings();
   const t = all.replay;
   const ref = useRef<HTMLDialogElement>(null);
   const key = hands[at] ?? "";
   const [load, setLoad] = useState<HandLoad | null>(null);
-  const noPotOdds = hiddenDuringPlay("potOdds", useTablesOpen());
 
   useEffect(() => {
     const dialog = ref.current;
@@ -41,10 +43,11 @@ export function Replay({ hands, at, onAt, onClose }: ReplayProps) {
 
   useEffect(() => {
     let live = true;
-    ipc.aofHand(key).then(
-      (json) => {
+    source.hand(key).then(
+      (hand) => {
         if (!live) return;
-        setLoad(json === null ? { key, state: "missing" } : { key, state: "ready", hand: JSON.parse(json) as PhfHand });
+        if (hand === null) setLoad({ key, state: "missing" });
+        else setLoad({ key, state: "ready", hand: typeof hand === "string" ? (JSON.parse(hand) as PhfHand) : hand });
       },
       (error: unknown) => {
         if (live) setLoad({ key, state: "failed", reason: errorText(error) });
@@ -53,7 +56,7 @@ export function Replay({ hands, at, onAt, onClose }: ReplayProps) {
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [source, key]);
 
   const step = (delta: number) => {
     const next = at + delta;
@@ -87,7 +90,7 @@ export function Replay({ hands, at, onAt, onClose }: ReplayProps) {
             hand={current.hand}
             onClose={onClose}
             urlSync={false}
-            potOdds={!noPotOdds}
+            potOdds={potOdds}
             headerExtra={
               hands.length > 1 ? (
                 <span className={styles.replayNav}>

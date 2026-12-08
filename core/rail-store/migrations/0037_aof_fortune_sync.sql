@@ -1,0 +1,22 @@
+-- rail-store schema, version 37 (2026-12-07, docs/AOF-SYNC.md S4): the
+-- Fortune wins entered by hand (`aof_fortune`) sync two ways with the
+-- account (`supabase/migrations/20271207100000_aof_fortune.sql`), so the
+-- web's All-in or Fold section counts the same wins. Built like the saved
+-- filters (version 33):
+--
+-- - `uuid`: the win's id on the server (a v4 uuid, made here or there);
+--   `id` stays the local id.
+-- - `updated_at` (ms, this computer's clock; the server compares it): last
+--   writer wins. A local write stamps `max(now, updated_at + 1)`.
+-- - `dirty`: 1 written here since the last sync, 2 refused by the server
+--   (parked until "Sync now"), 0 in step. A pulled row is written clean.
+-- - `deleted`: a tombstone, kept until the push has sent it. **Every reader
+--   filters `deleted = 0`.**
+--
+-- The migration's Rust step adds the columns only when missing (the tests
+-- step older stores back by version and run this one again), gives every
+-- win kept before it a uuid and `updated_at = created_at`, and leaves it
+-- dirty, so the first sync uploads it (`aof::add_fortune_sync_columns`).
+-- The pull's cursor is a `kv` row per account (`sync.aof_fortune.<user>`).
+
+SELECT 1;

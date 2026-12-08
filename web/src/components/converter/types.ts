@@ -48,6 +48,8 @@ export interface SaveState {
   status: "idle" | "saving" | "done" | "error";
   inserted: number;
   duplicates: number;
+  /** (AoF S3) New GG All-in or Fold hands, stored apart from the library. */
+  aof: number;
   /** Hands handed to `saveHands`, for the progress bar. */
   total: number;
   done: number;
@@ -58,6 +60,7 @@ export const IDLE_SAVE: SaveState = {
   status: "idle",
   inserted: 0,
   duplicates: 0,
+  aof: 0,
   total: 0,
   done: 0,
   errors: [],

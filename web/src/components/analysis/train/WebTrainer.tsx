@@ -18,7 +18,7 @@ import { preflopChartSet } from "../../../lib/chartSet";
 import { fetchHandAnalysis, getHand, isDatabaseConfigured } from "../../../lib/db";
 import { fetchLeaks } from "../../../lib/db/analysisLeaks";
 import { recordTrainerResults } from "../../../lib/db/training";
-import { accountSessionStore } from "../../../lib/db/trainerSessions";
+import { accountSessionDirectory } from "../../../lib/db/trainerSessions";
 import { useAuth } from "../../../lib/auth";
 import { useDict } from "../../../lib/i18n/client";
 import { conceptsForDecision } from "../../../lib/learn/links";
@@ -38,7 +38,7 @@ import {
 import type { GradedAnswer, TrainerSpot } from "../../../lib/training";
 import { focusAreas } from "../../../lib/training/plan";
 import { TrainerHostProvider, type FocusState, type TrainerHost } from "../../trainer/host";
-import { localSessionStore, type SessionStore } from "../../trainer/sessions";
+import { localSessionStore, syncedSessionStore, type SessionStore } from "../../trainer/sessions";
 import { initialSettings } from "./trainerQuery";
 import { analyticsLink, planLink } from "../../trainer/analytics";
 import { Trainer } from "../../trainer/Trainer";
@@ -78,8 +78,8 @@ export function WebTrainer({ query }: { query: Record<string, string | string[] 
   const [analytics] = useState(() => analyticsLink(query, initial.set));
   // Analytics' plan (`from=plan&p=…`, Overview's "Practise the plan ▸"): its spots one after another.
   const [plan] = useState(() => planLink(query, initial.set));
-  // Sessions live in the account; without a database (a local build), in this browser.
-  const sessions = useMemo<SessionStore>(() => (isDatabaseConfigured ? accountSessionStore() : localSessionStore()), []);
+  // Sessions' names and settings live in the account and their answers in this browser; without a database (a local build), all in this browser.
+  const sessions = useMemo<SessionStore>(() => (isDatabaseConfigured ? syncedSessionStore(accountSessionDirectory()) : localSessionStore()), []);
 
   // One kind of game's leaks: wait for the kind before reading them.
   const kinds = useAnalysisKind(null, signedIn);

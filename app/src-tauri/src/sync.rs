@@ -127,6 +127,12 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>, slot: &SyncSlot) {
         worker.on_hand_marks(move || {
             let _ = handle.emit(crate::watch::CHANGED_EVENT, ());
         });
+        // (AoF sync S2) A pull brought (or deleted) All-in or Fold hands:
+        // the All-in or Fold section reads its data again.
+        let handle = app.clone();
+        worker.on_aof_hands(move || {
+            let _ = handle.emit(crate::aof::CHANGED_EVENT, ());
+        });
     }
     app.manage(SyncState { worker, dirty });
     refresh_tray(app);

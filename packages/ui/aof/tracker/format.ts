@@ -5,7 +5,7 @@
  * coloured by their sign; shares are percentages; rates are bb/100. Pure, so
  * the tests run it (`tests/test/appAof.test.ts`).
  */
-import { liveNumberFormat, type LiveNumberFormat } from "../../i18n/format";
+import { liveNumberFormat, type LiveNumberFormat } from "./live";
 
 const SIGNED = new Map<number, LiveNumberFormat>();
 const FIXED = new Map<number, LiveNumberFormat>();

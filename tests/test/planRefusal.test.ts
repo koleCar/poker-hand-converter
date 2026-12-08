@@ -163,6 +163,7 @@ function batch(key: string, ids: string[], index = 0): StreamBatch {
 function cappedServer(cap: number | null, already: string[] = [], daily: { cap: number; savedToday: number } | null = null) {
   const stored = new Set(already.map((id) => `weplay:${id}`));
   const calls: number[] = [];
+  const aofCalls: number[] = [];
   let limit = cap;
   const api: UploadApi = {
     userId: async () => "user-1",
@@ -201,9 +202,20 @@ function cappedServer(cap: number | null, already: string[] = [], daily: { cap: 
       }
       return report;
     },
+    // (AoF S3) `aof_hands_put`: under no cap (it counts `hands` only).
+    aofPut: async (rows: IngestRow[]) => {
+      aofCalls.push(rows.length);
+      return {
+        received: rows.length,
+        inserted: rows.length,
+        duplicates: 0,
+        rejected: 0,
+        rows: rows.map((row) => ({ handKey: row.hand_key, status: "inserted" as const })),
+      };
+    },
     recordFailures: async () => ({ created: 0, updated: 0 }),
   };
-  return { api, stored, calls, upgrade: () => (limit = null) };
+  return { api, stored, calls, aofCalls, upgrade: () => (limit = null) };
 }
 
 function saverOn(api: UploadApi, initialRoom: number | null = null) {
@@ -272,6 +284,18 @@ describe("the bulk save at the Free cap", () => {
     expect(done.state).toBe("done");
     expect([done.inserted, done.duplicates]).toEqual([0, 10]);
     expect(done.trimmed).toBe(false);
+  });
+
+  it("a full library still takes an All-in or Fold file: AoF hands are under no cap (AoF S3)", async () => {
+    const server = cappedServer(10, ids("new", 10));
+    const saver = saverOn(server.api, 0);
+    const aof = ["AF1", "AF2", "AF3"].map((id) => ({ ...hand(id), meta: { ...hand(id).meta, siteId: "ggpoker" } }) as PhfHand);
+    saver.addBatch({ ...batch("k1", []), hands: aof, done: 3, total: 3 });
+    saver.close();
+    const done = await saver.idle();
+    expect(done).toMatchObject({ state: "done", aof: 3, inserted: 0, refused: 0, trimmed: false, cap: null });
+    expect(server.aofCalls).toEqual([3]);
+    expect(server.calls).toEqual([]);
   });
 
   it("room left after duplicates: the trimmed calls go on until it is spent", async () => {

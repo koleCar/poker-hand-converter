@@ -1,7 +1,8 @@
 /**
  * Settings, RNG (the owner's briefs of 2026-11-16 and 2026-11-17): the
  * RNG box (`src-tauri/src/rng_box.rs`) - a number from 1 to 100 while a
- * session is live. Its switch, then (while on) its look and place: lock,
+ * poker table is open. Its switch and (#452) "Show without a table" (a
+ * standalone RNG, `always`), then (while on) its look and place: lock,
  * "Reposition" (the middle of the screen, unlocked, to be dragged where
  * the user wants it), the box's size, the number's size, background and
  * number colours. Everything is `RngSettings`, stored and synced as
@@ -103,6 +104,7 @@ export function Rng({ panel = false }: { panel?: boolean }) {
   const t = useT().settings;
   const ids = {
     show: useId(),
+    always: useId(),
     lock: useId(),
     width: useId(),
     number: useId(),
@@ -209,6 +211,12 @@ export function Rng({ panel = false }: { panel?: boolean }) {
               onChange={(on) => change({ enabled: on })}
             />
           </div>
+          {rng?.enabled && (
+            <div className={`${styles.row} ${styles.rowWide}`} title={t.rng.alwaysHint}>
+              <label htmlFor={ids.always}>{t.rng.always}</label>
+              <Toggle id={ids.always} checked={rng.always ?? false} onChange={(on) => change({ always: on })} />
+            </div>
+          )}
         </div>
       )}
       {rng && (rng.enabled || panel) && (

@@ -243,7 +243,9 @@ fn place(&mut self, id: WindowId, want: Rect) -> Result<Rect, PlatformError>; //
 > monitor's top-right corner, showing one number from 1 to 100, shown
 > while the RNG switch (now in Settings) is on and a session is live (the
 > hero's newest hand within the 30-minute session gap) or the HUD has a
-> table open. A click shows a new number; so does the "Roll the RNG"
+> table open. Since 2026-12-07 (#452) it shows only while the HUD sees a
+> table (the session rule stays only where no HUD runs), or always with
+> "Show without a table". A click shows a new number; so does the "Roll the RNG"
 > hotkey. `app/src-tauri/src/rng_box.rs`. The per-table overlay described
 > below was removed from the HUD the same day (its messages, widget,
 > permit and stored positions); this section is history.

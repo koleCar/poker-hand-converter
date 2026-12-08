@@ -4,6 +4,7 @@
  * table size, whether the older ones have left Hands, the table sets and
  * rewards summaries with "Fetch now".
  */
+import styles from "@rail/ui/aof/tracker/tracker.module.css";
 import { Dialog } from "@rail/ui/dialog/Dialog";
 import { useState } from "react";
 
@@ -11,7 +12,6 @@ import { useT } from "../../i18n";
 import { liveDateFormat, liveNumberFormat } from "../../i18n/format";
 import { errorText, ipc, type AofDownload, type AofStatus } from "../../lib/ipc";
 import settings from "../settings/Settings.module.css";
-import styles from "./Aof.module.css";
 
 const DAY = liveDateFormat({ dateStyle: "medium" });
 const DAY_TIME = liveDateFormat({ dateStyle: "medium", timeStyle: "short" });

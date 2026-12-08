@@ -49,6 +49,7 @@ import { replayerEn } from "./ns/replayer.en";
 import { statsEn } from "./ns/stats.en";
 import { solverEn } from "./ns/solver.en";
 import { trainerEn } from "./ns/trainer.en";
+import { aofWebEn } from "./ns/aofWeb.en";
 import { adminEn } from "./ns/admin.en";
 
 export const en = {
@@ -56,6 +57,7 @@ export const en = {
   stats: statsEn,
   solver: solverEn,
   trainer: trainerEn,
+  aofWeb: aofWebEn,
   admin: adminEn,
   analysis: analysisEn,
   learn: learnEn,
@@ -134,6 +136,10 @@ export const en = {
       description:
         "Practise preflop and river spots against the same reference your hands are graded by, and drill your own Mistakes until they are right.",
     },
+    aof: {
+      title: "All-in or Fold | Rail",
+      description: "GG All-in or Fold: the equilibrium tables, the pool you play against, how to adjust, and your own play.",
+    },
     trainerPlan: {
       title: "Study plan — what to work on this week | Rail",
       description:
@@ -198,6 +204,8 @@ export const en = {
     solver: "Solver",
     /** The desktop app's word (`app/src/i18n/en.ts` nav.trainer). */
     trainer: "Trainer",
+    /** The desktop app's section (`app/src/i18n/en.ts` screens.aof.title). */
+    aof: "All-in or Fold",
     /** The phone's bottom tab bar: one short word under each icon. */
     short: {
       forum: "Forum",
@@ -208,6 +216,7 @@ export const en = {
       analysis: "Analysis",
       solver: "Solver",
       trainer: "Trainer",
+      aof: "AoF",
       download: "App",
     } as Record<string, string>,
     /** The More sheet's entry for /download on a phone: a showcase, not a download. */
