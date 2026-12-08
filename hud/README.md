@@ -163,7 +163,8 @@ inside a table.
 
 T4 drew a random number over each table. Since 2026-11-16 the RNG is the
 app's own small window in the primary monitor's top-right corner
-(`app/src-tauri/src/rng_box.rs`), shown while a session is live; the HUD
+(`app/src-tauri/src/rng_box.rs`), shown while the HUD sees a poker table
+(or always, with Settings' "Show without a table"); the HUD
 draws no RNG, takes no RNG settings and has no RNG messages.
 
 ### Room restrictions

@@ -83,6 +83,19 @@
 //! go again on "Sync now" (and so at every start). When a pull changed
 //! something here, [`SyncWorker::on_hand_marks`]' hook runs. Its own backoff,
 //! as the HUD's.
+//!
+//! **All-in or Fold hands** (docs/AOF-SYNC.md S2): kept apart from `hands`
+//! here and on the server (`public.aof_hands`). Every pass sends the local
+//! `aof_outbox` with `aof_hands_put` after the hands (no folder; not held by
+//! the plan's caps, which count `hands` only), the answers recorded as the
+//! outbox's are and a failure handled as theirs - but a refused call holds
+//! back only the AoF part (a server without the call yet). Every pull then
+//! reads the account's AoF keys after the `seq` cursor (`aof_hands_since`,
+//! `kv` `sync.aof_pull.<user>`), fetches the missing ones
+//! (`aof_hands_get`) and stores them in the AoF tables as a file's are, so
+//! their decisions are the same. An AF key that the normal pull still meets
+//! goes there too. When AoF hands came or went, [`SyncWorker::on_aof_hands`]'
+//! hook runs.
 
 use std::collections::VecDeque;
 use std::future::Future;
@@ -92,7 +105,8 @@ use std::time::Duration;
 
 use rail_store::sync::OWNER_KEY;
 use rail_store::{
-    FilterRow, MarkRow, MarkSent, OutboxEntry, PreparedHand, Reader, Rejection, WriterHandle,
+    AofRejection, FilterRow, MarkRow, MarkSent, OutboxEntry, PreparedAof, PreparedHand, Reader,
+    Rejection, WriterHandle,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
@@ -395,6 +409,11 @@ pub struct SyncStatus {
     /// (Hand deletion) Hands the account's server copy still has to delete
     /// for a "delete every hand" asked here: `Some` while it runs.
     pub deleting: Option<u64>,
+    /// (AoF sync S2) All-in or Fold hands waiting to be sent
+    /// (`aof_outbox`; not in `outbox`), and those pulled since the app
+    /// started (not in `pulled`).
+    pub aof_outbox: u64,
+    pub aof_pulled: u64,
 }
 
 impl Default for SyncStatus {
@@ -417,6 +436,8 @@ impl Default for SyncStatus {
             cap_now: None,
             tables_open: false,
             deleting: None,
+            aof_outbox: 0,
+            aof_pulled: 0,
         }
     }
 }
@@ -493,6 +514,23 @@ struct Shared {
     on_hud: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     /// (S1) Called when a pull changed tags, notes or saved filters here.
     on_marks: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// (AoF sync S2) Called when a pull stored or deleted All-in or Fold
+    /// hands here.
+    on_aof: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+}
+
+impl Shared {
+    /// (AoF sync S2) Run the AoF hook, if any.
+    fn aof_changed(&self) {
+        let hook = self
+            .on_aof
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
 }
 
 impl Shared {
@@ -568,6 +606,7 @@ impl SyncWorker {
             on_change,
             on_hud: Mutex::new(None),
             on_marks: Mutex::new(None),
+            on_aof: Mutex::new(None),
         });
         let store = Arc::new(store);
         let task = SyncTask {
@@ -585,6 +624,8 @@ impl SyncWorker {
             pull_failures: 0,
             deletions_at: None,
             deletion_failures: 0,
+            aof_at: None,
+            aof_failures: 0,
             hud_at: None,
             hud_failures: 0,
             hud_pull_at: None,
@@ -623,6 +664,16 @@ impl SyncWorker {
         *self
             .shared
             .on_hud
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(hook));
+    }
+
+    /// (AoF sync S2) Run `hook` whenever a pull stored or deleted All-in or
+    /// Fold hands here (another computer's, or the web's).
+    pub fn on_aof_hands(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self
+            .shared
+            .on_aof
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(hook));
     }
@@ -791,6 +842,11 @@ pub struct SyncTask<A> {
     /// (the rest of the pass goes on), and how many in a row.
     deletions_at: Option<Instant>,
     deletion_failures: u32,
+    /// (AoF sync S2) Sending the All-in or Fold hands waits until then
+    /// after a refused call (a server without `aof_hands_put` yet), and how
+    /// many in a row.
+    aof_at: Option<Instant>,
+    aof_failures: u32,
     pacer: Pacer,
     meter: Meter,
 }
@@ -924,6 +980,7 @@ impl<A: SyncAccount> SyncTask<A> {
                         status.sent = 0;
                     }
                     status.outbox = counts.outbox;
+                    status.aof_outbox = counts.aof_outbox;
                     status.live = counts.live;
                     status.retrying = counts.retrying;
                     status.total = status.sent + counts.outbox;
@@ -977,6 +1034,7 @@ impl<A: SyncAccount> SyncTask<A> {
         if self.shared.now.swap(false, Ordering::SeqCst) {
             self.retry_at = None;
             self.pull_at = None;
+            self.aof_at = None;
             // (S1) The rows the server refused go once more (a cap may have
             // room again, a newer server may take them).
             self.marks_at = None;
@@ -1058,6 +1116,11 @@ impl<A: SyncAccount> SyncTask<A> {
                 return halt;
             }
         }
+        // (AoF sync S2) The All-in or Fold hands: no folder, not counted
+        // against the plan's caps (the server counts `hands` only).
+        if let Some(halt) = self.push_aof(&user).await {
+            return halt;
+        }
         let pull_due = self.pull_at.is_none_or(|at| at <= Instant::now());
         if pull_due {
             self.pull(&user).await;
@@ -1077,10 +1140,16 @@ impl<A: SyncAccount> SyncTask<A> {
         {
             return Halt::Until(self.retry_at.unwrap_or_else(|| self.idle()));
         }
+        // AoF hands held back (a server without their call) are not "syncing".
+        let aof_waiting = if self.aof_at.is_some_and(|at| at > Instant::now()) {
+            0
+        } else {
+            self.status().aof_outbox
+        };
         self.set_phase(match self.room_now(&user) {
-            _ if outbox == 0 => SyncPhase::UpToDate,
-            Err(held) => held,
-            Ok(_) => SyncPhase::Syncing,
+            _ if outbox == 0 && aof_waiting == 0 => SyncPhase::UpToDate,
+            Err(held) if outbox > 0 => held,
+            _ => SyncPhase::Syncing,
         });
         let mut next = self.idle();
         if let Some(pull_at) = self.pull_at {
@@ -1473,6 +1542,168 @@ impl<A: SyncAccount> SyncTask<A> {
         .await?;
         self.shared.update(|status| status.sent += done);
         Ok(())
+    }
+
+    /// (AoF sync S2) Send the All-in or Fold hands due now with
+    /// `aof_hands_put`, batch after batch, until none is due. `Some`: stop
+    /// the pass. The answers are recorded as for the normal outbox (stored:
+    /// out and marked synced; refused: kept with the reason); a failure is
+    /// handled as the normal outbox's ([`SyncTask::on_aof_error`]).
+    async fn push_aof(&mut self, user: &SyncUser) -> Option<Halt> {
+        if self.aof_at.is_some_and(|at| at > Instant::now()) {
+            return None;
+        }
+        loop {
+            if self.halted() || self.account.user().as_ref() != Some(user) {
+                return Some(Halt::Again);
+            }
+            let (now, limit) = (now_ms(), self.config.batch_hands);
+            let rows =
+                match blocking(&self.store, move |s| s.reader.aof_outbox_next(now, limit)).await {
+                    Ok(rows) => rows,
+                    Err(error) => return Some(self.fail(format!("the local store: {error}"))),
+                };
+            if rows.is_empty() {
+                return None;
+            }
+            let mut sendable = Vec::with_capacity(rows.len());
+            let mut unsendable = Vec::new();
+            for entry in &rows {
+                match IngestRow::new(&entry.hand_key, &entry.phf) {
+                    Ok(row) => sendable.push(row),
+                    Err(error) => {
+                        log::warn!("sync: a stored AoF hand cannot be sent: {error}");
+                        unsendable.push(AofRejection {
+                            hand_key: entry.hand_key.clone(),
+                            reason: match error {
+                                RowError::Unreadable => "unreadable".to_owned(),
+                                RowError::TooLarge(_) => "too-large".to_owned(),
+                            },
+                            field: None,
+                        });
+                    }
+                }
+            }
+            if !unsendable.is_empty() {
+                let at = now_ms();
+                if let Err(error) = blocking(&self.store, move |s| {
+                    s.writer()?.aof_outbox_reject(unsendable, at)
+                })
+                .await
+                {
+                    return Some(self.fail(format!("the local store: {error}")));
+                }
+            }
+            for batch in Batch::split(sendable) {
+                let result = self
+                    .client
+                    .aof_hands_put_as(
+                        &AsUser {
+                            account: &self.account,
+                            user_id: &user.user_id,
+                        },
+                        &batch,
+                    )
+                    .await;
+                match result {
+                    Ok(report) => {
+                        if let Err(error) = self.record_aof(report).await {
+                            return Some(self.fail(format!("the local store: {error}")));
+                        }
+                        self.failures = 0;
+                        self.aof_failures = 0;
+                        self.retry_at = None;
+                        self.shared
+                            .update(|status| status.last_sync_at = Some(now_ms()));
+                    }
+                    Err(error) => {
+                        let keys = batch.hand_keys().map(str::to_owned).collect();
+                        return self.on_aof_error(error, keys).await;
+                    }
+                }
+            }
+            self.refresh_counts().await;
+        }
+    }
+
+    /// (AoF sync S2) The server's answer for a batch of AoF hands.
+    async fn record_aof(&mut self, report: IngestReport) -> rail_store::Result<()> {
+        let stored: Vec<String> = report.stored_keys().map(str::to_owned).collect();
+        let refused: Vec<AofRejection> = report
+            .rejections()
+            .map(|row| {
+                let (reason, field) = match &row.status {
+                    RowStatus::Rejected { reason, field } => (reason.clone(), field.clone()),
+                    _ => (RejectReason::Other("unknown".into()), None),
+                };
+                AofRejection {
+                    hand_key: row.hand_key.clone(),
+                    reason: reason.code().to_owned(),
+                    field,
+                }
+            })
+            .collect();
+        if !refused.is_empty() {
+            log::warn!("sync: the server refused {} AoF hands", refused.len());
+        }
+        if report.inserted > 0 {
+            log::info!("sync: {} AoF hands sent", report.inserted);
+        }
+        let at = now_ms();
+        blocking(&self.store, move |s| {
+            let writer = s.writer()?;
+            writer.aof_outbox_mark_sent(stored, at)?;
+            if !refused.is_empty() {
+                writer.aof_outbox_reject(refused, at)?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// (AoF sync S2) An `aof_hands_put` call failed. As for the normal
+    /// outbox: offline, the batch's hands count an attempt and the worker
+    /// backs off; a refused call (a bug, or a server without the call yet)
+    /// keeps its hands an hour and holds the AoF part back (the rest of the
+    /// pass goes on); the session's and the plan's troubles stop the pass
+    /// ([`SyncTask::on_error`]).
+    async fn on_aof_error(&mut self, error: IngestError, keys: Vec<String>) -> Option<Halt> {
+        match error {
+            IngestError::Transient(why) => {
+                let halt = self.offline(why.clone());
+                let next = self.retry_at.map_or_else(now_ms, wall_ms);
+                if let Err(error) = blocking(&self.store, move |s| {
+                    s.writer()?
+                        .aof_outbox_mark_failed(keys, &format!("offline: {why}"), next)
+                })
+                .await
+                {
+                    log::warn!("sync: recording a failed AoF send: {error}");
+                }
+                Some(halt)
+            }
+            IngestError::Refused { status, code } => {
+                log::error!("sync: the server refused an AoF call ({status} {code})");
+                self.aof_failures = self.aof_failures.saturating_add(1);
+                let wait = backoff(
+                    self.config.backoff_max,
+                    Duration::from_secs(24 * 60 * 60),
+                    self.aof_failures,
+                );
+                self.aof_at = Some(Instant::now() + wait);
+                let next = now_ms() + 60 * 60 * 1000;
+                let reason = format!("refused: {status} {code}");
+                match blocking(&self.store, move |s| {
+                    s.writer()?.aof_outbox_mark_failed(keys, &reason, next)
+                })
+                .await
+                {
+                    Ok(()) => None,
+                    Err(error) => Some(self.fail(format!("the local store: {error}"))),
+                }
+            }
+            other => Some(self.on_error(other, Vec::new()).await),
+        }
     }
 
     /// The server cannot be reached: back off, say so calmly.
@@ -2287,22 +2518,33 @@ impl<A: SyncAccount> SyncTask<A> {
                     let value = serde_json::to_string(&here).unwrap_or_default();
                     let (key, batch, at) =
                         (cursor_key.clone(), std::mem::take(&mut keys), now_ms());
-                    let applied = blocking(&self.store, move |s| {
+                    let (applied, aof) = blocking(&self.store, move |s| {
                         let writer = s.writer()?;
                         let cursor = Some((key, value));
                         Ok(match wipe {
                             // The keys before it first, the cursor with the
                             // wipe: a crash between applies the keys again.
                             Some(before) => {
-                                writer.apply_server_deletions(batch, None, at)?.deleted
-                                    + writer.apply_server_wipe(before, cursor, at)?.deleted
+                                let keys = writer.apply_server_deletions(batch, None, at)?;
+                                let all = writer.apply_server_wipe(before, cursor, at)?;
+                                (
+                                    keys.deleted + all.deleted,
+                                    keys.aof_deleted + all.aof_deleted,
+                                )
                             }
-                            None => writer.apply_server_deletions(batch, cursor, at)?.deleted,
+                            None => {
+                                let keys = writer.apply_server_deletions(batch, cursor, at)?;
+                                (keys.deleted, keys.aof_deleted)
+                            }
                         })
                     })
                     .await
                     .map_err(store_error)?;
                     deleted += applied;
+                    if aof > 0 {
+                        log::info!("sync: {aof} AoF hands deleted elsewhere, deleted here too");
+                        self.shared.aof_changed();
+                    }
                 }
                 cursor = Some(here);
             }
@@ -2324,7 +2566,17 @@ impl<A: SyncAccount> SyncTask<A> {
         if let Err(error) = self.pull_tombstones(user).await {
             log::info!("sync: deletions made elsewhere: {error}");
         }
-        let pulled = self.pull_pages(user).await;
+        let mut pulled = self.pull_pages(user).await;
+        // (AoF sync S2) Then the account's All-in or Fold hands. Only the
+        // plan's refusal stops the pull; anything else (offline, a server
+        // without the calls yet) waits for the next pull.
+        if pulled.is_ok() {
+            match self.pull_aof(user).await {
+                Ok(()) => {}
+                Err(error @ IngestError::PlanRequired { .. }) => pulled = Err(error),
+                Err(error) => log::info!("sync: pull of AoF hands: {error}"),
+            }
+        }
         match pulled {
             Ok(()) => {
                 self.pull_failures = 0;
@@ -2431,15 +2683,128 @@ impl<A: SyncAccount> SyncTask<A> {
             }
             self.shared.update(|status| {
                 status.pulled += outcome.inserted;
+                status.aof_pulled += outcome.aof_inserted;
                 status.pull_skipped += skipped;
                 status.last_sync_at = Some(now_ms());
             });
+            if outcome.aof_inserted > 0 {
+                // (AoF sync S2) AF hands the server still kept among the
+                // normal hands: stored in the AoF tables.
+                log::info!("sync: pulled {} AoF hands", outcome.aof_inserted);
+                self.shared.aof_changed();
+            }
             cursor = Some(next);
             if !full {
                 return Ok(());
             }
         }
     }
+
+    /// (AoF sync S2) Fetch the account's All-in or Fold hands this store
+    /// lacks (`aof_hands_since` by `seq`, then `aof_hands_get`), page by
+    /// page, into the AoF tables as a file's hands are stored (the same
+    /// decisions), the cursor (`kv` `sync.aof_pull.<user>`) written with
+    /// each page. The hook runs when hands came.
+    async fn pull_aof(&mut self, user: &SyncUser) -> Result<(), IngestError> {
+        let mut changed = false;
+        let result = self.pull_aof_pages(user, &mut changed).await;
+        if changed {
+            self.shared.aof_changed();
+        }
+        result
+    }
+
+    async fn pull_aof_pages(
+        &mut self,
+        user: &SyncUser,
+        changed: &mut bool,
+    ) -> Result<(), IngestError> {
+        let cursor_key = aof_pull_key(&user.user_id);
+        let lookup = cursor_key.clone();
+        let mut after: Option<i64> = blocking(&self.store, move |s| s.reader.kv(&lookup))
+            .await
+            .map_err(store_error)?
+            .and_then(|text| text.parse().ok());
+        loop {
+            if self.halted() || self.account.user().as_ref() != Some(user) {
+                return Ok(());
+            }
+            let as_user = AsUser {
+                account: &self.account,
+                user_id: &user.user_id,
+            };
+            let page = self
+                .client
+                .aof_hands_since_as(&as_user, after, self.config.pull_page)
+                .await?;
+            let Some(next) = page.last().map(|row| row.seq) else {
+                return Ok(());
+            };
+            let keys: Vec<String> = page.iter().map(|row| row.hand_key.clone()).collect();
+            let lookup = keys.clone();
+            let present = blocking(&self.store, move |s| s.reader.aof_present(&lookup))
+                .await
+                .map_err(store_error)?;
+            let missing: Vec<String> = keys
+                .into_iter()
+                .filter(|key| !present.contains(key))
+                .collect();
+            let mut prepared = Vec::with_capacity(missing.len());
+            let mut skipped = 0u64;
+            for chunk in missing.chunks(crate::ingest::AOF_KEYS_PER_GET) {
+                for remote in self.client.aof_hands_get_as(&as_user, chunk).await? {
+                    let remote_key = remote.hand_key.clone();
+                    // A text-only row is parsed here, as a pulled hand is.
+                    let phf = remote.into_phf().unwrap_or(serde_json::Value::Null);
+                    match serde_json::from_value::<rail_core::phf::PhfHand>(phf)
+                        .ok()
+                        .filter(rail_store::aof::is_aof)
+                        .and_then(|hand| PreparedAof::from_phf(&hand).ok())
+                    {
+                        Some(hand) => {
+                            if hand.hand_key != remote_key {
+                                log::warn!(
+                                    "sync: a pulled AoF hand's key differs from the server's"
+                                );
+                            }
+                            prepared.push(hand);
+                        }
+                        None => skipped += 1,
+                    }
+                }
+            }
+            if skipped > 0 {
+                log::warn!("sync: {skipped} pulled AoF hands could not be read by this build");
+            }
+            let full = page.len() >= usize::try_from(self.config.pull_page).unwrap_or(usize::MAX);
+            let (key, value, at) = (cursor_key.clone(), next.to_string(), now_ms());
+            let outcome = blocking(&self.store, move |s| {
+                s.writer()?
+                    .import_pulled_aof(prepared, Some((key, value)), at)
+            })
+            .await
+            .map_err(store_error)?;
+            if outcome.aof_inserted > 0 {
+                log::info!("sync: pulled {} AoF hands", outcome.aof_inserted);
+                *changed = true;
+            }
+            self.shared.update(|status| {
+                status.aof_pulled += outcome.aof_inserted;
+                status.pull_skipped += skipped;
+                status.last_sync_at = Some(now_ms());
+            });
+            after = Some(next);
+            if !full {
+                return Ok(());
+            }
+        }
+    }
+}
+
+/// (AoF sync S2) `kv`: where the pull of `user`'s AoF hands stopped (the
+/// last `seq`).
+fn aof_pull_key(user_id: &str) -> String {
+    format!("sync.aof_pull.{user_id}")
 }
 
 /// Whether a pulled hand's PHF names an Omaha variant (`omaha`, `omaha5`,

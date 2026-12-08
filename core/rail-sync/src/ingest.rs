@@ -206,6 +206,21 @@ impl Batch {
         body.push_str("]}");
         body
     }
+
+    /// (AoF sync S2) The body of `aof_hands_put`: the rows, no source, the
+    /// desktop's origin.
+    fn aof_body(&self) -> String {
+        let mut body = String::with_capacity(ENVELOPE_BYTES + self.bytes);
+        body.push_str(r#"{"p_origin":"desktop","p_rows":["#);
+        for (i, row) in self.rows.iter().enumerate() {
+            if i > 0 {
+                body.push(',');
+            }
+            body.push_str(&row.json);
+        }
+        body.push_str("]}");
+        body
+    }
 }
 
 /// A `hand_sources` id, from [`IngestClient::register_source`].
@@ -762,6 +777,7 @@ fn is_uuid(text: &str) -> bool {
 }
 
 mod aof;
+mod aof_hands;
 mod delete;
 mod hud;
 mod marks;
@@ -772,6 +788,7 @@ mod share;
 mod trainer;
 
 pub use aof::{AOF_GRID_COLUMNS, AOF_TABLE_COLUMNS, AofGridRow, AofTableRow, AofTables};
+pub use aof_hands::{AOF_KEYS_PER_GET, RemoteAofKey};
 pub use delete::{DELETE_KEYS_PER_CALL, KeysDeleted, Tombstone, WipeStep};
 pub use hud::{HUD_ROWS_PER_PAGE, HUD_ROWS_PER_PUT, PutOutcome};
 pub use marks::{

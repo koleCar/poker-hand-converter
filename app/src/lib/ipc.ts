@@ -422,6 +422,9 @@ export interface SyncStatus {
   tablesOpen: boolean;
   /** Hands the server still has to delete for a "delete every hand" asked here. */
   deleting: number | null;
+  /** (AoF sync S2) All-in or Fold hands waiting to be sent, and pulled since the app started (not in `outbox` / `pulled`). */
+  aofOutbox: number;
+  aofPulled: number;
 }
 
 /** (R6.5) The web pages the app opens (`account::web_page_path`). */
@@ -1575,6 +1578,8 @@ export interface RngSettings {
   position?: { x: number; y: number } | null;
   /** Locked: not dragged or resized (a click still rolls). */
   locked: boolean;
+  /** (#452) Shown with no poker table open too; off: only while the HUD sees a table. Absent from an older Rail: off. */
+  always?: boolean;
 }
 
 /** The bounds `rail_hud_ipc::settings` checks (`RNG_BOX_*`, `RNG_NUMBER_*`). */

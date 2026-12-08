@@ -360,6 +360,10 @@ pub struct RngSettings {
     pub position: Option<RngPosition>,
     /// Locked: the box cannot be dragged or resized (a click still rolls).
     pub locked: bool,
+    /// (#452, 2026-12-07) The box shows with no poker table open too, a
+    /// standalone RNG; off (the default), it shows only while the HUD sees
+    /// a table.
+    pub always: bool,
 }
 
 /// The box's top-left corner, points on the screen (may be negative: a
@@ -392,6 +396,7 @@ impl Default for RngSettings {
             color: None,
             position: None,
             locked: false,
+            always: false,
         }
     }
 }
@@ -714,12 +719,14 @@ mod tests {
             color: Some("#ffffff".into()),
             position: Some(RngPosition { x: -1200, y: 40 }),
             locked: true,
+            always: true,
         };
         assert_eq!(r.validate(), Ok(()));
         let json = serde_json::to_string(&r).expect("json");
         assert!(
             json.contains(r#""numberSize":48"#)
-                && json.contains(r#""position":{"x":-1200,"y":40}"#),
+                && json.contains(r#""position":{"x":-1200,"y":40}"#)
+                && json.contains(r#""always":true"#),
             "{json}"
         );
         assert_eq!(

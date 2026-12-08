@@ -32,6 +32,11 @@
  *    first call asks for no more than fits. Any other plan refusal pauses
  *    with `plan`. The server stays the gate: nothing here counts hands
  *    itself.
+ *  * **All-in or Fold** (docs/AOF-SYNC.md S3). GG AoF hands (`isAofHandKey`)
+ *    go to `aof_hands_put` (origin `upload`), never to `ingest_hands`, so
+ *    they stay out of Hands, Reports and the pool. A call carries one kind
+ *    only. They are counted apart (`aof`; a re-upload is `duplicates`), and
+ *    the Free cap, which counts `hands` only, neither trims nor stops them.
  *  * **Resume.** Every acknowledged call advances the manifest
  *    (`uploadManifest.ts`): per source, the batches stored and, once all
  *    are, done. A later drop of the same files
@@ -43,6 +48,7 @@
 
 import type { ConversionFailure } from "../../lib/phf/detect";
 import type { PhfHand } from "../../lib/phf/types";
+import { isAofHandKey } from "../../lib/db/aofKey";
 import { handKeyOf } from "../../lib/db/mapping";
 import { ingestPhfOf } from "../../lib/db/storedHand";
 import { UploadError, type IngestRow, type UploadApi } from "../../lib/db/upload";
@@ -83,7 +89,10 @@ export interface SaveProgress {
   /** Hands the server answered for. */
   sent: number;
   inserted: number;
+  /** Hands already stored (All-in or Fold ones too). */
   duplicates: number;
+  /** (AoF S3) New GG All-in or Fold hands, stored in `aof_hands`; not in `inserted`. */
+  aof: number;
   refused: number;
   /** Refusals by reason code (`ingest_hands`' `reason`, or `call` for a refused call). */
   refusedReasons: Record<string, number>;
@@ -136,7 +145,8 @@ export interface SaverOptions {
 }
 
 type Item =
-  | { kind: "row"; key: string; row: IngestRow; bytes: number }
+  /** `aof`: a GG All-in or Fold hand, sent with `aof_hands_put`. */
+  | { kind: "row"; key: string; row: IngestRow; bytes: number; aof: boolean }
   | { kind: "mark"; key: string; batches?: number; done?: boolean };
 
 export interface BulkSaver {
@@ -179,6 +189,12 @@ export function ingestRowOf(hand: PhfHand, standardText: string | null = null): 
   return row;
 }
 
+/** A queued row: the hand as sent, and which call takes it. */
+function rowItem(key: string, hand: PhfHand, standardText: string | null): Extract<Item, { kind: "row" }> {
+  const row = ingestRowOf(hand, standardText);
+  return { kind: "row", key, row, bytes: JSON.stringify(row).length, aof: isAofHandKey(row.hand_key) };
+}
+
 export function createBulkSaver(options: SaverOptions): BulkSaver {
   const api = options.api;
   const store = options.store;
@@ -215,6 +231,7 @@ export function createBulkSaver(options: SaverOptions): BulkSaver {
     sent: 0,
     inserted: manifest.counts.inserted,
     duplicates: manifest.counts.duplicates,
+    aof: manifest.counts.aof ?? 0,
     refused: manifest.counts.refused,
     refusedReasons: {},
     queued: 0,
@@ -271,6 +288,7 @@ export function createBulkSaver(options: SaverOptions): BulkSaver {
     manifest.counts = {
       inserted: state.inserted,
       duplicates: state.duplicates,
+      aof: state.aof,
       refused: state.refused,
       sourcesDone: state.sourcesDone,
     };
@@ -404,21 +422,29 @@ export function createBulkSaver(options: SaverOptions): BulkSaver {
   }
 
   async function sendRows(): Promise<boolean> {
-    const sourceId = await ensureSource();
-    if (!sourceId) {
+    // One kind per call: All-in or Fold rows, or the others.
+    const aof = queue.find((item) => item.kind === "row")?.aof === true;
+    // `aof_hands_put` takes no hand source.
+    const sourceId = aof ? null : await ensureSource();
+    if (!aof && !sourceId) {
       return false;
     }
-    // The call: rows from the head, up to the limits. Marks between them are
-    // applied once the call is answered; marks after its last row stay at
-    // the head and are applied by the next `applyLeadingMarks`.
+    // The call: rows from the head, up to the limits and the first row of the
+    // other kind. Marks between them are applied once the call is answered;
+    // marks after its last row stay at the head and are applied by the next
+    // `applyLeadingMarks`.
     const rows: IngestRow[] = [];
     let bytes = 0;
     let taken = 0;
-    const limit = callLimit === null ? maxHands : Math.min(maxHands, callLimit);
+    // The Free cap counts `hands` only: AoF calls are never cut to it.
+    const limit = callLimit === null || aof ? maxHands : Math.min(maxHands, callLimit);
     for (let i = 0; i < queue.length; i += 1) {
       const item = queue[i];
       if (item.kind === "mark") {
         continue;
+      }
+      if (item.aof !== aof) {
+        break;
       }
       if (rows.length > 0 && (rows.length >= limit || bytes + item.bytes > maxBytes)) {
         break;
@@ -433,13 +459,20 @@ export function createBulkSaver(options: SaverOptions): BulkSaver {
 
     let report;
     try {
-      const answer = await withRetry(() => api.ingest(source ?? sourceId, rows));
+      const answer = await withRetry(() =>
+        sourceId === null ? api.aofPut(rows) : api.ingest(source ?? sourceId, rows),
+      );
       if (answer === "paused") {
         return false;
       }
       report = answer;
     } catch (error) {
       state.lastError = error instanceof Error ? error.message : String(error);
+      if (error instanceof UploadError && error.kind === "plan" && aof) {
+        // AoF hands are under no hand cap: some other plan refusal.
+        pause("plan");
+        return false;
+      }
       if (error instanceof UploadError && error.kind === "plan") {
         // (R6.4) The plan refused the call whole. Nothing of it was stored
         // and its rows stay queued.
@@ -478,7 +511,7 @@ export function createBulkSaver(options: SaverOptions): BulkSaver {
     queue.splice(0, taken);
     queuedHands -= rows.length;
     state.sent += rows.length;
-    if (report && callLimit !== null) {
+    if (report && callLimit !== null && !aof) {
       // The room left under the cap; spent, the usual size again (the next
       // refusal, if any, says the library is full).
       callLimit -= report.inserted;
@@ -487,7 +520,11 @@ export function createBulkSaver(options: SaverOptions): BulkSaver {
       }
     }
     if (report) {
-      state.inserted += report.inserted;
+      if (aof) {
+        state.aof += report.inserted;
+      } else {
+        state.inserted += report.inserted;
+      }
       state.duplicates += report.duplicates;
       state.refused += report.rejected;
       for (const row of report.rows) {
@@ -575,8 +612,7 @@ export function createBulkSaver(options: SaverOptions): BulkSaver {
     addBatch(batch) {
       owed += 1;
       for (const [i, hand] of batch.hands.entries()) {
-        const row = ingestRowOf(hand, batch.standardTexts?.[i] ?? null);
-        queue.push({ kind: "row", key: batch.key, row, bytes: JSON.stringify(row).length });
+        queue.push(rowItem(batch.key, hand, batch.standardTexts?.[i] ?? null));
       }
       queuedHands += batch.hands.length;
       state.received += batch.hands.length;
@@ -599,8 +635,7 @@ export function createBulkSaver(options: SaverOptions): BulkSaver {
 
     addHands(hands) {
       for (const hand of hands) {
-        const row = ingestRowOf(hand);
-        queue.push({ kind: "row", key: "", row, bytes: JSON.stringify(row).length });
+        queue.push(rowItem("", hand, null));
       }
       queuedHands += hands.length;
       state.received += hands.length;
