@@ -18,20 +18,26 @@ import {
   type TrainerSettings,
 } from "../../web/src/components/trainer/settings.js";
 import {
+  accountSessionsOf,
   cardsOf,
   defaultName,
   earlierOn,
   figuresOf,
   handType,
   localSessionStore,
+  mergeSessions,
   pageList,
   pickRepeat,
   sameTraining,
   searchSessions,
   sessionTotals,
   spotKey,
+  syncedSessionStore,
   todayOf,
+  type AccountSession,
   type SessionAnswer,
+  type SessionDirectory,
+  type StoredSession,
 } from "../../web/src/components/trainer/sessions.js";
 import { fullLibrary } from "./charts/support.js";
 
@@ -345,6 +351,215 @@ describe("sessions on this device", () => {
     store.record("s1", answer({}));
     expect((await store.list()).map((s) => s.name)).toEqual(["One"]);
     expect(await store.answers("s1")).toHaveLength(1);
+  });
+});
+
+describe("sessions kept in the account, answers on the device", () => {
+  beforeEach(() => {
+    const data = new Map<string, string>();
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (k: string) => data.get(k) ?? null,
+        setItem: (k: string, v: string) => void data.set(k, v),
+        removeItem: (k: string) => void data.delete(k),
+      },
+    };
+  });
+
+  const stored = (over: Partial<StoredSession>): StoredSession => ({
+    id: "s",
+    name: "Here",
+    fields: {},
+    archived: false,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    playedAt: "2026-12-01T10:00:00.000Z",
+    ...over,
+  });
+  const remote = (over: Partial<AccountSession>): AccountSession => ({
+    id: "s",
+    name: "There",
+    fields: {},
+    archived: false,
+    createdAt: "2026-12-01T09:00:00.000Z",
+    playedAt: "2026-12-01T09:00:00.000Z",
+    ...over,
+  });
+
+  /** An account in memory, as `trainer_session_list` / `save_trainer_session` keep it. */
+  function account(start: AccountSession[] = []) {
+    const rows = new Map(start.map((s) => [s.id, s]));
+    let down = false;
+    const directory: SessionDirectory = {
+      async list() {
+        if (down) throw new Error("unreachable");
+        return [...rows.values()];
+      },
+      async save(session) {
+        if (down) throw new Error("unreachable");
+        const before = rows.get(session.id);
+        const now = new Date().toISOString();
+        rows.set(session.id, {
+          ...session,
+          createdAt: before?.createdAt ?? now,
+          playedAt: before?.playedAt ?? now,
+        });
+      },
+    };
+    return { directory, rows, setDown: (value: boolean) => (down = value) };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("takes the account's name and settings, keeps the later play, and sends what only this device has", () => {
+    const { list, push } = mergeSessions(
+      [
+        stored({ id: "a", synced: true, playedAt: "2026-12-05T10:00:00.000Z" }),
+        stored({ id: "new" }),
+        stored({
+          id: "edited",
+          name: "Renamed here",
+          synced: true,
+          dirty: true,
+        }),
+        stored({ id: "gone", synced: true }),
+      ],
+      [
+        remote({ id: "a", name: "From the account", fields: { mode: "flop" } }),
+        remote({ id: "edited" }),
+        remote({ id: "elsewhere", name: "Made on Windows" }),
+      ],
+    );
+    expect(list.map((s) => [s.id, s.name])).toEqual([
+      ["a", "From the account"],
+      ["edited", "Renamed here"],
+      ["elsewhere", "Made on Windows"],
+      ["new", "Here"],
+    ]);
+    expect(list[0]).toMatchObject({
+      fields: { mode: "flop" },
+      playedAt: "2026-12-05T10:00:00.000Z",
+      synced: true,
+    });
+    expect(push.map((s) => s.id)).toEqual(["edited", "new"]);
+  });
+
+  it("reads the account's list: names and settings only, rows without an id dropped", () => {
+    expect(
+      accountSessionsOf([
+        {
+          id: "a",
+          name: "One",
+          settings: { mode: "flop" },
+          archived: true,
+          created_at: "c",
+          played_at: "p",
+          hands: 40,
+        },
+        { id: "", name: "No id" },
+        null,
+      ]),
+    ).toEqual([
+      {
+        id: "a",
+        name: "One",
+        fields: { mode: "flop" },
+        archived: true,
+        createdAt: "c",
+        playedAt: "p",
+      },
+    ]);
+    expect(accountSessionsOf("nonsense")).toEqual([]);
+  });
+
+  it("sends a new session's settings to the account and keeps its answers here", async () => {
+    const remoteAccount = account();
+    const store = syncedSessionStore(remoteAccount.directory);
+    await store.save({
+      id: "s1",
+      name: "BB defence",
+      fields: { mode: "preflop" },
+      archived: false,
+    });
+    store.record("s1", answer({ score: 70, grade: "good" }));
+    expect(remoteAccount.rows.get("s1")).toMatchObject({
+      name: "BB defence",
+      fields: { mode: "preflop" },
+    });
+    const list = await store.list();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      name: "BB defence",
+      hands: 1,
+      scoreSum: 70,
+    });
+    expect(list[0]).not.toHaveProperty("synced");
+  });
+
+  it("lists another computer's sessions with no answers, and moves sessions made before the account kept them", async () => {
+    const old = localSessionStore();
+    await old.save({
+      id: "mac",
+      name: "Made on this Mac",
+      fields: {},
+      archived: false,
+    });
+    old.record("mac", answer({}));
+    const remoteAccount = account([
+      remote({ id: "win", name: "Made on Windows" }),
+    ]);
+    const store = syncedSessionStore(remoteAccount.directory);
+    const list = await store.list();
+    expect(list.map((s) => [s.name, s.hands]).sort()).toEqual([
+      ["Made on Windows", 0],
+      ["Made on this Mac", 1],
+    ]);
+    await settle();
+    expect([...remoteAccount.rows.keys()].sort()).toEqual(["mac", "win"]);
+  });
+
+  it("works offline and sends a change made then the next time the list is read", async () => {
+    const remoteAccount = account([remote({ id: "s1", name: "One" })]);
+    const store = syncedSessionStore(remoteAccount.directory);
+    await store.list();
+    remoteAccount.setDown(true);
+    await store.save({
+      id: "s1",
+      name: "Archived offline",
+      fields: {},
+      archived: true,
+    });
+    expect((await store.list())[0]).toMatchObject({
+      name: "Archived offline",
+      archived: true,
+    });
+    expect(remoteAccount.rows.get("s1")?.archived).toBe(false);
+    remoteAccount.setDown(false);
+    expect((await store.list())[0]).toMatchObject({
+      name: "Archived offline",
+      archived: true,
+    });
+    await settle();
+    expect(remoteAccount.rows.get("s1")).toMatchObject({
+      name: "Archived offline",
+      archived: true,
+    });
+    remoteAccount.rows.set("s1", {
+      ...remoteAccount.rows.get("s1")!,
+      name: "Renamed on the web",
+    });
+    expect((await store.list())[0].name).toBe("Renamed on the web");
+  });
+
+  it("drops a session the account no longer has once it had it (another account signed in)", async () => {
+    const first = account([remote({ id: "theirs", name: "First account's" })]);
+    expect(
+      (await syncedSessionStore(first.directory).list()).map((s) => s.id),
+    ).toEqual(["theirs"]);
+    const second = account([remote({ id: "mine", name: "Second account's" })]);
+    expect(
+      (await syncedSessionStore(second.directory).list()).map((s) => s.id),
+    ).toEqual(["mine"]);
+    await settle();
+    expect(second.rows.has("theirs")).toBe(false);
   });
 });
 

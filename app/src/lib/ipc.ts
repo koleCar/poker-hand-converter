@@ -2137,6 +2137,10 @@ export const ipc = {
   handShare: (handKey: string, title: string | null) => invoke<HandShare>("hand_share", { handKey, title }),
   /** (Trainer) Keep graded answers in the account (`record_trainer_results`, at most 50); how many were kept. */
   trainerResultsRecord: (rows: TrainerResultDto[]) => invoke<number>("trainer_results_record", { rows }),
+  /** (Trainer) The account's sessions (`trainer_session_list`): names and settings; errors as `TRAINER_SYNC_WAIT` codes or a sentence. */
+  trainerSessionsList: () => invoke<unknown>("trainer_sessions_list"),
+  /** (Trainer) Create or update one of the account's sessions (name, settings, archived; never its answers). */
+  trainerSessionSave: (session: TrainerSessionSaveDto) => invoke<null>("trainer_session_save", { session }),
   /** Send a bug report, feature request or question (`feedback.rs`); errors are the function's codes or `offline`. */
   feedbackSend: (input: FeedbackInput) => invoke<null>("feedback_send", { input }),
   /** Open a share link made here in the default browser. */
@@ -2654,6 +2658,14 @@ function onAppEvent<T = unknown>(name: string, onChange: (payload: T) => void): 
 
 /** A rejected `invoke` carries the command's `Err(String)`. */
 /** One graded trainer answer as the account keeps it (`rail_sync::ingest::TrainerResultRow`). */
+/** One Trainer session as the account keeps it (`TrainerSessionSave`, Rust). */
+export interface TrainerSessionSaveDto {
+  id: string;
+  name: string;
+  settings: Record<string, string>;
+  archived: boolean;
+}
+
 export interface TrainerResultDto {
   mode: "preflop" | "flop" | "river" | "drill";
   family: string;

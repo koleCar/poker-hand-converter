@@ -3,8 +3,11 @@
  * worker of its own (`worker.ts`) whose flop library files come through Rust,
  * "For you" read from the local store's leak rows (the same sums the top
  * leaks card ranks, `lib/leaksSource.ts`, grouped into focus areas as the
- * web groups them), and the training sessions kept on this computer
- * (`localSessionStore`): the last one opened opens again with the Trainer.
+ * web groups them), and the training sessions: their names and settings in
+ * the account (`trainer_sessions_list` / `trainer_session_save`, Rust), so
+ * every computer signed in lists the same ones, their answers on this
+ * computer (`syncedSessionStore`); the last one opened opens again with the
+ * Trainer.
  * Every graded spot answer also goes to the account (`outbox.ts`).
  * "Look up in Solver" (#420) opens the Solver tab at the spot; the Trainer
  * keeps the session's table as it was, so going back continues there.
@@ -27,7 +30,9 @@ import { enqueue, flushOutbox } from "./outbox";
 import {
   focusAreas,
   trainerResultRow,
-  localSessionStore,
+  accountSessionsOf,
+  syncedSessionStore,
+  type SessionDirectory,
   parseSettings,
   trainerEn,
   trainerHr,
@@ -59,8 +64,19 @@ export function storedSettings(): TrainerSettings {
 }
 
 const SESSION_KEY = "rail.trainer.lastSession";
-/** The sessions on this computer: one store for the window's life. */
-const sessions = localSessionStore();
+/** The sessions' names and settings in the account; outside the app (no Rust) there is none and the list is this computer's. */
+const accountSessions: SessionDirectory = {
+  async list() {
+    if (!inApp) throw new Error("unavailable");
+    return accountSessionsOf(await ipc.trainerSessionsList());
+  },
+  async save(session) {
+    if (!inApp) throw new Error("unavailable");
+    await ipc.trainerSessionSave({ id: session.id, name: session.name, settings: session.fields, archived: session.archived });
+  },
+};
+/** The sessions: one store for the window's life. */
+const sessions = syncedSessionStore(accountSessions);
 
 function lastSession(): string | null {
   try {

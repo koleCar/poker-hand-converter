@@ -803,7 +803,7 @@ pub use plan::FlopOpen;
 pub use profile::{AccountProfile, AofAccess, SetUsernameError};
 pub use pull::{PHF_IDS_PER_CALL, RemoteHand, RemoteKey};
 pub use share::{ShareRequest, is_share_slug};
-pub use trainer::{TRAINER_ROWS_PER_CALL, TrainerResultRow};
+pub use trainer::{TRAINER_ROWS_PER_CALL, TrainerResultRow, TrainerSessionSave};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

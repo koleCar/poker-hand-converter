@@ -149,6 +149,75 @@ impl IngestClient {
     }
 }
 
+/// One Trainer session as the account keeps it: a name and the settings that
+/// differ from the defaults (`save_trainer_session`,
+/// `supabase/migrations/20271116090000_trainer_sessions.sql`). Its answers
+/// are not sent: they stay on the computer that gave them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TrainerSessionSave {
+    pub id: String,
+    pub name: String,
+    pub settings: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub archived: bool,
+}
+
+impl IngestClient {
+    /// The account's Trainer sessions (`trainer_session_list`), as the server
+    /// answers them; the window reads the names and settings.
+    pub async fn trainer_session_list(
+        &self,
+        token: &Secret,
+    ) -> Result<serde_json::Value, IngestError> {
+        let bytes = self
+            .call(token, "trainer_session_list", "{}".to_owned())
+            .await?;
+        serde_json::from_slice(&bytes)
+            .map_err(|_| IngestError::Transient("unreadable trainer_session_list answer".into()))
+    }
+
+    /// Create or update one of the account's Trainer sessions.
+    pub async fn save_trainer_session(
+        &self,
+        token: &Secret,
+        session: &TrainerSessionSave,
+    ) -> Result<(), IngestError> {
+        let name: String = session.name.trim().chars().take(60).collect();
+        let body = serde_json::json!({
+            "p_id": session.id,
+            "p_name": name,
+            "p_settings": session.settings,
+            "p_archived": session.archived,
+        })
+        .to_string();
+        self.call(token, "save_trainer_session", body).await?;
+        Ok(())
+    }
+
+    /// [`IngestClient::trainer_session_list`] with the account's token.
+    pub async fn trainer_session_list_as(
+        &self,
+        account: &impl TokenSource,
+    ) -> Result<serde_json::Value, IngestError> {
+        with_token(account, |token| async move {
+            self.trainer_session_list(&token).await
+        })
+        .await
+    }
+
+    /// [`IngestClient::save_trainer_session`] with the account's token.
+    pub async fn save_trainer_session_as(
+        &self,
+        account: &impl TokenSource,
+        session: &TrainerSessionSave,
+    ) -> Result<(), IngestError> {
+        with_token(account, |token| async move {
+            self.save_trainer_session(&token, session).await
+        })
+        .await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::TrainerResultRow;

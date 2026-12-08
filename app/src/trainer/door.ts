@@ -18,5 +18,5 @@ export { focusAreas } from "@rail/web-lib/training/plan";
 export { trainerResultRow } from "@rail/web-trainer/results";
 export { analyticsLink, planLink, type AnalyticsLink, type PlanSpot } from "@rail/web-trainer/analytics";
 export type { PlayedHand } from "@rail/web-trainer/played";
-export { localSessionStore, type SessionStore } from "@rail/web-trainer/sessions";
+export { accountSessionsOf, syncedSessionStore, type SessionDirectory, type SessionStore } from "@rail/web-trainer/sessions";
 export type { GradedAnswer, PlayOptions, PlayStep, RangeView, TrainerSolverLink, TrainerSpot, TrainingRequest, TrainingResponse } from "@rail/web-lib/training";
