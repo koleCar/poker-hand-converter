@@ -2,7 +2,7 @@
 
 How each part of Rail works for a player: what you see, what you do, what
 each number means, and where the limits are. For how the code works, see the
-developer READMEs listed in the [root README](../README.md#11-documentation-index).
+developer READMEs listed in the [root README](../README.md#13-documentation-index).
 
 > Rail is in **early access**. Every feature is open to every account and no
 > limit applies until paid plans are switched on; where a feature will become

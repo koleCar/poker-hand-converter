@@ -448,8 +448,8 @@ cargo build -p rail-core -p rail-core-wasm -p rail-config -p rail-stats -p rail-
 ```
 
 One crate at a time: `cargo test -p <crate>`. Which TypeScript change needs
-which regenerated golden or vector file is listed in the root
-[`README.md` §8](../README.md#8-getting-started).
+which regenerated golden or vector file is listed in the build history
+[`docs/BUILD-HISTORY.md` §8](../docs/BUILD-HISTORY.md#8-getting-started).
 
 | Question | Document |
 | --- | --- |

@@ -8,7 +8,7 @@ store, shows the hands, reports, players and analysis, runs the HUD process
 beside it, and syncs with the user's Rail account in the background.
 
 The product side (what each screen is for) is in the root
-[`README.md` §5](../README.md#5-components); the step-by-step plan and every
+[`README.md` §3](../README.md#3-the-desktop-app); the step-by-step plan and every
 "as built" note are in [`docs/RAIL-PLAN.md`](../docs/RAIL-PLAN.md) (R1.1 -
 R1.10, R2.3 - R2.11, R3.2 - R3.10, R5.4, R6.4, R6.5). This file is the map of
 the code.
@@ -331,8 +331,8 @@ SmartScreen asks for "Run anyway".
 
 | Topic | Document |
 | --- | --- |
-| Screens and features, product view | [`README.md` §5](../README.md#5-components), [`docs/RAIL_GUIDELINE.md`](../docs/RAIL_GUIDELINE.md) §6 - §7 |
-| Getting started for the whole repository | [`README.md` §8](../README.md#8-getting-started) |
+| Screens and features, product view | [`README.md` §3](../README.md#3-the-desktop-app), [`docs/RAIL_GUIDELINE.md`](../docs/RAIL_GUIDELINE.md) §6 - §7 |
+| Getting started for the whole repository | [`README.md` §9](../README.md#9-getting-started) |
 | Step-by-step plan, as-built notes | [`docs/RAIL-PLAN.md`](../docs/RAIL-PLAN.md) |
 | The local store's tables | [`core/rail-store/SCHEMA.md`](../core/rail-store/SCHEMA.md) |
 | The HUD process, IPC and simulator | [`hud/README.md`](../hud/README.md) |
