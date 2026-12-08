@@ -336,6 +336,9 @@ select is((select array_agg(distinct p.proname::text order by p.proname::text) f
                 -- All-in or Fold hands on the account (20271207090000): stored and deleted like
                 -- the other hands on every plan (the pull is gated, as hands_since)
                 'aof_hands_put', 'delete_aof_hands_by_key',
+                -- AoF Fortune wins (20271207100000): the caller's own few rows, behind the gated
+                -- All-in or Fold section (aof_access), not a plan
+                'put_aof_fortune', 'aof_fortune_since',
                 -- tags, notes and saved filters (20271130200000, 20271130210000): every plan marks its
                 -- own hands and keeps its filters, on the web and synced with the app
                 'put_hand_annotations', 'hand_annotations_since', 'mark_hands', 'set_hand_note', 'hand_annotation',
