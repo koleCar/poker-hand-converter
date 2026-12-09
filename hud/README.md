@@ -11,8 +11,8 @@ workspace:
 | [`rail-hud-sim`](rail-hud-sim) | The table simulator: windows titled like a room's tables, writing real corpus hands at play speed - the development and CI harness for the watcher and every HUD step |
 
 The product view (what the HUD shows, per-OS mechanisms, the policy table)
-is in the root [`README.md` §5 and §6](../README.md#5-components) and the
-commands in [§8](../README.md#8-getting-started); the plan, budgets and
+is in the root [`README.md` §3.4 and §6](../README.md#34-the-hud) and the
+commands in [`docs/BUILD-HISTORY.md` §8](../docs/BUILD-HISTORY.md#8-getting-started); the plan, budgets and
 as-built notes are [`docs/RAIL-PLAN.md`](../docs/RAIL-PLAN.md) §3.2 - §3.3
 and R3.0 - R3.14. This file is the map of the code.
 
@@ -327,8 +327,8 @@ RAIL_HUD_E2E_TABLES=12 RAIL_HUD_E2E_HANDS=96 RAIL_HUD_E2E_SPEED=30 \
 cargo test --release -p rail-hud --test twelve_tables -- --run --real-hw --seconds 300
 ```
 
-The Windows- and macOS-only tests and their exact flags are in the root
-[`README.md` §8](../README.md#8-getting-started) ("HUD process", "Twelve
+The Windows- and macOS-only tests and their exact flags are in the build history
+[`docs/BUILD-HISTORY.md` §8](../docs/BUILD-HISTORY.md#8-getting-started) ("HUD process", "Twelve
 tables"). On macOS, tests that click or run the HUD process need the
 terminal in Accessibility and print what they skipped without it.
 
