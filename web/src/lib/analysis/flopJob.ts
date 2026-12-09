@@ -9,7 +9,7 @@
  * ```
  * chart set + line ─ lineSpot ─▶ ranges, pot, stack (the analysis' own range walk)
  *                  ─ jobOf ────▶ Job (plain data: crosses a process or a worker)
- *                  ─ jobSpot ──▶ FlopSpot (FLOP_PROFILE's tree, rake, isomorphism)
+ *                  ─ jobSpot ──▶ FlopSpot (FLOP_PROFILE's tree, sizes by situation, rake, isomorphism)
  * ```
  *
  * Not re-exported from `lib/analysis/index.ts`: it reaches the hand
@@ -21,7 +21,19 @@ import { flopCards, FLOPLIB_VERSION, SOLVER_VERSION, type FlopChunkHeader, type 
 import { buildContext } from "../stats/context";
 import { HEADS_UP_SCRIPT_POSITIONS, NINE_SCRIPT_POSITIONS, scriptHand, scriptMoney, seatOf, type HandScript } from "../training/handText";
 import { lineActs } from "../training/preflop";
-import { chartLineHash, FLOP_PROFILE, flopLinesFor, flopPlayersOf, libraryLineById, lineSeats, type FlopLine, type FlopProfile } from "./flopLibrary";
+import {
+  chartLineHash,
+  flopMenusOf,
+  FLOP_PROFILE,
+  flopLinesFor,
+  flopPlayersOf,
+  flopSituationOf,
+  libraryLineById,
+  lineSeats,
+  type FlopLine,
+  type FlopProfile,
+  type FlopSituation,
+} from "./flopLibrary";
 import { preflopRangeOf, walkRanges } from "./rangeWalk";
 import { rakeOf } from "./river";
 
@@ -153,6 +165,8 @@ export interface Job {
   /** `chartLineHash` of the line under the set (the chunk stays readable across re-transcriptions that leave the line alone). */
   lineHash?: string;
   rake: FlopChunkHeader["rake"];
+  /** The line's pot and preflop raiser: the profile's flop sizes by situation (`flopMenusOf`). Absent, both players get the profile's `flopMenu`. */
+  situation?: FlopSituation;
   /** Defaults to `FLOP_PROFILE`; tests pass a small one. */
   profile?: FlopProfile;
 }
@@ -177,6 +191,7 @@ export function jobOf(charts: ChartSet, line: FlopLine, spot: LineSpot, flop: st
     charts: { id: charts.id, version: charts.version, hash: charts.model.hash },
     lineHash: chartLineHash(charts, line.key) ?? undefined,
     rake: { name: rake.name, percent: rake.percent, cap: rake.cap },
+    situation: flopSituationOf(line),
   };
 }
 
@@ -196,7 +211,7 @@ export function jobSpot(job: Job): FlopSpot {
     pot: job.pot,
     stack: job.stack,
     firstToAct: 0,
-    menus: [p.flopMenu, p.flopMenu],
+    menus: flopMenusOf(p, job.situation),
     raiseCap: p.flopRaiseCap,
     turnMenus: [p.turnMenu, p.turnMenu],
     turnRaiseCap: p.turnRaiseCap,

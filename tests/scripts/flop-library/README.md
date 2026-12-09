@@ -69,15 +69,18 @@ the turn and the river (`components/solver/fullSolve.ts`).
 ln -s ~/Projects/rail-fullsolve-out web/public/full-solve
 ```
 
-**The nightly solves on the GTO Wizard sets (`analysis/43`).** Rail's own
-library is gone with Rail's ranges; the GTO Wizard 6-max 100bb sets
-(classic and ante) are solved flop by flop on the owner's machine, every
-night, by `nightly.sh` (launchd: `rail-floplib-out/bin/start.sh` execs it
-Mon-Fri 16:00 and Sat/Sun 00:00, `stop.sh` kills it Mon-Fri 08:00). Each
+**The nightly solves on the GTO Wizard sets (`analysis/43`; tree `flop-v2` since `analysis/48`).**
+Rail's own library is gone with Rail's ranges; the GTO Wizard 6-max 100bb
+sets (classic and ante) are solved flop by flop on the owner's machine,
+every night, by `nightly.sh` (launchd: `rail-floplib-out/bin/start.sh` execs
+it Mon-Fri 16:00 and Sat/Sun 00:00, `stop.sh` kills it Mon-Fri 08:00). Each
 round it rebuilds the queue from the desktop app's store
-(`nightlyQueue.test.ts`: the hands marked Review on their exact flop first,
-then the representative flops of the hero's heads-up flops, most played
-first), solves the next batch with `--queue` (the spots of one set, in
+(`nightlyQueue.test.ts`): the hands marked Review on their exact flop first,
+then the 100 representative flops on every heads-up line each set plays to
+the flop at least 0.001% of the time (the lines played at least 0.1% first,
+by how often, weighted by the owner's hands per set: 150 lines, 15,000
+spots), then the exact flops of the owner's heads-up hands, most played
+first. It solves the next batch with `--queue` (the spots of one set, in
 order) and uploads what is new with the manifest (`upload.sh`, incremental
 through `.uploaded`). A set's manifest grows night by night; the analysis
 and the Solver read a flop once it is listed, and the Solver solves its turn
@@ -85,6 +88,17 @@ and river live. Besides the fixed lines, any heads-up line the charts play to
 the flop is solved as an extra line `x-<key>` (`libraryLine`: cold calls,
 squeezes, blind 3-bets). Each chunk carries its line's `chartLineHash`, so a
 set re-transcribed later keeps the solves of the lines it did not change.
+
+**The flop sizes (`flop-v2`).** Each flop player bets the sizes of their
+situation and raises those of their side (`FLOP_SIZES`, `flopMenusOf` in
+`web/src/lib/analysis/flopLibrary.ts`), from the bet-size test's phase C:
+single-raised pot, the raiser out of position 20%, the caller in position
+66%, the caller out of position 25%, the raiser in position 33% and 66%;
+3-bet pot, the 3-bettor out of position 50%, its caller in position 25%;
+a raise in position 33%, a check-raise 33% and 100%. Not tested and set
+for now: the 3-bettor in position 25% and 50% (its caller 25%), 4-bet pots
+25%, limped pots 33%. The old tree `flop-m1` (33% and 75%, raise 50%, both
+players) was deleted with the switch.
 
 ```bash
 tests/scripts/flop-library/nightly.sh     # NIGHTLY_THREADS, NIGHTLY_MEM, NIGHTLY_BATCH, NIGHTLY_OUT, NIGHTLY_STORE

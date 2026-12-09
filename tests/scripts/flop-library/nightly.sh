@@ -8,10 +8,11 @@
 #
 # Each round:
 #  1. the queue (`nightlyQueue.test.ts`): the hands marked Review in the
-#     desktop app on their exact flop first, then the representative flops
-#     of the owner's heads-up flops by how often they were played. The
-#     played part is rebuilt once per night, the review part every round, so
-#     a hand marked tonight is solved next;
+#     desktop app on their exact flop first, then the 100 representative
+#     flops on every heads-up line of each set, then the exact flops of the
+#     owner's heads-up hands by how often they were played. The other parts
+#     are rebuilt once per night, the review part every round, so a hand
+#     marked tonight is solved next;
 #  2. the next batch: the set of the first spot not solved yet, and up to
 #     NIGHTLY_BATCH unsolved spots of that set in queue order. A spot whose
 #     batch ran to the end twice without a chunk (a line the charts cannot
@@ -33,7 +34,7 @@ THREADS=${NIGHTLY_THREADS:-6}
 MEM=${NIGHTLY_MEM:-12}
 BATCH=${NIGHTLY_BATCH:-12}
 MIN_FREE_GB=${NIGHTLY_MIN_FREE_GB:-20}
-TREE=flop-m1
+TREE=flop-v2
 mkdir -p "$OUT"
 LOG="$OUT/nightly.log"
 log() { print -r -- "$(date '+%F %T') $*" >> "$LOG"; }
@@ -56,7 +57,7 @@ tries_file = os.path.join(out, "tries.json")
 tries = json.load(open(tries_file)) if os.path.exists(tries_file) else {}
 def solved(q): return os.path.exists(os.path.join(out, q["set"], tree, q["line"], q["flop"] + ".bin"))
 todo, seen = [], set()
-for q in queue.get("review", []) + queue.get("played", []):
+for q in queue.get("review", []) + queue.get("representatives", []) + queue.get("played", []):
     key = f'{q["set"]}/{q["line"]}/{q["flop"]}'
     if key in seen or solved(q) or tries.get(key, 0) >= 2: continue
     seen.add(key); todo.append(q)
