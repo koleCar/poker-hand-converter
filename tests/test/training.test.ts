@@ -26,6 +26,7 @@ import { comboHi, comboLo, HAND_CLASSES, rangesAt } from "../../web/src/lib/solv
 import { cardCode, cardIndex } from "../../web/src/lib/equity/evaluator.js";
 import {
   BORDERLINE_FLOOR,
+  OBVIOUS_GAP_POT,
   INITIAL_EASE,
   PREFLOP_FAMILIES,
   QUALITY,
@@ -34,6 +35,7 @@ import {
   asAnswered,
   dealPreflop,
   dealingWeights,
+  dropObvious,
   emptySession,
   generateRiverSpot,
   generateTurnSpot,
@@ -45,6 +47,8 @@ import {
   lastHeroDecision,
   newDrillState,
   nextDrillState,
+  obviousClass,
+  obviousHand,
   pickWeighted,
   preflopAnswer,
   reviewDrill,
@@ -224,7 +228,7 @@ describe("preflop dealing", () => {
     const plain = dealingWeights(CHARTS, node, "range");
     const tilted = dealingWeights(CHARTS, node, "borderline");
     for (let k = 0; k < 169; k += 1) {
-      expect(tilted[k]).toBeCloseTo(plain[k] * (BORDERLINE_FLOOR + interest(node, k)), 12);
+      expect(tilted[k]).toBeCloseTo(obviousClass(node, k) ? 0 : plain[k] * (BORDERLINE_FLOOR + interest(node, k)), 12);
     }
     const share = (w: Float64Array) => {
       let mixed = 0;
@@ -236,6 +240,29 @@ describe("preflop dealing", () => {
       return mixed / all;
     };
     expect(share(tilted)).toBeGreaterThan(share(plain));
+  });
+
+  it("never deals an obvious class when borderline: one played purely deep inside its region", () => {
+    const utg = CHARTS.nodes.get("");
+    if (!utg) throw new Error("chart node missing");
+    // AA's open and 72o's fold are surrounded by the same pure play; the edge of the opening range is not.
+    expect(obviousClass(utg, handClassOf("AA"))).toBe(true);
+    expect(obviousClass(utg, handClassOf("72o"))).toBe(true);
+    const tilted = dealingWeights(CHARTS, utg, "borderline");
+    const plain = dealingWeights(CHARTS, utg, "range");
+    expect(tilted[handClassOf("AA")]).toBe(0);
+    expect(tilted[handClassOf("72o")]).toBe(0);
+    expect(plain[handClassOf("AA")]).toBeGreaterThan(0);
+    let edge = 0;
+    for (let k = 0; k < 169; k += 1) if (tilted[k] > 0) edge += 1;
+    expect(edge).toBeGreaterThan(10);
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const spot = dealPreflop(CHARTS, { family: "random", bias: "borderline" }, seed);
+      if (!spot) throw new Error(`no spot for seed ${seed}`);
+      const node = CHARTS.nodes.get(spot.line);
+      if (!node) throw new Error(`no node ${spot.line}`);
+      expect(obviousClass(node, handClassOf(spot.cards))).toBe(false);
+    }
   });
 
   it("deals the same spot for the same seed", () => {
@@ -366,6 +393,35 @@ describe("river spots", () => {
     expect(spot?.pot).toBe("3bp");
     expect(spot?.seat).toBe("oop");
     expect(spot?.facing).toBeNull();
+  });
+});
+
+describe("obvious hands postflop", () => {
+  // Fold / call at a pot of 100: hand 0 calls purely and wins 50 over a fold
+  // (a made flush facing a jam), hand 1 calls purely for 5, hand 2 mixes.
+  const node = {
+    kind: "action",
+    player: 0,
+    pot: 100,
+    actions: [{ kind: "fold" }, { kind: "call" }],
+    strategy: Float32Array.from([0, 0, 0.5, 1, 1, 0.5]),
+    ev: Float32Array.from([0, 0, 0, 50, 5, 1]),
+  } as unknown as Parameters<typeof obviousHand>[0];
+  const solve = { hero: 0, result: { nodes: [node], hands: [Uint16Array.from([0, 1, 2]), new Uint16Array(0)] } } as unknown as Parameters<
+    typeof dropObvious
+  >[1];
+
+  it("are the pure plays that win at least OBVIOUS_GAP_POT of the pot over the next best", () => {
+    expect(OBVIOUS_GAP_POT).toBeGreaterThan(0);
+    expect([0, 1, 2].map((i) => obviousHand(node, 3, i))).toEqual([true, false, false]);
+  });
+
+  it("are dropped by borderline only, and only while something else is left", () => {
+    const weights = Float64Array.from([1, 1, 1]);
+    expect([...dropObvious(weights, solve, 0, "borderline")]).toEqual([0, 1, 1]);
+    expect([...dropObvious(weights, solve, 0, "range")]).toEqual([1, 1, 1]);
+    // Narrowed to the obvious hand alone: dealt anyway.
+    expect([...dropObvious(Float64Array.from([1, 0, 0]), solve, 0, "borderline")]).toEqual([1, 0, 0]);
   });
 });
 

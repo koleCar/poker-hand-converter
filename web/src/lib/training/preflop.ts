@@ -17,7 +17,8 @@
  * than its chart weight). `borderline` multiplies that by how interesting the
  * class is here — how mixed the reference plays it and how close its two best
  * options are in EV — so a session spends its time where the decisions are
- * hard rather than on folding 72o.
+ * hard rather than on folding 72o, and it never deals an obvious class at
+ * all: one played purely, as all its chart neighbours are (`obviousClass`).
  */
 
 import { chartTree, isChartLibrary, isOpenLimpNode, type ChartAction, type ChartNode, type ChartPosition, type ChartSet } from "../charts";
@@ -79,6 +80,8 @@ export const MIN_LIMP_NODE_REACH = 1e-4;
 export const BORDERLINE_FLOOR = 0.1;
 /** `borderline`: EV gap (bb) at which two options count as close. */
 export const CLOSE_EV_BB = 0.5;
+/** `borderline`: a play the reference makes at least this often is its pure play (preflop and postflop). */
+export const PURE_FREQ = 0.97;
 
 /** A heads-up node's own family, by its scenario (`familiesOf`). */
 const HEADS_UP_FAMILY: Partial<Record<string, PreflopFamily>> = {
@@ -187,7 +190,43 @@ export function interest(node: ChartNode, k: number): number {
   return 1 - maxFreq + close;
 }
 
-/** Per class index: how often the class is dealt at `node` (unnormalised). */
+/** The option class `k` plays at least `PURE_FREQ` of the time at `node`, or -1 when it mixes. */
+function pureOption(node: ChartNode, k: number): number {
+  for (let a = 0; a < node.options.length; a += 1) if (node.freq[a * NUM_CLASSES + k] >= PURE_FREQ) return a;
+  return -1;
+}
+
+/**
+ * Whether class `k` is an obvious decision at `node`: it plays one option
+ * purely, and so does every neighbour in the 13×13 grid that reaches the
+ * node - deep inside a region of the chart (AA's open, 72o's fold), not at
+ * its edge where the play changes. Preflop EV gaps are too small to tell
+ * (AA's open earns 0.06 bb over a fold at UTG), so the chart's shape does.
+ */
+export function obviousClass(node: ChartNode, k: number): boolean {
+  if (!(node.range[k] > 0)) return false;
+  const play = pureOption(node, k);
+  if (play < 0) return false;
+  const row = Math.floor(k / 13);
+  const col = k % 13;
+  for (const [r, c] of [
+    [row - 1, col],
+    [row + 1, col],
+    [row, col - 1],
+    [row, col + 1],
+  ]) {
+    if (r < 0 || r > 12 || c < 0 || c > 12) continue;
+    const j = r * 13 + c;
+    if (node.range[j] > 0 && pureOption(node, j) !== play) return false;
+  }
+  return true;
+}
+
+/**
+ * Per class index: how often the class is dealt at `node` (unnormalised).
+ * `borderline` never deals an obvious class (`obviousClass`), unless every
+ * class at the node is one.
+ */
 export function dealingWeights(charts: ChartSet, node: ChartNode, bias: DealBias = "range"): Float64Array {
   const removal = removalFactors(opponentRanges(charts, node.line));
   const out = new Float64Array(NUM_CLASSES);
@@ -195,7 +234,9 @@ export function dealingWeights(charts: ChartSet, node: ChartNode, bias: DealBias
     const base = HAND_CLASSES[k].combos * node.range[k] * removal[k];
     out[k] = bias === "borderline" ? base * (BORDERLINE_FLOOR + interest(node, k)) : base;
   }
-  return out;
+  if (bias !== "borderline") return out;
+  const kept = out.map((w, k) => (obviousClass(node, k) ? 0 : w));
+  return kept.some((w) => w > 0) ? kept : out;
 }
 
 export interface PreflopMenuItem {
