@@ -46,7 +46,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { CardRow } from "@rail/ui/cards/PlayingCard";
 import { Icon } from "@rail/ui/icon/Icon";
 import { RailLoader } from "@rail/ui/loader/RailLoader";
-import { flopLinesFor } from "../../lib/analysis/flopLibrary";
+import { FLOP_PROFILE, flopLinesFor } from "../../lib/analysis/flopLibrary";
 import { followWalk, parseWalk, type WalkStep } from "../../lib/analysis/solverWalk";
 import { preflopChartSet } from "../../lib/chartSet";
 import { CHART_SETS, chartSetKind, DEFAULT_CHART_SET, type ChartNode, type ChartSet } from "../../lib/charts";
@@ -291,7 +291,7 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
   useEffect(() => {
     if (custom || !chunkKey || !libraryLine || !flopKey || !flopOpen) return;
     let live = true;
-    void loadFullSolve(fullSolveBase, setId, "flop-m1", libraryLine.id, flopKey).then((value) => {
+    void loadFullSolve(fullSolveBase, setId, FLOP_PROFILE.tree, libraryLine.id, flopKey).then((value) => {
       if (live) setFull({ key: chunkKey, status: "ready", value });
     });
     return () => {

@@ -347,8 +347,14 @@ import type { Position, Street } from "../phf/types";
  *               the pot), so the translation gave the next size up a sliver
  *               and the hero's size was graded as the better of the two: a
  *               Trainer 33% bet graded as the 75%.
+ *   analysis/48 The flop library is solved again on a new tree, `flop-v2`:
+ *               each flop player's sizes by situation (`FLOP_SIZES`, from
+ *               the bet-size test) instead of 33/75 + 50 for both
+ *               (`flop-m1`, deleted). The manifests start empty and grow
+ *               night by night (Review hands, the representative flops,
+ *               then the flops played); a flop not solved yet is heuristic.
  */
-export const ANALYSIS_VERSION = "analysis/47" as const;
+export const ANALYSIS_VERSION = "analysis/48" as const;
 export type AnalysisVersion = typeof ANALYSIS_VERSION;
 
 /** The four streets a decision can be made on. */
@@ -1135,7 +1141,7 @@ export interface FlopFacts {
   mapped: boolean;
   /** Texture distance to it (`flopSet.ts`), 0 when exact. */
   distance: number;
-  /** Library tree, e.g. `flop-m1`. */
+  /** Library tree, e.g. `flop-v2`. */
   tree: string;
   /** The node in the solved tree, e.g. `X-B1.82`. */
   path: string;

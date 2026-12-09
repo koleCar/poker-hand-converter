@@ -49,6 +49,7 @@ import {
   MIN_VILLAIN_FREQ,
   flopPlayers,
   menuOf,
+  dropObvious,
   riverDealingWeights,
   riverSeatings,
   round2,
@@ -407,11 +408,16 @@ function attempt(charts: ChartSet, plan: FlopPlan, chunk: FlopChunk, options: Fl
   const script0: HandScript = { id: `TF${seed.toString(36)}`, hero: plan.hero, heroCards: null, ...scriptSeats(plan.line), stackBb, preflop, board, flop };
 
   // Hand classes read on the chunk's own suits: relabelling both the board and the combo keeps a class.
-  const weights = keepClasses(
-    riverDealingWeights({ result, hero: heroIdx }, walked.node, options.bias ?? "range"),
-    result.hands[heroIdx],
-    flopCards(chunk.header.flop).map(cardIndex),
-    options,
+  const weights = dropObvious(
+    keepClasses(
+      riverDealingWeights({ result, hero: heroIdx }, walked.node, options.bias ?? "range"),
+      result.hands[heroIdx],
+      flopCards(chunk.header.flop).map(cardIndex),
+      options,
+    ),
+    { result, hero: heroIdx },
+    walked.node,
+    options.bias,
   );
   const i = pickWeighted(weights, rng);
   if (i < 0) return null;
