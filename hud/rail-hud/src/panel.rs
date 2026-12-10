@@ -111,12 +111,17 @@ pub struct PanelDesign {
 /// At most this many statistics on a panel (guideline §7: four to six).
 pub const MAX_PANEL_STATS: usize = 6;
 
+/// The hand count's statistic (`config/stats/standard.json`): a cell like
+/// any other, drawn uncoloured as a compact count ([`hands_text`]).
+pub const HANDS: &str = "hands";
+
 impl Default for PanelDesign {
-    /// The shipped panel statistics, fixed; two thresholds; clear of the
-    /// table's graphics; the legend; the player's words where the room
-    /// allows them (R3.8).
+    /// The shipped panel statistics, fixed, with the hand count at the end
+    /// of the first of their two rows (as the cash preset); two
+    /// thresholds; clear of the table's graphics; the legend; the player's
+    /// words where the room allows them (R3.8).
     fn default() -> Self {
-        let stats = Display::shipped()
+        let mut stats: Vec<StatSlot> = Display::shipped()
             .map(|display| {
                 display
                     .stats
@@ -127,6 +132,7 @@ impl Default for PanelDesign {
                     .collect()
             })
             .unwrap_or_default();
+        stats.insert(stats.len().div_ceil(2), StatSlot::fixed(HANDS));
         Self {
             stats,
             max_colour_thresholds: Some(2),
@@ -439,7 +445,10 @@ impl PanelStats {
                     id: stat.id().to_owned(),
                     text: shown.value.map_or_else(
                         || "-".to_owned(),
-                        |value| format_fixed(value, panel_stat.decimals),
+                        |value| match stat.id() {
+                            HANDS => hands_text(value.round().to_i64().unwrap_or(0)),
+                            _ => format_fixed(value, panel_stat.decimals),
+                        },
                     ),
                     tone: shown.tone,
                     opacity_permille: permille(shown.reliability.opacity),
@@ -475,15 +484,18 @@ fn permille(opacity: JsNumber) -> u32 {
         .unwrap_or(1000)
 }
 
-/// A hand count in at most five characters: `987`, `12345`, `123k`, `4.5M`.
+/// A hand count in at most four characters, to fit a panel cell: `987`,
+/// `9999`, `12k`, `123k`, `4.5M`, `12M`.
 pub fn hands_text(hands: i64) -> String {
     let hands = hands.max(0);
-    if hands < 100_000 {
+    if hands < 10_000 {
         hands.to_string()
     } else if hands < 1_000_000 {
         format!("{}k", hands / 1000)
-    } else {
+    } else if hands < 10_000_000 {
         format!("{}.{}M", hands / 1_000_000, hands % 1_000_000 / 100_000)
+    } else {
+        format!("{}M", hands / 1_000_000)
     }
 }
 
@@ -514,7 +526,8 @@ mod tests {
         sums
     }
 
-    /// R2.4's `hud: panel` statistics, in the file's order: four to six.
+    /// R2.4's `hud: panel` statistics, in the file's order: four to six;
+    /// the hand count at the end of the first row.
     #[test]
     fn the_default_design_is_the_shipped_panel() {
         let design = PanelDesign::default();
@@ -525,12 +538,13 @@ mod tests {
                 "vpip",
                 "pfr",
                 "three_bet",
+                HANDS,
                 "fold_to_three_bet",
                 "cbet_flop",
                 "aggression_frequency"
             ]
         );
-        assert!((4..=MAX_PANEL_STATS).contains(&ids.len()));
+        assert!((4..=MAX_PANEL_STATS).contains(&(ids.len() - 1)));
         assert_eq!(design.max_colour_thresholds, Some(2));
         assert!(design.avoid_table_graphics);
         assert!(design.player_labels && design.legend);
@@ -745,10 +759,12 @@ mod tests {
     #[test]
     fn cells_from_rollups() {
         let stats = PanelStats::new(&PanelDesign::default());
-        assert_eq!(stats.len(), 6);
+        assert_eq!(stats.len(), 7);
         let none = stats.cells(&Sums::default());
-        assert!(none.iter().all(|c| c.text == "-" && c.tone.is_none()));
-        assert!(none.iter().all(|c| c.opacity_permille == 600), "{none:?}");
+        let (count, rates): (Vec<_>, Vec<_>) = none.iter().partition(|c| c.id == HANDS);
+        assert!(rates.iter().all(|c| c.text == "-" && c.tone.is_none()));
+        assert!(rates.iter().all(|c| c.opacity_permille == 600), "{none:?}");
+        assert_eq!((count[0].text.as_str(), count[0].tone), ("0", None));
         // 45 of 150 hands voluntarily: 30 % (the "high" band from 30), a
         // full sample (min 100).
         let cells = stats.cells(&rate_sums("vpip", 45, 150));
@@ -855,18 +871,32 @@ mod tests {
     }
 
     #[test]
-    fn hand_counts_fit_five_characters() {
+    fn hand_counts_fit_four_characters() {
         for (hands, text) in [
             (0, "0"),
             (-3, "0"),
             (987, "987"),
-            (99_999, "99999"),
+            (9_999, "9999"),
+            (12_345, "12k"),
             (123_456, "123k"),
             (4_567_890, "4.5M"),
+            (12_345_678, "12M"),
         ] {
             assert_eq!(hands_text(hands), text);
-            assert!(text.len() <= 5);
+            assert!(text.len() <= 4);
         }
+    }
+
+    /// The hand count is a cell: a compact count, never coloured.
+    #[test]
+    fn the_hand_count_is_an_uncoloured_cell() {
+        let stats = PanelStats::new(&PanelDesign::default());
+        let mut sums = rate_sums("vpip", 30, 120);
+        sums.counters[Counter::from_name("hands").expect("hands").index()] = 12_345;
+        let cells = stats.cells(&sums);
+        let hands = cells.iter().find(|c| c.id == HANDS).expect("hands");
+        assert_eq!(hands.text, "12k");
+        assert_eq!(hands.tone, None);
     }
 
     /// (#429) Each panel cell carries its label, its sample and its related

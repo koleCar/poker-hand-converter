@@ -33,7 +33,7 @@ use rail_hud::design::{
     MAX_DECIMALS, MAX_POPUP_SECTIONS, MAX_POPUP_STATS, MAX_ROWS, Presets, Problem, StackWhen,
 };
 use rail_hud::layout::{Positions, TableLayout};
-use rail_hud::panel::{PanelStats, StatCell};
+use rail_hud::panel::{HANDS, PanelStats, StatCell, hands_text};
 use rail_hud::platform::{OverlayFrame, PanelWords, Rect, SeatPanel, Seating, TagColour};
 use rail_hud::scene::{self, Align, Item};
 use rail_stats::custom::CustomSet;
@@ -708,6 +708,7 @@ pub fn preview(
     // (so a cell by stack depth shows on some panels); one villain has a
     // colour tag, a label and a note (shown only where the room allows).
     let stack_of = |seat: u32| if seat.is_multiple_of(2) { 12 } else { 60 };
+    let hands_of = |seat: u32| i64::from(40 + seat * 173);
     let panels: Vec<SeatPanel> = (1..=size)
         .map(|seat| {
             let tenths = Some(i64::from(stack_of(seat)) * 10);
@@ -717,6 +718,17 @@ pub fn preview(
                 .filter(|(cell, _)| cell.when.is_none_or(|when: StackWhen| when.holds(tenths)))
                 .filter_map(|(cell, index)| {
                     let info = catalog.info(&cell.stat)?;
+                    if cell.stat == HANDS {
+                        return Some(StatCell {
+                            id: cell.stat.clone(),
+                            text: hands_text(hands_of(seat)),
+                            tone: None,
+                            opacity_permille: 1000,
+                            label: String::new(),
+                            sample: None,
+                            more: Vec::new(),
+                        });
+                    }
                     let bands = design::bands_of(design, &cell.stat, &info);
                     let value = made_up(&bands, seat, index);
                     let decimals = design
@@ -739,7 +751,7 @@ pub fn preview(
             SeatPanel {
                 player: format!("Player {seat}"),
                 seat: Some(seat),
-                hands: i64::from(40 + seat * 173),
+                hands: hands_of(seat),
                 stats,
                 words: if seat == 2 {
                     PanelWords {
@@ -1195,5 +1207,66 @@ mod tests {
         assert!(preview(None, &design, "ggpoker", 6).is_err());
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The hand count is a cell the design places like any other: drawn
+    /// in its slot, muted and never coloured; without the cell the panel
+    /// shows no hand count.
+    #[test]
+    fn the_hand_count_is_where_the_design_puts_it() {
+        let cell = |stat: &str| {
+            Some(design::Cell {
+                stat: stat.into(),
+                when: None,
+            })
+        };
+        let counts: Vec<String> = (1..=6)
+            .map(|seat| hands_text(i64::from(40 + seat * 173)))
+            .collect();
+        let texts = |p: &PreviewDto| -> Vec<(String, [u8; 4], bool, i32)> {
+            p.items
+                .iter()
+                .filter_map(|item| match item {
+                    ItemDto::Text {
+                        rect,
+                        text,
+                        color,
+                        bold,
+                        ..
+                    } if counts.contains(text) => Some((text.clone(), *color, *bold, rect.x)),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        let mut design = cash();
+        design.columns = 2;
+        design.rows = 1;
+        design.cells = vec![cell("vpip"), cell("pfr")];
+        let without = preview(None, &design, "pokerstars", 6).expect("preview");
+        assert!(texts(&without).is_empty(), "{:?}", texts(&without));
+
+        design.cells = vec![cell(HANDS), cell("vpip")];
+        let with = preview(None, &design, "pokerstars", 6).expect("preview");
+        let drawn = texts(&with);
+        assert_eq!(drawn.len(), 6, "{drawn:?}");
+        let muted = scene::MUTED;
+        for (_, color, bold, _) in &drawn {
+            assert_eq!(*color, [muted.r, muted.g, muted.b, muted.a]);
+            assert!(!bold);
+        }
+        for panel in &with.panels {
+            assert_eq!(panel.stats, [HANDS, "vpip"]);
+            // First in its row: the panel's left cell.
+            let hands = panel.cells.iter().find(|c| c.stat == HANDS).expect("hands");
+            let vpip = panel.cells.iter().find(|c| c.stat == "vpip").expect("vpip");
+            assert!(hands.rect.x < vpip.rect.x);
+        }
+        // No room for a count beside the grid any more: two cells wide.
+        assert!(
+            with.panels
+                .iter()
+                .all(|p| p.rect.w == without.panels[0].rect.w)
+        );
     }
 }
