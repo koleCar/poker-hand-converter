@@ -49,7 +49,7 @@
 use rail_config::stats::Tone;
 
 use crate::layout::{self, Metrics, Placing, Positions, TableLayout};
-use crate::panel::{PanelDesign, collapse_tone, hands_text, legend_tones};
+use crate::panel::{HANDS, PanelDesign, collapse_tone, legend_tones};
 use crate::platform::{OverlayFrame, Rect, TagColour};
 use crate::seats;
 
@@ -555,29 +555,23 @@ pub fn compose_with(
             let tone = cell
                 .tone
                 .map(|t| collapse_tone(t, design.max_colour_thresholds));
+            // The hand count is a cell like any other, in the muted
+            // colour and regular weight it has always had.
+            let count = cell.id == HANDS;
             scene.cell_rects.push((slot, cell.id.clone(), text_rect));
             scene.items.push(Item::Text {
                 rect: text_rect,
                 text: cell.text.clone(),
                 px: metrics.font,
-                color: tone_color(tone).faded(cell.opacity_permille),
-                bold: true,
+                color: if count {
+                    MUTED
+                } else {
+                    tone_color(tone).faded(cell.opacity_permille)
+                },
+                bold: !count,
                 align: Align::Center,
             });
         }
-        scene.items.push(Item::Text {
-            rect: Rect {
-                x: rect.x + pad + cols * cell_w,
-                y: rect.y + pad,
-                width: metrics.wide_cell,
-                height: metrics.row,
-            },
-            text: hands_text(player.hands),
-            px: metrics.font,
-            color: MUTED,
-            bold: false,
-            align: Align::Center,
-        });
         if labels && let Some(label) = &player.words.label {
             scene.items.push(Item::Text {
                 rect: Rect {
@@ -822,11 +816,18 @@ mod tests {
         }
     }
 
+    /// The default panel's six figures, and its hand count (1234).
     fn six(tone: Tone) -> Vec<StatCell> {
         PanelDesign::default()
             .stats
             .iter()
-            .map(|s| cell(&s.id, "25", tone, 1000))
+            .map(|s| match s.id.as_str() {
+                HANDS => StatCell {
+                    tone: None,
+                    ..cell(HANDS, "1234", tone, 1000)
+                },
+                id => cell(id, "25", tone, 1000),
+            })
             .collect()
     }
 
@@ -965,6 +966,13 @@ mod tests {
         // signs; no label, tag or note mark (PokerStars).
         assert_eq!(shown.len(), 6 * 7 + 3);
         assert_eq!(shown.iter().filter(|(t, _)| *t == "1234").count(), 6);
+        // The hand count is never coloured, whatever the tone handed in.
+        assert!(
+            shown
+                .iter()
+                .filter(|(t, _)| *t == "1234")
+                .all(|(_, c)| *c == MUTED)
+        );
         assert!(!shown.iter().any(|(t, _)| *t == "fish"));
         assert!(scene.tags.is_empty() && scene.noted.is_empty());
         // The centre of the table is not the overlay's: clicks pass.
@@ -1014,12 +1022,19 @@ mod tests {
         };
         let stars = compose(&frame("pokerstars", Some(6), &[1]), 800, 580, 1000, &loose);
         let shown = texts(&stars);
+        let figures = |shown: &[(&str, Rgba)]| -> Vec<Rgba> {
+            shown
+                .iter()
+                .filter(|(t, _)| *t == "25")
+                .map(|(_, c)| *c)
+                .collect()
+        };
         assert!(!shown.iter().any(|(t, _)| *t == "fish"));
-        assert!(shown.iter().take(6).all(|(_, c)| *c == HIGH));
+        assert_eq!(figures(&shown), [HIGH; 6]);
         let winamax = compose(&frame("winamax", Some(6), &[1]), 800, 580, 1000, &loose);
         let shown = texts(&winamax);
         assert!(shown.iter().any(|(t, _)| *t == "fish"));
-        assert!(shown.iter().take(6).all(|(_, c)| *c == VERY_HIGH));
+        assert_eq!(figures(&shown), [VERY_HIGH; 6]);
     }
 
     /// (R3.8) The player's colour tag, note mark and labels: drawn on

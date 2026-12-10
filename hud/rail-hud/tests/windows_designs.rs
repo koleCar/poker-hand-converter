@@ -9,9 +9,9 @@
 //!
 //! - `an_assigned_design_changes_what_the_overlay_draws` (posing as
 //!   Winamax): with nothing assigned the overlay draws the cash preset (R3.4's
-//!   six statistics, three to a row); the user's design assigned to every
-//!   room and `layout_changed` told, the same overlay draws the design's
-//!   cells - its four columns make every panel wider - its card-split
+//!   six statistics and the hand count, four to a row); the user's design
+//!   assigned to every room and `layout_changed` told, the same overlay draws
+//!   the design's cells - its five columns make every panel wider - its card-split
 //!   statistic included (Winamax allows it);
 //! - `a_card_split_statistic_is_refused_on_pokerstars`: the same assignment
 //!   (it reached the store from elsewhere - the editor would refuse it
@@ -144,11 +144,12 @@ fn assign(writer: &rail_store::WriterHandle) {
         .expect("assigned");
 }
 
-/// Four to a row: VPIP, PFR, 3B, Steal, and the user's card-split one.
+/// Five to a row: VPIP, PFR, 3B, Steal, and the user's card-split one.
 fn wide() -> rail_hud::design::HudDesign {
     let mut design = Presets::shipped().get("cash").expect("cash").design.clone();
     design.name = "Wide".into();
-    design.columns = 4;
+    design.columns = 5;
+    design.rows = 1;
     design.cells = ["vpip", "pfr", "three_bet", "steal", "pair_raise"]
         .into_iter()
         .map(|stat| {
@@ -161,10 +162,11 @@ fn wide() -> rail_hud::design::HudDesign {
     design
 }
 
-const CASH: [&str; 6] = [
+const CASH: [&str; 7] = [
     "vpip",
     "pfr",
     "three_bet",
+    "hands",
     "fold_to_three_bet",
     "cbet_flop",
     "aggression_frequency",
@@ -300,7 +302,7 @@ fn an_assigned_design_changes_what_the_overlay_draws() {
     );
     assert_eq!(before.seat_panels.len(), after.seat_panels.len());
     for ((_, a), (_, b)) in before.seat_panels.iter().zip(&after.seat_panels) {
-        assert!(b.width > a.width, "four to a row is wider: {a:?} -> {b:?}");
+        assert!(b.width > a.width, "five to a row is wider: {a:?} -> {b:?}");
     }
     assert!(after.renders > before.renders);
     rig.hud.shutdown();

@@ -53,7 +53,7 @@ use rail_stats::custom::CustomSet;
 use rail_stats::display::Display;
 use serde::{Deserialize, Serialize};
 
-use crate::panel::{PanelDesign, PanelStats, StatSlot, Switching};
+use crate::panel::{HANDS, PanelDesign, PanelStats, StatSlot, Switching};
 
 /// The presets, compiled in.
 pub const SHIPPED_PRESETS: &str = include_str!("../../../config/hud/presets.json");
@@ -61,8 +61,12 @@ pub const SHIPPED_PRESETS: &str = include_str!("../../../config/hud/presets.json
 /// The design format this build writes and reads; a newer design (from a
 /// newer build on another computer) is not read. Version 1 had no empty
 /// slots and no `rows` (its cells flowed `columns` to a row): it is read
-/// as the grid it drew ([`HudDesign`]'s deserialisation).
-pub const DESIGN_VERSION: u32 = 2;
+/// as the grid it drew ([`HudDesign`]'s deserialisation). Up to version 2
+/// the panel drew the hand count after the grid's first row, whatever the
+/// design; from version 3 it is a cell the user places, moves or removes
+/// ([`crate::panel::HANDS`]), and an older design is read with that cell
+/// where the count was drawn ([`HudDesign::with_hand_count`]).
+pub const DESIGN_VERSION: u32 = 3;
 /// At most this many statistics on a panel.
 pub const MAX_CELLS: usize = 12;
 /// At most this many slots to a row.
@@ -204,17 +208,18 @@ pub struct PopupSection {
     pub stats: Vec<String>,
 }
 
-/// A panel and popup design. Stored (version 2):
+/// A panel and popup design. Stored (version 3):
 ///
 /// ```json
-/// { "version": 2, "format": "cash", "columns": 4, "rows": 2,
+/// { "version": 3, "format": "cash", "columns": 4, "rows": 2,
 ///   "cells": [{ "stat": "vpip" }, { "stat": "pfr" }, null, { "stat": "three_bet" },
 ///             null, { "stat": "cbet_flop" }, null, null], ... }
 /// ```
 ///
 /// Read through [`StoredDesign`]: a version 1 design (no `rows`, no
 /// `null`) becomes the grid it was drawn as - its cells `columns` to a row,
-/// as many rows as they take, the last row's rest empty.
+/// as many rows as they take, the last row's rest empty - and a version 1
+/// or 2 design gets the hand count's cell ([`HudDesign::with_hand_count`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", from = "StoredDesign")]
 pub struct HudDesign {
@@ -272,19 +277,18 @@ struct StoredDesign {
 }
 
 impl From<StoredDesign> for HudDesign {
-    /// Version 1 read as version 2: its cells flowed `columns` to a row, so
-    /// it is that many columns and as many rows as the cells took. Either
-    /// version's slots are made up to `rows` x `columns` with empty ones
-    /// (a version this build does not read stays as it is: `parse` refuses
-    /// it, `check` says so).
+    /// Version 1 read as a grid: its cells flowed `columns` to a row, so
+    /// it is that many columns and as many rows as the cells took. Every
+    /// version's slots are made up to `rows` x `columns` with empty ones;
+    /// a version 1 or 2 design then gets the hand count's cell (a version
+    /// this build does not read stays as it is: `parse` refuses it, `check`
+    /// says so).
     fn from(stored: StoredDesign) -> Self {
         let width = usize::try_from(stored.columns.max(1)).unwrap_or(1);
-        let (version, rows) = match (stored.version, stored.rows) {
-            (1, _) => (
-                DESIGN_VERSION,
-                u32::try_from(stored.cells.len().div_ceil(width).max(1)).unwrap_or(u32::MAX),
-            ),
-            (version, rows) => (version, rows.unwrap_or(0)),
+        let version = stored.version;
+        let rows = match (stored.version, stored.rows) {
+            (1, _) => u32::try_from(stored.cells.len().div_ceil(width).max(1)).unwrap_or(u32::MAX),
+            (_, rows) => rows.unwrap_or(0),
         };
         let mut cells = stored.cells;
         let slots = usize::try_from(rows)
@@ -293,7 +297,7 @@ impl From<StoredDesign> for HudDesign {
         if cells.len() < slots && stored.columns > 0 {
             cells.resize(slots, None);
         }
-        Self {
+        let design = Self {
             version,
             name: stored.name,
             preset: stored.preset,
@@ -306,6 +310,11 @@ impl From<StoredDesign> for HudDesign {
             legend: stored.legend,
             player_labels: stored.player_labels,
             max_colour_thresholds: stored.max_colour_thresholds,
+        };
+        if (1..DESIGN_VERSION).contains(&version) {
+            design.with_hand_count()
+        } else {
+            design
         }
     }
 }
@@ -320,6 +329,52 @@ impl HudDesign {
 
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
+    }
+
+    /// An older design (version 1 or 2) as this version: the panel drew
+    /// the hand count after the grid's first row, so it gets the hand
+    /// count's cell there - a column added on the right, the hand count at
+    /// its top - and the user keeps the number they saw. With six columns
+    /// already: the first empty slot, else a row added below. A design that
+    /// has the cell already, or is full ([`MAX_CELLS`]), or is no grid,
+    /// only takes the version.
+    #[must_use]
+    pub fn with_hand_count(&self) -> Self {
+        let mut design = Self {
+            version: DESIGN_VERSION,
+            ..self.clone()
+        };
+        let hands = Some(Cell {
+            stat: HANDS.to_owned(),
+            when: None,
+        });
+        let width = usize::try_from(design.columns).unwrap_or(0);
+        let slots = usize::try_from(design.rows)
+            .unwrap_or(0)
+            .saturating_mul(width);
+        if design.panel_cells().any(|c| c.stat == HANDS)
+            || design.panel_cells().count() >= MAX_CELLS
+            || slots == 0
+            || design.cells.len() != slots
+        {
+            return design;
+        }
+        if design.columns < MAX_COLUMNS {
+            let mut cells = Vec::with_capacity(slots + width);
+            for (row, chunk) in design.cells.chunks(width).enumerate() {
+                cells.extend(chunk.iter().cloned());
+                cells.push(if row == 0 { hands.clone() } else { None });
+            }
+            design.columns += 1;
+            design.cells = cells;
+        } else if let Some(empty) = design.cells.iter().position(Option::is_none) {
+            design.cells[empty] = hands;
+        } else if design.rows < MAX_ROWS {
+            design.rows += 1;
+            design.cells.push(hands);
+            design.cells.resize(slots + width, None);
+        }
+        design
     }
 
     /// The panel's statistics with their slots (row by row), the empty
@@ -1079,8 +1134,10 @@ mod tests {
         let config = config();
         for preset in &presets.presets {
             assert!(check(&preset.design, &catalog).is_empty(), "{}", preset.id);
+            // Four to seven statistics and the hand count.
             let count = preset.design.panel_cells().count();
-            assert!((4..=7).contains(&count));
+            assert!((5..=8).contains(&count), "{}", preset.id);
+            assert!(preset.design.panel_cells().any(|c| c.stat == HANDS));
             assert_eq!(preset.design.trimmed(), preset.design, "{}", preset.id);
             for site in config.sites.iter().filter(|s| s.hud_permitted()) {
                 let rules = site.hud.restrictions.expect("restrictions");
@@ -1115,7 +1172,7 @@ mod tests {
                 default.legend
             )
         );
-        assert_eq!((cash.columns, cash.rows), (Some(3), Some(2)));
+        assert_eq!((cash.columns, cash.rows), (Some(4), Some(2)));
     }
 
     /// The design's own checks, each refusal by its code.
@@ -1401,8 +1458,8 @@ mod tests {
     }
 
     /// A version 1 design (cells flowing `columns` to a row, no `rows`, no
-    /// empty slot) is read as the grid it was drawn as: version 2, as many
-    /// rows as its cells took, the last row's rest empty.
+    /// empty slot) is read as the grid it was drawn as: as many rows as its
+    /// cells took, the last row's rest empty (and the hand count's cell).
     #[test]
     fn version_one_is_read_as_its_grid() {
         let old = r#"{"version":1,"name":"Mine","format":"cash","columns":3,
@@ -1410,23 +1467,27 @@ mod tests {
             "popup":[],"legend":true,"playerLabels":false,"maxColourThresholds":2}"#;
         let design = HudDesign::parse(old).expect("version 1 is read");
         assert_eq!(design.version, DESIGN_VERSION);
-        assert_eq!((design.columns, design.rows), (3, 2));
+        // Its grid, and the hand count after the first row.
+        assert_eq!((design.columns, design.rows), (4, 2));
         assert_eq!(
             design.cells,
             [
                 cell("vpip"),
                 cell("pfr"),
                 cell("three_bet"),
+                cell(HANDS),
                 cell("steal"),
+                None,
                 None,
                 None
             ]
         );
         assert!(check(&design, &Catalog::shipped()).is_empty());
-        // Written back, it is version 2 and reads the same.
+        // Written back, it is this version and reads the same.
         let json = design.to_json();
         assert!(
-            json.contains(r#""version":2"#) && json.contains(r#""rows":2"#),
+            json.contains(&format!(r#""version":{DESIGN_VERSION}"#))
+                && json.contains(r#""rows":2"#),
             "{json}"
         );
         assert_eq!(HudDesign::parse(&json), Some(design));
@@ -1438,6 +1499,113 @@ mod tests {
             let read = HudDesign::parse(&v1.to_string()).expect("read");
             assert_eq!(read, preset.design, "{}", preset.id);
         }
+    }
+
+    /// Up to version 2 the panel drew the hand count after the grid's first
+    /// row; such a design is read with the hand count's cell there, so the
+    /// user keeps the number they saw. Saved again, it is version 3 and the
+    /// cell is theirs to move or remove: it is never added again.
+    #[test]
+    fn older_designs_get_the_hand_count_where_it_was() {
+        let v2 = r#"{"version":2,"name":"Mine","format":"cash","columns":3,"rows":2,
+            "cells":[{"stat":"vpip"},{"stat":"pfr"},{"stat":"three_bet"},
+                     null,{"stat":"cbet_flop"},null],
+            "popup":[],"legend":true,"playerLabels":false,"maxColourThresholds":2}"#;
+        let design = HudDesign::parse(v2).expect("version 2 is read");
+        assert_eq!(design.version, DESIGN_VERSION);
+        assert_eq!((design.columns, design.rows), (4, 2));
+        assert_eq!(
+            design.cells,
+            [
+                cell("vpip"),
+                cell("pfr"),
+                cell("three_bet"),
+                cell(HANDS),
+                None,
+                cell("cbet_flop"),
+                None,
+                None
+            ]
+        );
+        assert!(check(&design, &Catalog::shipped()).is_empty());
+
+        // Removed and saved: read back without it.
+        let mut removed = design.clone();
+        removed.cells[3] = None;
+        let removed = removed.trimmed();
+        assert_eq!(removed.columns, 3);
+        assert_eq!(HudDesign::parse(&removed.to_json()), Some(removed.clone()));
+
+        // A version 1 design too, after its grid is made.
+        let v1 = r#"{"version":1,"format":"cash","columns":2,
+            "cells":[{"stat":"vpip"},{"stat":"pfr"},{"stat":"steal"}],
+            "popup":[],"legend":true,"playerLabels":false,"maxColourThresholds":2}"#;
+        let design = HudDesign::parse(v1).expect("version 1 is read");
+        assert_eq!((design.columns, design.rows), (3, 2));
+        assert_eq!(
+            design.cells,
+            [
+                cell("vpip"),
+                cell("pfr"),
+                cell(HANDS),
+                cell("steal"),
+                None,
+                None
+            ]
+        );
+
+        // Placed by the user already: left where it is.
+        let placed = v2.replace(
+            "null,{\"stat\":\"cbet_flop\"}",
+            "{\"stat\":\"hands\"},{\"stat\":\"cbet_flop\"}",
+        );
+        assert_ne!(placed, v2);
+        let design = HudDesign::parse(&placed).expect("read");
+        assert_eq!((design.columns, design.rows), (3, 2));
+        assert_eq!(design.cells[3], cell(HANDS));
+    }
+
+    /// Six columns already: the hand count takes the first empty slot, or
+    /// a row of its own below a full grid; a full panel stays as it is.
+    #[test]
+    fn a_wide_design_gets_the_hand_count_inside_or_below() {
+        let mut design = Presets::shipped().get("cash").expect("cash").design.clone();
+        design.version = 2;
+        design.columns = MAX_COLUMNS;
+        design.rows = 1;
+        let six = ["vpip", "pfr", "three_bet", "steal", "cbet_flop", "wtsd"];
+        design.cells = six.iter().map(|s| cell(s)).collect();
+        let below = design.with_hand_count();
+        assert_eq!((below.columns, below.rows), (MAX_COLUMNS, 2));
+        assert_eq!(below.cells[6], cell(HANDS));
+        assert_eq!(below.cells.len(), 12);
+
+        design.cells[2] = None;
+        let inside = design.with_hand_count();
+        assert_eq!((inside.columns, inside.rows), (MAX_COLUMNS, 1));
+        assert_eq!(inside.cells[2], cell(HANDS));
+
+        design.rows = 2;
+        design.cells = [
+            "vpip",
+            "pfr",
+            "three_bet",
+            "steal",
+            "cbet_flop",
+            "wtsd",
+            "wsd",
+            "wwsf",
+            "limp",
+            "iso",
+            "squeeze",
+            "rfi",
+        ]
+        .iter()
+        .map(|s| cell(s))
+        .collect();
+        let full = design.with_hand_count();
+        assert_eq!(full.version, DESIGN_VERSION);
+        assert_eq!(full.cells, design.cells);
     }
 
     /// Empty slots are kept where they are: a 2 x 4 with gaps round-trips,
@@ -1594,7 +1762,7 @@ mod tests {
         let json = design.to_json();
         assert!(json.contains(r#""when":{"atLeastBb":20}"#), "{json}");
         assert_eq!(HudDesign::parse(&json), Some(design.clone()));
-        let newer = json.replacen(r#""version":2"#, r#""version":3"#, 1);
+        let newer = json.replacen(r#""version":3"#, r#""version":4"#, 1);
         assert_eq!(HudDesign::parse(&newer), None);
         assert_eq!(HudDesign::parse("{"), None);
         let presets = Presets::shipped();
