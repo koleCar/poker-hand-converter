@@ -428,7 +428,7 @@ pub struct Metrics {
     pub gap: u32,
     /// One statistic's cell.
     pub cell: u32,
-    /// The hand count's cell (up to five characters).
+    /// A wider column (the hover tip's statistics).
     pub wide_cell: u32,
     /// Corner radius.
     pub radius: u32,
@@ -454,17 +454,17 @@ impl Metrics {
         }
     }
 
-    /// A panel of `columns` statistic columns, two rows of figures (the
-    /// hand count in the first row's last cell) and `extra_rows` more.
+    /// A panel of `columns` statistic columns, two rows of figures and
+    /// `extra_rows` more.
     pub fn panel_size(&self, columns: u32, extra_rows: u32) -> (u32, u32) {
         self.panel_rows(columns, 2 + extra_rows)
     }
 
-    /// (R3.9) A panel of `columns` statistic columns (the hand count's
-    /// cell after them) and `rows` rows in all.
+    /// (R3.9) A panel of `columns` statistic columns (the hand count is one
+    /// of its cells, where the design puts it) and `rows` rows in all.
     pub fn panel_rows(&self, columns: u32, rows: u32) -> (u32, u32) {
         (
-            2 * self.pad + columns.max(1) * self.cell + self.wide_cell,
+            2 * self.pad + columns.max(1) * self.cell,
             2 * self.pad + rows.max(1) * self.row,
         )
     }
@@ -858,7 +858,7 @@ mod tests {
         assert_eq!(hidpi.row, 32);
         assert!(hidpi.font >= 2 * usual.font - 2);
         let (w, h) = usual.panel_size(3, 0);
-        assert_eq!((w, h), (8 + 3 * 27 + 33, 8 + 32));
+        assert_eq!((w, h), (8 + 3 * 27, 8 + 32));
         assert!(Metrics::for_client(0, 0).row >= 8);
     }
 

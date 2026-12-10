@@ -174,6 +174,7 @@ const SMALL: FlopProfile = {
   ...FLOP_PROFILE,
   tree: "flop-test",
   flopMenu: { bet: [0.33, 0.75], raise: [], allIn: false },
+  flopSizes: undefined,
   flopRaiseCap: 0,
   turnMenu: { bet: [], raise: [], allIn: false },
   riverMenu: { bet: [], raise: [], allIn: false },

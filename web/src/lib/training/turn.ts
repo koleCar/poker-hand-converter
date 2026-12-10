@@ -42,6 +42,7 @@ import {
   PATTERN_WEIGHTS,
   boardFrom,
   drawFlopPattern,
+  dropObvious,
   streetPattern,
   facingWeights,
   filterSeat,
@@ -266,7 +267,12 @@ function attempt(charts: ChartSet, options: TurnSpotOptions, rng: Rng, seed: num
   const found = followTurnLine(solve, streetActs(hand0, "turn"));
   if (!found.ok) return null;
 
-  const weights = keepClasses(riverDealingWeights(solve, found.node, options.bias ?? "range"), solve.result.hands[solve.hero], board.map(cardIndex), options);
+  const weights = dropObvious(
+    keepClasses(riverDealingWeights(solve, found.node, options.bias ?? "range"), solve.result.hands[solve.hero], board.map(cardIndex), options),
+    solve,
+    found.node,
+    options.bias,
+  );
   const i = pickWeighted(weights, rng);
   if (i < 0) return null;
   const combo = solve.result.hands[solve.hero][i];

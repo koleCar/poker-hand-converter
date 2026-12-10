@@ -55,6 +55,7 @@ export {
 export {
   BORDERLINE_FLOOR,
   CLOSE_EV_BB,
+  PURE_FREQ,
   DEAL_BIASES,
   MIN_NODE_REACH,
   PREFLOP_FAMILIES,
@@ -68,6 +69,7 @@ export {
   dealingWeights,
   familiesOf,
   interest,
+  obviousClass,
   lineActs,
   lineAggressor,
   preflopAnswer,
@@ -79,6 +81,7 @@ export {
   type PreflopTrainerSpot,
 } from "./preflop";
 export {
+  OBVIOUS_GAP_POT,
   RIVER_LINES,
   RIVER_LINES_HU,
   RIVER_POTS,
@@ -86,7 +89,9 @@ export {
   RIVER_SEATS,
   STREET_LINES,
   streetPattern,
+  dropObvious,
   facingWeights,
+  obviousHand,
   filterSeat,
   flopPlayers,
   generateRiverSpot,

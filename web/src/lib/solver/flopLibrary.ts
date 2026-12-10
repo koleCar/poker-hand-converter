@@ -51,7 +51,7 @@ export interface FlopChunkHeader {
   solver: string;
   /** Chart set id, version and model hash (`ChartSet.id`, `.version`, `.model.hash`). */
   charts: { id: string; version: string; hash: string };
-  /** Tree profile id, e.g. `flop-m1`. */
+  /** Tree profile id, e.g. `flop-v2`. */
   tree: string;
   /** Line id (`FLOP_LINES`) and its chart line key. */
   line: string;

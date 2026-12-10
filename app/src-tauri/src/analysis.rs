@@ -45,7 +45,7 @@ const PAUSED_KEY: &str = "analysis.paused";
 /// The set whose manifest the reachability probe fetches (one of
 /// `rail_sync::floplib::PUBLISHED_SETS`; an unpublished one answers yes
 /// without asking the bucket).
-const PROBE_MANIFEST: &str = "nlhe-cash-6max-100bb/flop-m1/manifest.json";
+const PROBE_MANIFEST: &str = "nlhe-cash-6max-100bb/flop-v2/manifest.json";
 
 /// The analysis' state: the user's pause and the flop library on disk.
 #[derive(Debug)]

@@ -336,7 +336,18 @@ export function flopPlayersOf(key: string, seats: readonly ChartPosition[] = SIX
 export interface FlopProfile {
   /** Part of every chunk's header and path; a different tree is a different library. */
   tree: string;
+  /**
+   * The flop menu: both players' where `flopSizes` is absent, otherwise the
+   * base the per-situation sizes replace the bets and raises of (all-in and
+   * its cap stay). Also what a custom spot starts from.
+   */
   flopMenu: BetMenu;
+  /**
+   * The flop sizes per situation (`flopMenusOf`): each flop player bets the
+   * sizes of their class and raises the sizes of their side. Absent, both
+   * players get `flopMenu` (`flop-m1`, the tests' small trees).
+   */
+  flopSizes?: FlopSizes;
   flopRaiseCap: number;
   turnMenu: BetMenu;
   turnRaiseCap: number;
@@ -353,18 +364,110 @@ export interface FlopProfile {
 }
 
 /**
- * The library's tree (`flop-m1`), chosen by measurement (§10 A5b):
+ * A flop player's class for the library's sizes: the pot, the side and
+ * whether they raised last preflop (the preflop raiser, `pfr`); a 4-bet or
+ * limped pot by side only. Raises by side (`oop-raise` is a check-raise).
+ */
+export type FlopSizeClass =
+  | "srp-oop-pfr"
+  | "srp-oop-caller"
+  | "srp-ip-pfr"
+  | "srp-ip-caller"
+  | "3bp-oop-pfr"
+  | "3bp-oop-caller"
+  | "3bp-ip-pfr"
+  | "3bp-ip-caller"
+  | "4bp-oop"
+  | "4bp-ip"
+  | "limped-oop"
+  | "limped-ip"
+  | "oop-raise"
+  | "ip-raise";
+
+/** Sizes per class: bets as fractions of the pot, raises of the pot after the call (`BetMenu`). */
+export type FlopSizes = Readonly<Record<FlopSizeClass, readonly number[]>>;
+
+/** What sets a line's flop sizes: its pot and which flop player raised last preflop (0 out of position, 1 in position, null when limped). */
+export interface FlopSituation {
+  pot: FlopLine["pot"];
+  pfr: 0 | 1 | null;
+}
+
+/** A line's situation at the flop (`FlopSituation`). */
+export function flopSituationOf(line: FlopLine): FlopSituation {
+  const seats = lineSeats(line);
+  const players = flopPlayersOf(line.key, seats);
+  const raises = walkLine(line.key, seats).steps.filter((step) => step.code === "r");
+  const at = raises.length ? players.indexOf(raises[raises.length - 1].position) : -1;
+  return { pot: line.pot, pfr: at === 0 || at === 1 ? at : null };
+}
+
+/** The two flop players' bet classes, out of position first. */
+export function flopSizeClasses(situation: FlopSituation): [FlopSizeClass, FlopSizeClass] {
+  if (situation.pot === "limped") return ["limped-oop", "limped-ip"];
+  if (situation.pot === "4bp") return ["4bp-oop", "4bp-ip"];
+  return [`${situation.pot}-oop-${situation.pfr === 0 ? "pfr" : "caller"}`, `${situation.pot}-ip-${situation.pfr === 1 ? "pfr" : "caller"}`];
+}
+
+/** Both players' flop menus under a profile, out of position first: `flopMenu` twice without `flopSizes` (or a situation). */
+export function flopMenusOf(profile: Pick<FlopProfile, "flopMenu" | "flopSizes">, situation: FlopSituation | undefined): [BetMenu, BetMenu] {
+  const sizes = profile.flopSizes;
+  if (!sizes || !situation) return [profile.flopMenu, profile.flopMenu];
+  const [oop, ip] = flopSizeClasses(situation);
+  return [
+    { ...profile.flopMenu, bet: [...sizes[oop]], raise: [...sizes["oop-raise"]] },
+    { ...profile.flopMenu, bet: [...sizes[ip]], raise: [...sizes["ip-raise"]] },
+  ];
+}
+
+/**
+ * The flop sizes of the library since `analysis/48`, from the bet-size test
+ * (2026-11-19 to 2026-12-07, `rail-floplib-out/sizing`: 593 solves). Its
+ * phase C solved every one of 45 tested nodes (SB-BB and BTN-BB single-raised
+ * pots, the BTN-BB 3-bet pot, six flops) with candidate rules against the
+ * node's full grid: one static size per class (S2 where one does not hold)
+ * lost at most 0.1% of the pot on 44 of 45 nodes (worst +0.15%), `flop-m1`'s
+ * 33/75 + 50 on 36 (worst +0.29%), GTO Wizard's single size on 36.
  *
- * - flop: bets of 33% and 75% (real flop bets cluster at both; with one size
- *   half of them would be off the tree), a raise of half the pot after the
- *   call (about 3.5x a 33% bet) and all-in up to three pots, one raise;
+ * Tested: `srp-oop-pfr`, `srp-oop-caller`, `srp-ip-pfr`, `srp-ip-caller`,
+ * `3bp-oop-pfr`, `3bp-ip-caller` and both raises. **Not tested** (the
+ * test's proposal, 2026-12-06, or the old menu's small size): the in
+ * position 3-bettor and its caller (25+50 / 25), 4-bet pots (25 and the
+ * all-in), limped pots (33).
+ */
+export const FLOP_SIZES: FlopSizes = {
+  "srp-oop-pfr": [0.2],
+  "srp-oop-caller": [0.25],
+  "srp-ip-pfr": [0.33, 0.66],
+  "srp-ip-caller": [0.66],
+  "3bp-oop-pfr": [0.5],
+  "3bp-oop-caller": [0.25],
+  "3bp-ip-pfr": [0.25, 0.5],
+  "3bp-ip-caller": [0.25],
+  "4bp-oop": [0.25],
+  "4bp-ip": [0.25],
+  "limped-oop": [0.33],
+  "limped-ip": [0.33],
+  "oop-raise": [0.33, 1],
+  "ip-raise": [0.33],
+};
+
+/**
+ * The library's tree (`flop-v2`, since `analysis/48`):
+ *
+ * - flop: each player's sizes by situation (`FLOP_SIZES`), all-in up to
+ *   three pots, one raise;
  * - turn: the A5a turn's 75% and all-in up to three pots, **no raise** (a
  *   turn raise cost 40% more time and memory on the widest line);
  * - river: 75% and all-in, no raise (A5a's).
+ *
+ * `flop-m1` (until `analysis/47`) offered both players 33% and 75% and a
+ * raise of half the pot; its chunks were deleted with the switch.
  */
 export const FLOP_PROFILE: Readonly<FlopProfile> = {
-  tree: "flop-m1",
+  tree: "flop-v2",
   flopMenu: { bet: [0.33, 0.75], raise: [0.5], allIn: true, allInMaxPot: 3 },
+  flopSizes: FLOP_SIZES,
   flopRaiseCap: 1,
   turnMenu: TURN_MENU,
   turnRaiseCap: 0,

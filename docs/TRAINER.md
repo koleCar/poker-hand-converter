@@ -81,6 +81,20 @@ screen) render the same component. A Pro feature.
   or mostly close decisions); after an answer (always wait, or move on by
   itself after a right one); shown panels. A one-line summary of the spot
   sits on the settings button. `S` opens it.
+- **No obvious decisions** (2026-12-09, owner: a made flush calling a jam
+  teaches nothing). "Mostly close decisions" (`borderline`, the default)
+  never deals an obvious hand, unless every hand the spot could deal is one.
+  Postflop (flop, turn, river spots, Analytics deals included, after their
+  class narrowing): a hand the reference plays one way at least 97% of the
+  time (`PURE_FREQ`) that also earns at least 10% of the pot over the next
+  best option (`OBVIOUS_GAP_POT`, `obviousHand` / `dropObvious` in
+  `river.ts`) - on 40 river spots about 30% of the range facing a bet, 6%
+  otherwise. Preflop the EV gaps are too small to tell (AA's UTG open earns
+  0.06 bb over a fold), so a class is obvious when it plays purely and so
+  does every grid neighbour that reaches the node (`obviousClass`): AA's
+  open, 72o's fold, 22's fold to a 3-bet go; the edge of the range stays.
+  A seed now deals other cards than before, so a repeated spot whose deal
+  changed is dealt anew. Whole hands, drills and Play it are not filtered.
 - **Clean UI** (the owner's direction): no screen title, the modes and the
   settings on one row, figures small, results signed and coloured.
 

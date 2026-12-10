@@ -29,7 +29,7 @@ import type { ChartPosition, ChartSet } from "../charts";
 import { flopPlayersOf, followLine, solveRiverSpot, walkLine, walkRanges, type RiverAct, type RiverSolve } from "../analysis";
 import { cardCode, cardIndex } from "../equity/evaluator";
 import type { PhfHand } from "../phf/types";
-import { comboHi, comboLo, NUM_COMBOS, rangesAt, type ActionKind } from "../solver";
+import { comboHi, comboLo, NUM_COMBOS, rangesAt, type ActionKind, type SolvedNode } from "../solver";
 import { buildContext } from "../stats/context";
 import {
   handUpTo,
@@ -41,7 +41,7 @@ import {
   type ScriptAct,
 } from "./handText";
 import { betBucket, keepClasses, type DealFocus } from "./focusDeal";
-import { HEADS_UP_SEATS, lineActs, PREFLOP_SEATS, trainerSet, type DealBias } from "./preflop";
+import { HEADS_UP_SEATS, lineActs, PREFLOP_SEATS, PURE_FREQ, trainerSet, type DealBias } from "./preflop";
 import { pickOne, pickWeighted, seeded, type Rng } from "./rng";
 
 export const RIVER_POTS = ["srp", "3bp", "limped"] as const;
@@ -178,6 +178,13 @@ export const MIN_VILLAIN_FREQ = 0.01;
 export const MAX_ATTEMPTS = 12;
 /** `borderline`: the floor every combo keeps. */
 const BORDERLINE_FLOOR = 0.1;
+/**
+ * `borderline`: a pure play (`PURE_FREQ`) that earns at least this share of
+ * the pot over the next best option is an obvious one, never dealt (calling
+ * a jam with a made flush, folding air to a bet). Measured on 40 river
+ * spots: about 30% of the range facing a bet, 6% otherwise.
+ */
+export const OBVIOUS_GAP_POT = 0.1;
 
 /** The hero's preflop role on a river line: the last raiser, or the one who called. */
 export const RIVER_ROLES = ["pfr", "caller"] as const;
@@ -413,7 +420,41 @@ export function shuffled(rng: Rng): number[] {
   return deck;
 }
 
-/** Per hand of the hero at the node: how often it is dealt (reach, × interest when `borderline`). */
+/** Whether hand `i` (of `n`) plays one option purely at `at` and it wins clearly over every other (`OBVIOUS_GAP_POT`). */
+export function obviousHand(at: SolvedNode, n: number, i: number): boolean {
+  const count = at.actions.length;
+  if (count < 2 || at.ev.length < count * n || !(at.pot > 0)) return false;
+  let pure = false;
+  let best = -Infinity;
+  let second = -Infinity;
+  for (let a = 0; a < count; a += 1) {
+    if (at.strategy[a * n + i] >= PURE_FREQ) pure = true;
+    const ev = at.ev[a * n + i];
+    if (ev > best) {
+      second = best;
+      best = ev;
+    } else if (ev > second) {
+      second = ev;
+    }
+  }
+  return pure && best - second >= OBVIOUS_GAP_POT * at.pot;
+}
+
+/**
+ * `borderline`: the dealing weights without the obvious hands at the node
+ * (`obviousHand`), after any narrowing to hand classes; unchanged when that
+ * would leave nothing to deal, so a board where every hand is obvious still
+ * deals. Changes nothing for `range`.
+ */
+export function dropObvious(weights: Float64Array, solve: Pick<RiverSolve, "result" | "hero">, node: number, bias: DealBias = "range"): Float64Array {
+  if (bias !== "borderline") return weights;
+  const at = solve.result.nodes[node];
+  const n = solve.result.hands[solve.hero].length;
+  const kept = weights.map((w, i) => (w > 0 && obviousHand(at, n, i) ? 0 : w));
+  return kept.some((w) => w > 0) ? kept : weights;
+}
+
+/** Per hand of the hero at the node: how often it is dealt (reach, × interest when `borderline`; `dropObvious` then drops the obvious ones). */
 export function riverDealingWeights(solve: Pick<RiverSolve, "result" | "hero">, node: number, bias: DealBias = "range"): Float64Array {
   const result = solve.result;
   const reach = rangesAt(result, node)[solve.hero];
@@ -602,7 +643,12 @@ function attempt(charts: ChartSet, options: RiverSpotOptions, rng: Rng, seed: nu
   if (!found.ok) return null;
 
   // The hero's combo, from the hero's range at the node (of the classes asked for).
-  const weights = keepClasses(riverDealingWeights(solve, found.node, options.bias ?? "range"), solve.result.hands[solve.hero], board.map(cardIndex), options);
+  const weights = dropObvious(
+    keepClasses(riverDealingWeights(solve, found.node, options.bias ?? "range"), solve.result.hands[solve.hero], board.map(cardIndex), options),
+    solve,
+    found.node,
+    options.bias,
+  );
   const i = pickWeighted(weights, rng);
   if (i < 0) return null;
   const combo = solve.result.hands[solve.hero][i];

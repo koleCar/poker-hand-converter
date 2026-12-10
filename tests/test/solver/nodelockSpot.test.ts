@@ -2,7 +2,8 @@
  * A nodelock re-solves the library's own game (`docs/NODELOCK.md` §2.3):
  * `nodelockSpot(set, line, flop)` is the spot of the job the batch runner
  * builds for that line and flop - the same ranges, pot, stack, rake and
- * profile - for a sample of lines and flops of a real chart set. The job is
+ * profile, the flop sizes by the line's situation - for a sample of lines
+ * and flops of a real chart set. The job is
  * built here the way the runner built it before the code moved to
  * `web/src/lib/analysis/flopJob.ts`, so the move is checked too.
  */
@@ -11,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { chartLineHash, FLOP_LINES } from "../../../web/src/lib/analysis/flopLibrary.js";
+import { chartLineHash, FLOP_LINES, flopSituationOf } from "../../../web/src/lib/analysis/flopLibrary.js";
 import { jobOf, jobSpot, libraryJob, lineSpot, nodelockSpot, type Job } from "../../../web/src/lib/analysis/flopJob.js";
 import { rakeOf } from "../../../web/src/lib/analysis/river.js";
 import { loadCharts } from "../../../web/src/lib/charts/index.js";
@@ -38,6 +39,8 @@ function runnerJob(lineId: string, flop: string): Job {
     charts: { id: charts.id, version: charts.version, hash: charts.model.hash },
     lineHash: chartLineHash(charts, line.key) ?? undefined,
     rake: { name: rake.name, percent: rake.percent, cap: rake.cap },
+    // Since analysis/48 the job carries its situation: the flop sizes are the line's.
+    situation: flopSituationOf(line),
   };
 }
 
