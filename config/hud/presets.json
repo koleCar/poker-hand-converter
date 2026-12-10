@@ -14,14 +14,15 @@
         "hr": "Cash stolovi: koliko je igrač labav i agresivan, kako se brani od 3-beta i kako igra flop."
       },
       "design": {
-        "version": 2,
+        "version": 3,
         "format": "cash",
-        "columns": 3,
+        "columns": 4,
         "rows": 2,
         "cells": [
           { "stat": "vpip" },
           { "stat": "pfr" },
           { "stat": "three_bet" },
+          { "stat": "hands" },
           { "stat": "fold_to_three_bet" },
           { "stat": "cbet_flop" },
           { "stat": "aggression_frequency" }
@@ -45,14 +46,15 @@
         "hr": "Turniri i sit-and-go: otvaranje, krađa blindova i njihova obrana sve su važniji kako blindovi rastu."
       },
       "design": {
-        "version": 2,
+        "version": 3,
         "format": "mtt",
-        "columns": 3,
+        "columns": 4,
         "rows": 2,
         "cells": [
           { "stat": "vpip" },
           { "stat": "pfr" },
           { "stat": "three_bet" },
+          { "stat": "hands" },
           { "stat": "steal" },
           { "stat": "fold_to_steal" },
           { "stat": "cbet_flop" }
@@ -76,14 +78,15 @@
         "hr": "Hyper-turbo za tri igrača: gotovo svaka ruka je krađa ili obrana, malo ruku vidi flop."
       },
       "design": {
-        "version": 2,
+        "version": 3,
         "format": "spin",
-        "columns": 3,
+        "columns": 4,
         "rows": 2,
         "cells": [
           { "stat": "vpip" },
           { "stat": "pfr" },
           { "stat": "steal" },
+          { "stat": "hands" },
           { "stat": "fold_to_steal" },
           { "stat": "three_bet" },
           { "stat": "limp" }
@@ -107,18 +110,21 @@
         "hr": "Ispod 20 velikih blindova panel umjesto flopa i obrane od 3-beta pokazuje krađu i obranu blindova. Mijenja se sa stackom, pa samo na sobama koje to dopuštaju (ACR)."
       },
       "design": {
-        "version": 2,
+        "version": 3,
         "format": "mtt",
-        "columns": 3,
+        "columns": 4,
         "rows": 3,
         "cells": [
           { "stat": "vpip" },
           { "stat": "pfr" },
           { "stat": "three_bet" },
+          { "stat": "hands" },
           { "stat": "fold_to_three_bet", "when": { "atLeastBb": 20 } },
           { "stat": "cbet_flop", "when": { "atLeastBb": 20 } },
           { "stat": "steal", "when": { "belowBb": 20 } },
-          { "stat": "fold_to_steal", "when": { "belowBb": 20 } }
+          null,
+          { "stat": "fold_to_steal", "when": { "belowBb": 20 } },
+          null
         ],
         "popup": [
           { "group": "preflop", "stats": ["rfi", "limp", "cold_call", "four_bet", "fold_to_four_bet", "squeeze"] },

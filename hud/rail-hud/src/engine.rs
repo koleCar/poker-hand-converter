@@ -3485,13 +3485,14 @@ mod tests {
             "vpip",
             "pfr",
             "three_bet",
+            "hands",
             "fold_to_three_bet",
             "cbet_flop",
             "aggression_frequency",
         ]);
         for id in 1..=3 {
             let (columns, cells, _) = shown(id);
-            assert_eq!(columns, Some(3));
+            assert_eq!(columns, Some(4));
             assert_eq!(cells, [(0, six.clone()), (1, six.clone())], "window {id}");
         }
         drop(app);
