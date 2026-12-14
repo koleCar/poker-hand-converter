@@ -467,12 +467,114 @@
   color: var(--accent-on-subtle);
 }
 
-.suggestions {
+/* Smart nodelock: the head's button and its list of player types. */
+.smartWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.smartButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  block-size: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-3);
+  background: var(--accent-subtle);
+  color: var(--accent-on-subtle);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.smartButton:hover,
+.smartButton[aria-expanded="true"] {
+  border-color: var(--accent-bg);
+}
+
+.smartButton:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.smartButton svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.smartList {
   display: grid;
-  gap: var(--space-2);
-  margin-block-start: auto;
-  padding-block-start: 12px;
-  border-block-start: 1px solid var(--border-subtle);
+  gap: 4px;
+  inline-size: min(24rem, calc(100vw - 4rem));
+}
+
+.smartItem {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.smartItem strong {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.smartItem:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.smartItem:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.smartItem[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-subtle);
+}
+
+/* The panel's card while the lock is a Smart nodelock's. */
+.smartActive {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-3);
+  background: var(--accent-subtle);
+}
+
+.smartActive strong {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.smartActiveLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--accent-on-subtle);
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.smartActiveLabel svg {
+  inline-size: 12px;
+  block-size: 12px;
 }
 
 /* Hand classes: made hands and draws, a row each (the library's filter rows). */

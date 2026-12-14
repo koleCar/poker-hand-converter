@@ -1604,7 +1604,13 @@ export const en = {
     cellLabel: (hand: string, mix: string, locked: boolean) => `${hand}: ${mix}${locked ? ", locked" : ""}`,
     toggleLock: (hand: string) => `Lock or unlock ${hand}`,
     pickCell: "Pick a hand in the grid to see its combos.",
-    suggestions: "Suggestions",
+    /** Smart nodelock: a player type sets the whole lock, shown in the editor to adjust. */
+    smart: {
+      button: "Smart nodelock",
+      menuLabel: "Smart nodelock: pick a player type",
+      intro: "Pick how this player plays: the lock is set for you, then adjust it or solve.",
+      active: "Smart nodelock",
+    },
     earlierLabel: "Lock earlier nodes",
     earlier: { none: "None", player: "This player's", all: "All" },
     accuracyLabel: "Accuracy",
@@ -1658,6 +1664,11 @@ export const en = {
     /** The Ranges step (§9.4): the ranges that reach the flop, a range lock. */
     ranges: {
       step: "Ranges",
+      /** The two steps, as the head's step marker reads them. */
+      stepsLabel: "Nodelock steps",
+      stepRanges: "Ranges",
+      stepLock: (position: string) => `Lock ${position}`,
+      preStep: "Optional first step: change the ranges that reach the flop, or keep GTO's and start nodelocking.",
       scope: "Change the ranges that reach the flop: the flop is solved again from them. Preflop is not solved again.",
       playersLabel: "Whose range",
       tab: (position: string, share: number) => `${position} ${pct(share)}`,
@@ -1684,7 +1695,7 @@ export const en = {
       diff: (added: number, removed: number) => `+${n(Math.round(added))} −${n(Math.round(removed))} combos`,
       combos: (combos: number) => `${n(Math.round(combos * 10) / 10)} combos`,
       cell: (hand: string, weight: number, gto: number) => `${hand}: ${pct(weight)} (GTO ${pct(gto)})`,
-      next: (position: string) => `Lock ${position}`,
+      next: "Start nodelocking",
       nextTitle: (position: string) => `On to ${position}'s strategy at this decision; the ranges go with it`,
       solveRanges: "Solve these ranges",
       solveRangesTitle: "Solve the flop from these ranges, no decision locked",

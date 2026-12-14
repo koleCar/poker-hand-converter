@@ -1538,7 +1538,12 @@ export const hr: Dict = {
     cellLabel: (hand: string, mix: string, locked: boolean) => `${hand}: ${mix}${locked ? ", zaključano" : ""}`,
     toggleLock: (hand: string) => `Zaključaj ili otključaj ${hand}`,
     pickCell: "Odaberi ruku u mreži da vidiš njezine kombinacije.",
-    suggestions: "Prijedlozi",
+    smart: {
+      button: "Pametni nodelock",
+      menuLabel: "Pametni nodelock: odaberi tip igrača",
+      intro: "Odaberi kako ovaj igrač igra: lock se postavi sam, pa ga doradi ili solvaj.",
+      active: "Pametni nodelock",
+    },
     earlierLabel: "Zaključaj ranije čvorove",
     earlier: { none: "Nijedan", player: "Ovog igrača", all: "Sve" },
     accuracyLabel: "Točnost",
@@ -1594,6 +1599,10 @@ export const hr: Dict = {
     /** The Ranges step (§9.4): the ranges that reach the flop, a range lock. */
     ranges: {
       step: "Rangeovi",
+      stepsLabel: "Koraci nodelocka",
+      stepRanges: "Rangeovi",
+      stepLock: (position: string) => `Zaključaj ${position}`,
+      preStep: "Neobavezan prvi korak: promijeni rangeove s kojima se dolazi na flop ili zadrži GTO i započni nodelock.",
       scope: "Promijeni rangeove s kojima se dolazi na flop: flop se ponovno solva iz njih. Preflop se ne solva ponovno.",
       playersLabel: "Čiji range",
       tab: (position: string, share: number) => `${position} ${pct(share)}`,
@@ -1620,7 +1629,7 @@ export const hr: Dict = {
       diff: (added: number, removed: number) => `+${n(Math.round(added))} −${n(Math.round(removed))} kombinacija`,
       combos: (combos: number) => `${n(Math.round(combos * 10) / 10)} kombinacija`,
       cell: (hand: string, weight: number, gto: number) => `${hand}: ${pct(weight)} (GTO ${pct(gto)})`,
-      next: (position: string) => `Zaključaj ${position}`,
+      next: "Započni nodelock",
       nextTitle: (position: string) => `Dalje na strategiju igrača ${position} u ovoj odluci; rangeovi idu s njom`,
       solveRanges: "Solvaj ove rangeove",
       solveRangesTitle: "Solvaj flop iz ovih rangeova, bez zaključane odluke",

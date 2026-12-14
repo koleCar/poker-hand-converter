@@ -6,7 +6,8 @@
  * - `Segmented`: a joined pill of options (`Strategy + EV | Ranges`, the
  *   table's format), as tabs or as pressed buttons;
  * - `IconButton`: a square icon-only button (copy a link, close);
- * - `ToolButton`: a labelled toolbar button, `tone="lock"` in the lock colours;
+ * - `ToolButton`: a labelled toolbar button, `tone="lock"` in the lock colours,
+ *   `size="lg"` for a step's main way on;
  * - `Switch`: a labelled on/off toggle (Compare with GTO);
  * - `Chip`: a removable pill (an active hand filter);
  * - `MixBar`: a strategy as one stacked bar, a segment per action;
@@ -120,7 +121,7 @@ export function ToolButton({
   onClick: () => void;
   children: ReactNode;
   tone?: "plain" | "lock" | "primary";
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
   title?: string;
   disabled?: boolean;
 }) {
@@ -128,7 +129,7 @@ export function ToolButton({
   return (
     <button
       type="button"
-      className={`${styles.toolButton} ${toneClass} ${size === "sm" ? styles.toolButtonSm : ""}`}
+      className={`${styles.toolButton} ${toneClass} ${size === "sm" ? styles.toolButtonSm : size === "lg" ? styles.toolButtonLg : ""}`}
       title={title}
       disabled={disabled}
       onClick={onClick}
