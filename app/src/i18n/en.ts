@@ -1363,6 +1363,11 @@ export const en = {
     hand: {
       open: "Analysis",
       openTitle: "Open this hand's decision-by-decision grades",
+      /** The replayer's Analysis button while the hand is graded, before it opens. */
+      grading: "Grading the hand…",
+      /** The button filled to Rail's score of the hand, coloured by its worst decision. */
+      scoreTitle: (score: number, grade: string) => `Rail scores this hand ${score} of 100, worst decision ${grade}. Open its decision-by-decision grades`,
+      ungraded: "Rail has no grade for this hand yet. Open its analysis",
       back: "Open in Hands",
       backToList: "Back",
       loading: "Analysing the hand…",

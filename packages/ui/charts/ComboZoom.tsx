@@ -15,7 +15,12 @@
  *   never takes the pointer.
  * - {@link ComboCards}: the same cards in a panel, with the EV of every
  *   action when the caller has it, combos the board takes out as hatched
- *   cards and an optional click (the nodelock editor paints a combo).
+ *   cards and an optional click (the nodelock editor paints a combo). With
+ *   `bySuit` (a class's every combo) they are GTO Wizard's suit grid: a row
+ *   per suit of the first card, 4×3 offsuit, 3×2 pairs, 2×2 suited, small
+ *   tiles (a dot per action, the combo's EV in the head), in a box as tall
+ *   for every class, so moving across the 13×13 grid never resizes the panel
+ *   (a scrollbar coming and going under the pointer made the hover flicker).
  *
  * The words come from the caller (`ZoomWords`); colours are a class that
  * paints a background (`className`) or a CSS colour (`colour`) per action.
@@ -44,6 +49,8 @@ export interface ZoomCombo {
   ev?: readonly number[] | null;
   /** How much of the combo reaches the decision, 0..1: the bands' height. */
   reach?: number;
+  /** The combo's EV, bb: in the head of a suit-grid tile. */
+  value?: number | null;
   /** The hero's combo: ringed and tagged. */
   you?: boolean;
   /** The combo is not in play here: the reason, on a hatched card. */
@@ -180,12 +187,15 @@ function Rows({
   actions,
   order,
   locale,
+  compact = false,
 }: {
   freq: readonly number[];
   ev?: readonly number[] | null;
   actions: readonly ZoomAction[];
   order: readonly number[];
   locale?: string;
+  /** A dot in the action's colour for its name (a suit-grid tile): the panel's action list above names them. */
+  compact?: boolean;
 }) {
   return (
     <span className={styles.rows}>
@@ -193,10 +203,17 @@ function Rows({
         const action = actions[a];
         if (!action || action.hidden) return null;
         const none = (freq[a] ?? 0) < NONE;
+        const name = action.size ? `${action.label} ${action.size}` : action.label;
         return (
-          <span key={a} className={`${styles.row} ${none ? styles.rowNone : ""}`}>
-            <span className={styles.rowLabel}>{action.label}</span>
-            {action.size ? <small>{action.size}</small> : null}
+          <span key={a} className={`${styles.row} ${none ? styles.rowNone : ""}`} title={compact ? name : undefined}>
+            {compact ? (
+              <span className={`${styles.rowDot} ${action.className ?? ""}`} style={{ background: action.colour }} aria-label={name} role="img" />
+            ) : (
+              <>
+                <span className={styles.rowLabel}>{action.label}</span>
+                {action.size ? <small>{action.size}</small> : null}
+              </>
+            )}
             <span className={styles.value}>{freqText(freq[a] ?? 0, locale)}</span>
             {ev ? (
               <span className={styles.ev}>
@@ -235,13 +252,22 @@ interface CardProps {
   locale?: string;
   /** Show the EV column (the panel). */
   withEv?: boolean;
+  /** A suit-grid tile: dots for the actions' names, the combo's EV in the head. */
+  compact?: boolean;
   onClick?: () => void;
   style?: CSSProperties;
 }
 
 /** One combo: its cards, the head's `%` (and `EV`), its bands and rows. */
-export function ComboCard({ combo, actions, order, words, locale, withEv = false, onClick, style }: CardProps) {
-  const classes = [styles.card, combo.off ? styles.cardOff : "", combo.you ? styles.cardYou : "", combo.picked ? styles.cardPicked : "", onClick ? styles.cardButton : ""]
+export function ComboCard({ combo, actions, order, words, locale, withEv = false, compact = false, onClick, style }: CardProps) {
+  const classes = [
+    styles.card,
+    compact ? styles.cardTile : "",
+    combo.off ? styles.cardOff : "",
+    combo.you ? styles.cardYou : "",
+    combo.picked ? styles.cardPicked : "",
+    onClick ? styles.cardButton : "",
+  ]
     .filter(Boolean)
     .join(" ");
   const body = (
@@ -251,7 +277,11 @@ export function ComboCard({ combo, actions, order, words, locale, withEv = false
         <CardChip cards={combo.cards} />
         {combo.you ? <span className={styles.you}>{words.you}</span> : null}
         {combo.mark ?? null}
-        {combo.off ? null : (
+        {combo.off ? null : compact ? (
+          combo.value === null || combo.value === undefined ? null : (
+            <span className={`${styles.headValue} ${toneOf(combo.value)}`}>{signedText(combo.value, locale)}</span>
+          )
+        ) : (
           <span className={styles.headUnits}>
             <span>%</span>
             {withEv && combo.ev ? <span className={styles.ev}>{words.ev ?? "EV"}</span> : null}
@@ -261,7 +291,7 @@ export function ComboCard({ combo, actions, order, words, locale, withEv = false
       {combo.off ? (
         <span className={styles.offText}>{combo.off}</span>
       ) : (
-        <Rows freq={combo.freq} ev={withEv ? combo.ev : null} actions={actions} order={order} locale={locale} />
+        <Rows freq={combo.freq} ev={withEv ? combo.ev : null} actions={actions} order={order} locale={locale} compact={compact} />
       )}
       {combo.off || !combo.delta ? null : (
         <span className={`${styles.delta} ${toneOf(combo.delta.value)}`}>{combo.delta.text}</span>
@@ -282,7 +312,17 @@ export function ComboCard({ combo, actions, order, words, locale, withEv = false
   );
 }
 
-/** The combos as cards in a panel: as many across as fit. */
+/** A suit grid's columns by its combos: 12 offsuit 3 (a row per suit of the first card), 6 pairs 3, 4 suited 2. */
+function suitColumns(count: number): number {
+  return count === 4 ? 2 : 3;
+}
+
+/**
+ * The combos as cards in a panel: as many across as fit, or with `bySuit`
+ * (the class's every combo, in its fixed suit order) the suit grid in a box
+ * as tall as an offsuit class's four rows for every class, a stand-in
+ * (`empty`: no hand shown, or none of it here) included.
+ */
 export function ComboCards({
   combos,
   actions,
@@ -290,6 +330,8 @@ export function ComboCards({
   words,
   locale,
   withEv = false,
+  bySuit = false,
+  empty,
   onPick,
   label,
 }: {
@@ -299,9 +341,42 @@ export function ComboCards({
   words: ZoomWords;
   locale?: string;
   withEv?: boolean;
+  bySuit?: boolean;
+  /** In the suit grid's box when there are no combos. */
+  empty?: ReactNode;
   onPick?: (combo: ZoomCombo, index: number) => void;
   label?: string;
 }) {
+  if (bySuit) {
+    // The tiles' height follows the rows every tile has (one per action shown), the same for every class.
+    const lines = Math.max(1, order.filter((a) => actions[a] && !actions[a].hidden).length);
+    const style = { "--combo-lines": lines, "--combo-cols": suitColumns(combos.length) } as CSSProperties;
+    if (combos.length === 0) {
+      return (
+        <div className={`${styles.suitGrid} ${styles.suitEmpty}`} style={style}>
+          {empty ?? null}
+        </div>
+      );
+    }
+    return (
+      <ul className={styles.suitGrid} style={style} aria-label={label}>
+        {combos.map((combo, i) => (
+          <li key={combo.cards}>
+            <ComboCard
+              combo={combo}
+              actions={actions}
+              order={order}
+              words={words}
+              locale={locale}
+              withEv={withEv}
+              compact
+              onClick={onPick ? () => onPick(combo, i) : undefined}
+            />
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <ul className={styles.list} aria-label={label}>
       {combos.map((combo, i) => (

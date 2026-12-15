@@ -1309,6 +1309,9 @@ export const hr: Dict = {
     hand: {
       open: "Analiza",
       openTitle: "Otvori ocjene ove ruke, odluku po odluku",
+      grading: "Ocjenjujem ruku…",
+      scoreTitle: (score, grade) => `Rail ovoj ruci daje ${score} od 100, najlošija odluka: ${grade}. Otvori ocjene odluku po odluku`,
+      ungraded: "Rail još nema ocjenu za ovu ruku. Otvori njenu analizu",
       back: "Otvori u Rukama",
       backToList: "Natrag",
       loading: "Analiziram ruku…",
