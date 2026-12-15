@@ -230,6 +230,14 @@ export const handsUiEn = {
     },
     chips: "Chips",
     removePlayer: (name: string) => `Player: ${name}. Remove this filter`,
+    /** A statistic's hands, from a Reports cell (2026-12-15): its chance, or the times it was taken. */
+    stat: {
+      chance: "had the chance",
+      took: "took it",
+      toTook: (label: string) => `${label}: show only the hands where you took it`,
+      toChance: (label: string) => `${label}: show every hand where you had the chance`,
+      remove: (label: string) => `${label}. Remove this filter`,
+    },
     noTags: "No tags yet. Tag a hand in the panel beside the replayer.",
     count: (n: string) => n,
     /** The new row (2026-11): set groups as chips, "+ Add filter", the builder. */

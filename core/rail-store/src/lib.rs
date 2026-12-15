@@ -182,6 +182,7 @@ fn open_write_connection(path: &Path) -> Result<Connection> {
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
+    stats::register_functions(&conn)?;
     // A file from a newer Rail is refused before anything here touches it.
     let found = migrate::version(&conn)?;
     if found > migrate::LATEST {

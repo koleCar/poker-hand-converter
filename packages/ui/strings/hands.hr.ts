@@ -229,6 +229,13 @@ export const handsUiHr: typeof handsUiEn = {
     },
     chips: "Žetoni",
     removePlayer: (name) => `Igrač: ${name}. Ukloni ovaj filtar`,
+    stat: {
+      chance: "imao priliku",
+      took: "odigrao",
+      toTook: (label) => `${label}: prikaži samo ruke u kojima si to odigrao`,
+      toChance: (label) => `${label}: prikaži sve ruke u kojima si imao priliku`,
+      remove: (label) => `${label}. Ukloni ovaj filtar`,
+    },
     noTags: "Još nema oznaka. Označi ruku u panelu uz replayer.",
     count: (value) => value,
     addFilter: "Dodaj filtar",

@@ -260,6 +260,44 @@ pub const ACTS: &[(&str, Acts)] = &[
     ("donkRiver", Acts::Any(&[Counter::donk_river])),
 ];
 
+/// An action name that is one of the hero's counters rather than an
+/// [`ACTS`] name: `c:` and the counter's key (`c:rfi_opp`, `c:three_bet`).
+/// The Reports' statistics filter by them (2026-12-15): a cell's hands are
+/// those whose hero had the statistic's chance (its denominator's counter)
+/// or took it (its numerator's).
+pub const COUNTER_ACT_PREFIX: &str = "c:";
+
+/// The counter an action name stands for (`c:rfi_opp`), if it is one.
+pub fn act_counter(name: &str) -> Option<Counter> {
+    name.strip_prefix(COUNTER_ACT_PREFIX)
+        .and_then(Counter::from_name)
+}
+
+/// The hands whose hero has any of a group's counters (`c:` names) above 0,
+/// read from the hero's seat row; `None` when the group names none.
+fn counter_clause(group: &[String]) -> Option<String> {
+    let mut indexes: Vec<usize> = group
+        .iter()
+        .filter_map(|name| act_counter(name))
+        .map(Counter::index)
+        .collect();
+    indexes.sort_unstable();
+    indexes.dedup();
+    if indexes.is_empty() {
+        return None;
+    }
+    let function = crate::stats::COUNTER_FUNCTION;
+    let any = indexes
+        .iter()
+        .map(|index| format!("{function}(cs.totals, {index}) > 0"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    Some(format!(
+        "EXISTS (SELECT 1 FROM hand_stats cd JOIN seat_stats cs ON cs.hand_id = cd.id AND cs.is_hero = 1
+                 WHERE cd.hand_key = l.hand_key AND ({any}))"
+    ))
+}
+
 /// The bit of an action's name in `hero_acts`, if it is one.
 pub fn act_bit(name: &str) -> Option<i64> {
     ACTS.iter()
@@ -1054,8 +1092,15 @@ fn builder_clauses(filter: &HandFilter, w: &mut Where) {
             .iter()
             .filter_map(|name| act_bit(name))
             .fold(0i64, |mask, bit| mask | bit);
+        let mut any = Vec::new();
         if mask != 0 {
-            w.push(format!("(l.hero_acts & {mask}) <> 0"));
+            any.push(format!("(l.hero_acts & {mask}) <> 0"));
+        }
+        if let Some(clause) = counter_clause(group) {
+            any.push(clause);
+        }
+        if !any.is_empty() {
+            w.push(format!("({})", any.join(" OR ")));
         }
     }
     let flop = "length(l.board) >= 8";

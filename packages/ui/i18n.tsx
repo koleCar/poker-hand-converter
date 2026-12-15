@@ -246,6 +246,8 @@ export interface StatTipStrings {
   below: (bound: string) => string;
   /** Under "Sample needed", by the reliability level of a short sample. */
   short: { low: string; insufficient: string };
+  /** Under a value that filters to its hands when clicked (Reports' cells). */
+  clickToFilter: string;
 }
 
 /** A table of statistics (`StatTable`). */

@@ -21,7 +21,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(62);
+select plan(65);
 
 insert into auth.users (id, email, email_confirmed_at, created_at) values
   ('00000000-0000-0000-0000-00000000b5a1', 'library.a@example.com', now(), now()),
@@ -248,6 +248,10 @@ select is(
 -- The filter builder's groups (20271116120000): what a hand's columns answer.
 select is(public.library_builder_where('{}'), '', 'no builder group: no predicate');
 select ok(public.library_act_sql('no-such-act') is null, '... and an unknown action is none');
+-- One of the hero's counters by its key (20271215090000, Reports' statistics).
+select is(public.library_act_sql('c:rfi_opp'), 'hs.rfi_opp > 0', 'a counter by its key: its chance above 0');
+select ok(public.library_act_sql('c:no_such_counter') is null, '... an unknown counter is none');
+select ok(public.library_act_sql('c:rfi_opp > 0 or true') is null, '... and nothing but a counter''s key is read');
 select is(pg_temp.ids('{"flopSuits":["twoTone"]}'), '1', 'flop suits: the one two-tone flop (2c 7d Kd)');
 select is(pg_temp.ids('{"flopSuits":["rainbow","monotone"]}'), '', '... no rainbow or monotone one, and no flop is none of them');
 select is(pg_temp.ids('{"flopHigh":["K"],"flopConnect":["noStraight"],"flopPairing":["unpaired"]}'), '1', 'flop high card, straights, pairing');

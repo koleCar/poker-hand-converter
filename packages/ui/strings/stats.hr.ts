@@ -33,6 +33,7 @@ export const statsUiHr = {
       low: "Još nije dovoljno — decimala nije pouzdana.",
       insufficient: "Još premalo — čitaj ovo kao naznaku.",
     },
+    clickToFilter: "Klikni za filtriranje tih ruku.",
   },
 
   table: {

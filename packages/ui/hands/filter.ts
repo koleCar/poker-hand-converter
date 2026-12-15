@@ -250,6 +250,57 @@ export interface FilterState {
   buyIn: string;
   /** A bounty tournament (`true`), or not. */
   bounty: boolean | null;
+  /** A statistic's hands, from a Reports cell (2026-12-15); `null`, none. */
+  stat: StatPick | null;
+}
+
+/**
+ * A statistic's hands (2026-12-15, the owner: a cell of Reports' statistics
+ * clicked filters to the hands behind its number): those where the hero
+ * had its chance - the sample the cell shows - or only those where they
+ * took it. Kept with the counters it reads, so a saved filter needs no
+ * definitions to run; the store reads them as `c:` actions
+ * (`hand_list::COUNTER_ACT_PREFIX`).
+ */
+export interface StatPick {
+  /** The definition's id (`rfi`) and its short label as the chip says it (`RFI`). */
+  id: string;
+  label: string;
+  /** The hero's counters of its chance (any of them): its denominator's, its sample's. */
+  chance: string[];
+  /** Its numerator's counters; `null` when it has none (a ratio such as AF). */
+  taken: string[] | null;
+  /** Only the hands where the hero took it. */
+  took: boolean;
+}
+
+/** The store's name for one of the hero's counters as an action (`hand_list::COUNTER_ACT_PREFIX`). */
+export const COUNTER_ACT_PREFIX = "c:";
+
+const COUNTER_NAME = /^[a-z][a-z0-9_]*$/;
+
+/** The counters a pick reads: its taking's when it asks for that, else its chance's. */
+export function statCounters(pick: StatPick): string[] {
+  return pick.took && pick.taken !== null ? pick.taken : pick.chance;
+}
+
+function statPickOf(value: unknown): StatPick | null {
+  if (typeof value !== "object" || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  const names = (list: unknown): string[] | null =>
+    Array.isArray(list) && list.length > 0 && list.every((item) => typeof item === "string" && COUNTER_NAME.test(item))
+      ? (list as string[])
+      : null;
+  const chance = names(raw.chance);
+  if (typeof raw.id !== "string" || raw.id === "" || chance === null) return null;
+  const taken = names(raw.taken);
+  return {
+    id: raw.id,
+    label: typeof raw.label === "string" && raw.label !== "" ? raw.label : raw.id,
+    chance,
+    taken,
+    took: raw.took === true && taken !== null,
+  };
 }
 
 export const EMPTY_FILTER: FilterState = {
@@ -328,6 +379,7 @@ export const EMPTY_FILTER: FilterState = {
   vsVpip: "",
   buyIn: "",
   bounty: null,
+  stat: null,
 };
 
 /** The builder's action groups, each a group of `hand_list::ACTS` names. */
@@ -471,6 +523,7 @@ export function activeGroups(filter: FilterState): number {
     (filter.player === null ? 0 : 1) +
     (filter.knownCards === null ? 0 : 1) +
     (filter.bounty === null ? 0 : 1) +
+    (filter.stat === null ? 0 : 1) +
     ([filter.heroStack, filter.netRange, filter.evLoss, filter.potSize, filter.openSize, filter.vsVpip, filter.buyIn, filter.flopPct, filter.turnPct, filter.riverPct].filter(
       (text) => text.trim() !== "",
     ).length) +
@@ -677,6 +730,8 @@ export function toQuery(filter: FilterState, now: Date = new Date()): HandFilter
   // The builder's groups (V1): only what is set goes, so a source that does
   // not know them reads the query it always read.
   const acts = ACT_GROUPS.map((group) => filter[group]).filter((values) => values.length > 0);
+  // A statistic's hands: one more group, its counters (any of them).
+  if (filter.stat !== null) acts.push(statCounters(filter.stat).map((name) => COUNTER_ACT_PREFIX + name));
   if (acts.length > 0) query.acts = acts;
   for (const key of ["flopSuits", "flopPairing", "flopHigh", "flopConnect", "players", "conditions", "dayParts", "grades"] as const) {
     if (filter[key].length > 0) query[key] = filter[key];
@@ -865,6 +920,7 @@ export function fromSaved(json: string): FilterState | null {
     vsVpip: typeof saved.vsVpip === "string" ? saved.vsVpip : "",
     buyIn: typeof saved.buyIn === "string" ? saved.buyIn : "",
     bounty: typeof saved.bounty === "boolean" ? saved.bounty : null,
+    stat: statPickOf(saved.stat),
   };
 }
 

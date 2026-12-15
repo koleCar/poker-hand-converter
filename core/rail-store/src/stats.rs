@@ -212,6 +212,46 @@ pub fn decode_seat(bytes: &[u8]) -> Result<SeatValues> {
     Ok(values)
 }
 
+/// The SQL function `rail_counter(totals, index)`: one counter of a
+/// `seat_stats.totals` blob ([`encode_seat`]), 0 when it is not there or the
+/// blob does not read. The filter by a statistic (2026-12-15, the owner:
+/// "click a stat in Reports to filter its hands") reads the hero's counters
+/// with it, hand by hand.
+pub(crate) const COUNTER_FUNCTION: &str = "rail_counter";
+
+/// Register [`COUNTER_FUNCTION`] on a connection (the writer and every reader).
+pub(crate) fn register_functions(conn: &Connection) -> Result<()> {
+    use rusqlite::functions::FunctionFlags;
+    conn.create_scalar_function(
+        COUNTER_FUNCTION,
+        2,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let index = ctx.get::<i64>(1)?;
+            let bytes = match ctx.get_raw(0) {
+                rusqlite::types::ValueRef::Blob(bytes) => bytes,
+                _ => return Ok(0i64),
+            };
+            Ok(seat_counter(bytes, index).unwrap_or(0))
+        },
+    )?;
+    Ok(())
+}
+
+/// One column of an [`encode_seat`] blob without decoding the rest.
+fn seat_counter(bytes: &[u8], index: i64) -> Option<i64> {
+    let want = u64::try_from(index).ok()?;
+    let mut at = 0;
+    while at < bytes.len() {
+        let column = read_varint(bytes, &mut at).ok()?;
+        let zigzag = i64::from_ne_bytes(read_varint(bytes, &mut at).ok()?.to_ne_bytes());
+        if column == want {
+            return Some(((zigzag >> 1) & i64::MAX) ^ -(zigzag & 1));
+        }
+    }
+    None
+}
+
 /// [`decode_seat`]'s values without the zeros, as `(column, value)` in
 /// column order, written into `out` (cleared first): what a pass that adds
 /// one seat to several sums reads (R2.9, the reports' breakdowns - a seat
