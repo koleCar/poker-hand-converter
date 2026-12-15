@@ -542,6 +542,24 @@ describe("the filter row, rendered", () => {
     expect(html).not.toContain("Room");
   });
 
+  it("a player's own hands: their chip first, taken off rather than edited", () => {
+    for (const locale of ["en", "hr"] as const) {
+      const html = render(
+        locale,
+        createElement(FilterBar, {
+          filter: { ...EMPTY_FILTER, subject: { site: "weplay", player: "Made Up 9" }, positions: ["BTN"] },
+          facets,
+          onChange: () => undefined,
+          features: { annotations: false, search: true, sorts: ["pot"], more: [] },
+          sorts: ["pot"],
+        }),
+      );
+      const words = locale === "en" ? ["Hands of", "Back to your own hands"] : ["Ruke igrača", "Natrag na tvoje ruke"];
+      for (const word of words) expect(html).toContain(word);
+      expect(html.indexOf("Made Up 9")).toBeLessThan(html.indexOf("BTN"));
+    }
+  });
+
   it("a range on the grid says its share of hands", () => {
     const range = ["AA", "KK", "QQ", "AKs"];
     const html = render(

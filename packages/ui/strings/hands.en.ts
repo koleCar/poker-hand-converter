@@ -82,6 +82,7 @@ export const handsUiEn = {
       notes: "Notes",
       tags: "Tags",
       player: "Player",
+      subject: "Hands of",
       heroHand: "Hero hand",
       board: "Board",
       playerName: "Player at the table",
@@ -238,6 +239,9 @@ export const handsUiEn = {
       toChance: (label: string) => `${label}: show every hand where you had the chance`,
       remove: (label: string) => `${label}. Remove this filter`,
     },
+    /** A player's own hands (from Players): every filter is on their seat. */
+    subjectTitle: (name: string) => `${name}'s hands: every filter applies to ${name}`,
+    removeSubject: (name: string) => `Hands of ${name}. Back to your own hands`,
     noTags: "No tags yet. Tag a hand in the panel beside the replayer.",
     count: (n: string) => n,
     /** The new row (2026-11): set groups as chips, "+ Add filter", the builder. */

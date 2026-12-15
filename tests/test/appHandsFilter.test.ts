@@ -151,6 +151,17 @@ describe("Hands filter", () => {
     expect(takeRequestedFilter()).toEqual(filter);
     expect(takeRequestedFilter()).toBeNull();
   });
+
+  it("opens a player's own hands: counted, asked for only when set, saved", () => {
+    const subject = { site: "weplay", player: "Made Up: 8" };
+    const filter: FilterState = { ...EMPTY_FILTER, subject, positions: ["BTN"] };
+    expect(activeGroups(filter)).toBe(2);
+    expect(toQuery(filter, NOW).subject).toEqual(subject);
+    expect(toQuery(EMPTY_FILTER, NOW)).not.toHaveProperty("subject");
+    expect(fromSaved(toSaved(filter))).toEqual(filter);
+    expect(fromSaved('{"subject":{"site":"weplay","player":""}}')).toEqual(EMPTY_FILTER);
+    expect(fromSaved('{"subject":"x"}')).toEqual(EMPTY_FILTER);
+  });
 });
 
 describe("A statistic's hands (Reports' cells, 2026-12-15)", () => {

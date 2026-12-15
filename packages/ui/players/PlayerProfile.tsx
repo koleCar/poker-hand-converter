@@ -49,6 +49,7 @@ export function PlayerProfile({
   renderState,
   onClose,
   onHandsWith,
+  ownHands = false,
   onNotes,
 }: {
   source: PlayersSource;
@@ -63,6 +64,8 @@ export function PlayerProfile({
   renderState: RenderState;
   onClose: () => void;
   onHandsWith: (player: PlayerRef, kind: ShownKind) => void;
+  /** "Hands" opens the player's own hands rather than the hero's hands with them. */
+  ownHands?: boolean;
   /** The colour, labels or note changed: the list shows it. */
   onNotes: (notes: PlayerNotes) => void;
 }) {
@@ -131,7 +134,7 @@ export function PlayerProfile({
             <button
               type="button"
               className={`btn btn--sm ${styles.handsWith}`}
-              title={t.handsWith(together)}
+              title={ownHands ? t.ownHands(together) : t.handsWith(together)}
               onClick={() => onHandsWith({ site, player }, profileKind)}
             >
               {t.handsButton(together)}

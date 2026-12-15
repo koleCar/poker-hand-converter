@@ -73,6 +73,7 @@ export const playersUiHr: typeof playersUiEn = {
     perHundred: (value) => `${value} bb/100`,
     noHands: "Nema ruku",
     handsWith: (count) => `Ruke s ovim igračem (${num(count)})`,
+    ownHands: (count) => `Njegove ruke (${num(count)}): svaki filtar vrijedi za njega`,
     kind: "Igra",
     kindHint: "Brojevi tog igrača u cash igrama ili na turnirima, nikad zajedno; dok ovdje ne odabereš, vrijedi odabir s popisa.",
     stats: "Statistika igrača",

@@ -40,6 +40,8 @@ export interface HandFilter {
   to?: string | null;
   /** Hands this opponent was dealt into (the app's Players screen). */
   player?: PlayerRef | null;
+  /** This opponent's own hands, every hero filter on their seat (the app's Players screen). */
+  subject?: PlayerRef | null;
   /**
    * Searches (the web's library had them before R4.5; `HandsSource.features
    * .search`): every one of these cards in the hero's hand, the hero's

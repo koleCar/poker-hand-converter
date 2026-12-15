@@ -84,6 +84,7 @@ pub mod site_fix;
 pub mod sources;
 pub mod stats;
 pub mod stats_read;
+pub mod subject;
 pub mod sync;
 pub mod table_set;
 pub mod time;

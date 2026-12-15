@@ -104,6 +104,9 @@ pub struct FilterDto {
     to: Option<String>,
     /// Hands this opponent was dealt into (R2.7c).
     player: Option<PlayerRefDto>,
+    /// This opponent's own hands, every filter applied to their seat
+    /// (2026-12-15, the Players screen's "Hands").
+    subject: Option<PlayerRefDto>,
     /// The searches (`hand_list::HandFilter`'s).
     hero_hand_classes: Vec<String>,
     hero_cards: Vec<String>,
@@ -204,6 +207,13 @@ impl From<FilterDto> for HandFilter {
                 .map(|player| hand_list::PlayerRef {
                     site: player.site,
                     player: player.player,
+                }),
+            subject: dto
+                .subject
+                .filter(|subject| !subject.player.is_empty())
+                .map(|subject| hand_list::PlayerRef {
+                    site: subject.site,
+                    player: subject.player,
                 }),
             hero_classes: dto.hero_hand_classes,
             hero_cards: dto.hero_cards,
@@ -471,6 +481,35 @@ pub struct SavedFilterDto {
     filter: String,
 }
 
+/// A filter on an opponent's own hands reads their rows (`subject_list`):
+/// written here on the writer when missing or stale (well under a second
+/// for thousands of hands), and only checked on a reader otherwise.
+pub(crate) fn prepare_subject(
+    store: &rail_store::Store,
+    filter: &HandFilter,
+) -> Result<(), String> {
+    let Some(subject) = &filter.subject else {
+        return Ok(());
+    };
+    if store
+        .reader()
+        .subject_current(&subject.site, &subject.player)
+        .map_err(text)?
+    {
+        return Ok(());
+    }
+    let (site, player) = (subject.site.clone(), subject.player.clone());
+    store
+        .writer()
+        .and_then(|writer| {
+            writer.write(move |tx| {
+                rail_store::subject::ensure(tx, &site, &player, rail_store::time::now_ms())
+            })
+        })
+        .map_err(text)?;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn hands_page(
     store: State<'_, StoreState>,
@@ -483,9 +522,12 @@ pub async fn hands_page(
         hand_key: cursor.hand_key,
         offset: cursor.offset,
     });
-    let page = open(&store)?
+    let store = open(&store)?;
+    let filter: HandFilter = filter.into();
+    prepare_subject(store, &filter)?;
+    let page = store
         .reader()
-        .hand_page(&filter.into(), after.as_ref(), limit)
+        .hand_page(&filter, after.as_ref(), limit)
         .map_err(text)?;
     Ok(HandPageDto {
         rows: page.rows.into_iter().map(HandRowDto::from).collect(),
@@ -498,8 +540,11 @@ pub async fn hands_facets(
     store: State<'_, StoreState>,
     filter: FilterDto,
 ) -> Result<FacetsDto, String> {
-    let reader = open(&store)?.reader();
-    let facets = reader.hand_facets(&filter.into()).map_err(text)?;
+    let store = open(&store)?;
+    let filter: HandFilter = filter.into();
+    prepare_subject(store, &filter)?;
+    let reader = store.reader();
+    let facets = reader.hand_facets(&filter).map_err(text)?;
     Ok(FacetsDto {
         total: facets.total,
         sites: facets

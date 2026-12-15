@@ -5,7 +5,8 @@
  * `PlayersSource` (colours, labels and notes, kept on this computer), the
  * definitions, the open player in the address (`#/players/<site>:<name>`,
  * which is how the command palette and the HUD popup open one), the
- * rebuild and indexing notices, and "hands with this player" into Hands.
+ * rebuild and indexing notices, and the player's own hands into Hands
+ * (every filter on their seat, `subject`).
  * Only the kind of game chosen in the sidebar (`lib/gameKind.ts`).
  */
 import { useEffect, useState } from "react";
@@ -90,10 +91,12 @@ export function Players() {
       selected={selected}
       onSelect={(player) => replaceParam("players", player === null ? null : playerParam(player.site, player.player))}
       onHandsWith={(player, kind) => {
-        // The profile's kind: Hands opens on it (cash and tournaments never together).
-        requestFilter(withKind({ ...EMPTY_FILTER, player }, kind === "cash" ? "cash" : "tournament", null));
+        // The player's own hands (2026-12-15): every Hands filter applies to
+        // their seat. In the profile's kind (cash and tournaments never together).
+        requestFilter(withKind({ ...EMPTY_FILTER, subject: player }, kind === "cash" ? "cash" : "tournament", null));
         go("hands");
       }}
+      ownHands
       title={t.screens.players.title}
       hideTitle
       notice={notice}

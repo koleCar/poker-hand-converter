@@ -152,6 +152,12 @@ export interface FilterState {
   dateTo: string;
   /** Only hands this opponent was dealt into (R2.7c). */
   player: PlayerRef | null;
+  /**
+   * This opponent's own hands (the app's Players screen, 2026-12-15): every
+   * hero group (position, cards, result, actions, sizes, made hands) is
+   * theirs.
+   */
+  subject: PlayerRef | null;
   /** The searches, as typed: hero cards or a class ("AKs", "TT"), board cards, a name at the table. */
   heroCards: string;
   /**
@@ -322,6 +328,7 @@ export const EMPTY_FILTER: FilterState = {
   dateFrom: "",
   dateTo: "",
   player: null,
+  subject: null,
   heroCards: "",
   heroRange: [],
   board: "",
@@ -521,6 +528,7 @@ export function activeGroups(filter: FilterState): number {
     (filter.hasNote === null ? 0 : 1) +
     (filter.date === null ? 0 : 1) +
     (filter.player === null ? 0 : 1) +
+    (filter.subject === null ? 0 : 1) +
     (filter.knownCards === null ? 0 : 1) +
     (filter.bounty === null ? 0 : 1) +
     (filter.stat === null ? 0 : 1) +
@@ -701,6 +709,7 @@ export function toQuery(filter: FilterState, now: Date = new Date()): HandFilter
     from,
     to,
     player: filter.player,
+    ...(filter.subject === null ? {} : { subject: filter.subject }),
   };
   // The typed hand (`parseHeroHand`) and the grid's classes: both must hold.
   // Text that reads as nothing matches no hand, never every hand.
@@ -831,7 +840,16 @@ export function fromSaved(json: string): FilterState | null {
     const item = saved[key];
     return typeof item === "string" ? item : "";
   };
-  const player = saved.player as Record<string, unknown> | null | undefined;
+  const ref = (item: unknown): PlayerRef | null => {
+    const value = item as Record<string, unknown> | null | undefined;
+    return typeof value === "object" &&
+      value !== null &&
+      typeof value.site === "string" &&
+      typeof value.player === "string" &&
+      value.player !== ""
+      ? { site: value.site, player: value.player }
+      : null;
+  };
   const sort = saved.sort;
   return {
     sites: list("sites"),
@@ -853,14 +871,8 @@ export function fromSaved(json: string): FilterState | null {
     date: typeof date === "string" && (DATE_PRESETS as string[]).includes(date) ? (date as DatePreset) : null,
     dateFrom: text("dateFrom"),
     dateTo: text("dateTo"),
-    player:
-      typeof player === "object" &&
-      player !== null &&
-      typeof player.site === "string" &&
-      typeof player.player === "string" &&
-      player.player !== ""
-        ? { site: player.site, player: player.player }
-        : null,
+    player: ref(saved.player),
+    subject: ref(saved.subject),
     heroCards: text("heroCards"),
     heroRange: Array.isArray(saved.heroRange)
       ? saved.heroRange.filter((item): item is string => typeof item === "string" && HAND_CLASSES.has(item))
