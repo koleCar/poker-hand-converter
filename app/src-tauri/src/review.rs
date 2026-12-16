@@ -60,10 +60,14 @@ pub async fn hands_review(
     analysed_only: bool,
     limit: usize,
 ) -> Result<Value, String> {
-    open(&store)?
+    let store = open(&store)?;
+    let filter: rail_store::hand_list::HandFilter = filter.into();
+    // An opponent's own hands: the hero's decisions in them.
+    crate::hands::prepare_subject(store, &filter)?;
+    store
         .reader()
         .hands_review(&HandsReviewQuery {
-            filter: filter.into(),
+            filter,
             analysed_only,
             limit,
             version,

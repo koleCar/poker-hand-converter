@@ -28,9 +28,11 @@ screen) render the same component. A Pro feature.
 - **Same reference as the analysis, same grader.** Every answer is graded by
   `analyzeHand` on the spot's hand with the answer appended (`lib/training`):
   preflop from Rail's charts, flops from Rail's flop library, turns and
-  rivers solved on the spot. A trainer grade is the analysis grade of the
-  same spot by construction, so practice and review never disagree - but
-  for one word (#417, 2026-11-25): the trainer keeps **Perfect for the best
+  rivers solved on the spot after a flop of that library (§10). A trainer
+  grade is the analysis' own computation, with two differences. A spot after
+  preflop holds both players to the charts' ranges its flop was solved from,
+  where the analysis of a played hand gives the opponent the population's
+  (§10). And one word (#417, 2026-11-25): the trainer keeps **Perfect for the best
   move**. A move the analysis calls Perfect because the reference plays it
   nearly as often as its top option, yet loses EV the verdict shows (over
   0.005 bb), is Good there, with the best move named
@@ -152,7 +154,7 @@ to a fold or the showdown (`lib/training/play.ts`, `components/trainer/HandPlaye
   analysis on the hand with it appended, with the same feedback as a spot.
   The flop library's chunks load as the hand reaches them (`analyse`: run,
   record what was asked, load it, run again). Turns are graded by the turn
-  solve, rivers on the heuristic-narrowed ranges (as the river trainer).
+  solve, rivers on the ranges that solve leaves; a hand's turn is solved once.
 - **Played on in the background.** While the feedback is read the worker
   already plays the opponent and deals the next street; "Continue" (`N`)
   usually shows it at once (a turn solve can take a few seconds).
@@ -355,18 +357,19 @@ next hand and a villain seat and alternating seats.
   decision to make, the decisions folds reach). A line that ends at a decision
   trains that decision (`PreflopSpotOptions.line`). A line that reaches a
   heads-up flop shows the flop (Random | Pick, a deck), the flop action as
-  cards (OOP: check / bet 33% / bet 75%; then IP; a bet is called), and once
+  cards (OOP: check or a bet, then IP; a bet is called; the bets are the sizes
+  the library solved for the line, §10), and once
   the flop's action is picked the turn the same way, then the river. The spot
   is trained on the first street whose action is not picked; that street's
   actions stay the solve's own ("Facing" narrows them).
 - **Deals**: settings `pre`, `flopCards`, `flopLine`, `turnCard`, `turnLine`,
   `riverCard` (`settings.ts` `pickedOptions`). The flop deals on the library
   line `sameLine` finds (`FlopSpotOptions.cards`: the exact chunk in the
-  picked suits when solved, else the nearest representative). The turn and
-  river take `line`, `board` (fixed cards, the rest drawn: `boardFrom`, an
+  picked suits when solved, else the nearest flop the line holds). The turn and
+  river start from that flop too and take `line`, `board` (fixed cards, the rest drawn: `boardFrom`, an
   unpicked seed deals what it always did) and `flopLine` / `turnLine`
-  (`STREET_LINES`: xx, xb33, xb75, b33, b75). A line the street's solves do
-  not hold says so (`Unavailable` `line`) and the sheet will not start it.
+  (`STREET_LINES`: xx, xb33, xb75, b33, b75; `33` is the smaller size the
+  solve has, `75` the larger). A line the library does not hold says so (`Unavailable` `line`) and the sheet will not start it.
 - **Seats**: picked spots - You and Villain rows (the line's two players,
   mirrored) and Alternate seats. Random postflop spots - You and Villain seat
   rows (turn and river too) and Alternate seats. Alternating swaps the side and
@@ -405,3 +408,39 @@ Analytics' Overview lists the player's findings as an ordered plan and
 - Whole-hand decisions are kept in a session but never dealt again (a hand's
   opponent draws its moves; there is no deal to repeat).
 - A whole hand has no mix input and no multi-table.
+
+## 10. Only the library's solutions (2026-12-16)
+
+The owner saw a 3-bet pot's turn with a 33% flop bet, a size the new library
+(`flop-v2`, `analysis/48`) does not play there. Flop spots already came from
+the library; turn and river spots drew a random flop, common betting patterns
+at 33% and 75% and narrowed the ranges by the heuristic. Now every spot after
+preflop starts on a solved flop:
+
+- **The deal.** `generateTurnSpot` and `generateRiverSpot` take the library:
+  the seed draws a line and a flop it holds (`plannedChunk`), the flop is
+  played at the solve's frequencies and sizes (`solvedStart`,
+  `drawClosedLine`), both ranges are the ones its strategies leave
+  (`solvedWalk`), the turn is solved from them and, for a river, played as
+  that solve plays it. Without a library nothing is dealt. The job loads the
+  seed's chunk first (`laterChunkFor`).
+- **The grade.** `AnalyzeOptions.reference`: both players on the charts'
+  ranges. Before, the deal used the charts' ranges and the grade the
+  population's for the opponent, so a spot was dealt from one solve and graded
+  by another. The analysis of played hands is unchanged.
+- **One turn solve a spot.** `TURNS` (`TurnMemo`, the last four) is read by
+  the deal, the answer, the range panel and whole hands: a deal takes 2 to 4 s
+  in a single-raised pot and under 1 s in a 3-bet pot, the answer is at once.
+- **Tables and lines.** Turn and river deal from the library's tables, the
+  ante table too, on every line it holds (`setFor`, `pickedLine`). Flop spots
+  on the ante table deal again: their hands posted no ante, so the analysis
+  did not read them.
+- **The picker** shows the sizes the line was solved with (`streetSizes`).
+- **A bet size the turn never makes** ("Bet faced" 20-40%) is turned away at
+  once, before any solve.
+
+What is left: the turn's own tree is still 75% and all-in (`TURN_MENU`), the
+river's 33%, 75%, 150% and all-in, until new turn sizes are chosen. 3-bet
+lines hold one to a few flops so far, so their spots repeat flops until the
+nightly solves add more. Learn's split, paint and lab exercises still draw
+their turns and rivers from common patterns.

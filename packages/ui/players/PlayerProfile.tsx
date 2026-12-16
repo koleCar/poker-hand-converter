@@ -23,6 +23,7 @@ import {
   type PlayerColour,
   type PlayerNotes,
   type PlayerProfile as Profile,
+  type ProfilePick,
   type PlayersSource,
   type ShownKind,
   type Together,
@@ -49,6 +50,7 @@ export function PlayerProfile({
   renderState,
   onClose,
   onHandsWith,
+  ownHands = false,
   onNotes,
 }: {
   source: PlayersSource;
@@ -62,7 +64,9 @@ export function PlayerProfile({
   notesFootnote: string | null;
   renderState: RenderState;
   onClose: () => void;
-  onHandsWith: (player: PlayerRef, kind: ShownKind) => void;
+  onHandsWith: (player: PlayerRef, kind: ShownKind, pick?: ProfilePick) => void;
+  /** "Hands" opens the player's own hands rather than the hero's hands with them; so does a statistic. */
+  ownHands?: boolean;
   /** The colour, labels or note changed: the list shows it. */
   onNotes: (notes: PlayerNotes) => void;
 }) {
@@ -131,7 +135,7 @@ export function PlayerProfile({
             <button
               type="button"
               className={`btn btn--sm ${styles.handsWith}`}
-              title={t.handsWith(together)}
+              title={ownHands ? t.ownHands(together) : t.handsWith(together)}
               onClick={() => onHandsWith({ site, player }, profileKind)}
             >
               {t.handsButton(together)}
@@ -158,6 +162,7 @@ export function PlayerProfile({
                   definitions={definitions}
                   notesFootnote={notesFootnote}
                   onNotes={onNotes}
+                  onPick={ownHands ? (pick) => onHandsWith({ site, player }, profileKind, pick) : undefined}
                 />
               </div>
             )}
@@ -173,6 +178,7 @@ export function ProfileBody({
   definitions,
   notesFootnote,
   onNotes,
+  onPick,
 }: {
   source: PlayersSource;
   profile: Profile;
@@ -181,6 +187,8 @@ export function ProfileBody({
   definitions: readonly Definition[];
   notesFootnote: string | null;
   onNotes: (notes: PlayerNotes) => void;
+  /** A statistic opens the player's hands behind it; absent, plain values. */
+  onPick?: (pick: ProfilePick) => void;
 }) {
   const all = useUiStrings();
   const t = all.players.profile;
@@ -224,7 +232,7 @@ export function ProfileBody({
           <h3 className={styles.subhead}>{t.stats}</h3>
           <span className={styles.muted}>{t.statsSample(seen.hands)}</span>
         </div>
-        <PlayerStats profile={profile} definitions={definitions} />
+        <PlayerStats profile={profile} definitions={definitions} onPick={onPick} />
         <p className={styles.footnoteLine}>{t.statsLegend}</p>
       </div>
 

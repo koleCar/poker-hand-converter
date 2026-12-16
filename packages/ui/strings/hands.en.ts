@@ -82,6 +82,7 @@ export const handsUiEn = {
       notes: "Notes",
       tags: "Tags",
       player: "Player",
+      subject: "Hands of",
       heroHand: "Hero hand",
       board: "Board",
       playerName: "Player at the table",
@@ -230,6 +231,18 @@ export const handsUiEn = {
     },
     chips: "Chips",
     removePlayer: (name: string) => `Player: ${name}. Remove this filter`,
+    /** A statistic's hands, from a Reports cell (2026-12-15): its chance, or the times it was taken. */
+    stat: {
+      chance: "had the chance",
+      took: "took it",
+      /** `who`: the player whose own hands are shown; `null`, you. */
+      toTook: (label: string, who: string | null) => `${label}: show only the hands where ${who ?? "you"} took it`,
+      toChance: (label: string, who: string | null) => `${label}: show every hand where ${who ?? "you"} had the chance`,
+      remove: (label: string) => `${label}. Remove this filter`,
+    },
+    /** A player's own hands (from Players): every filter is on their seat. */
+    subjectTitle: (name: string) => `${name}'s hands: every filter applies to ${name}`,
+    removeSubject: (name: string) => `Hands of ${name}. Back to your own hands`,
     noTags: "No tags yet. Tag a hand in the panel beside the replayer.",
     count: (n: string) => n,
     /** The new row (2026-11): set groups as chips, "+ Add filter", the builder. */

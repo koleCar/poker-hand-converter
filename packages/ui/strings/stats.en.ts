@@ -35,6 +35,8 @@ export const statsUiEn = {
       low: "Not enough yet — the decimal is not reliable.",
       insufficient: "Too few yet — read it as a hint.",
     },
+    /** Under a Reports cell that filters to its hands when clicked (2026-12-15). */
+    clickToFilter: "Click to filter to these hands.",
   },
 
   table: {

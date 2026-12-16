@@ -24,12 +24,14 @@ import { ANALYTICS } from "../../lib/stats/analytics";
 import type { TrainerDict } from "./host";
 import { walkLine } from "../../lib/analysis/reports";
 import { flopPlayersOf } from "../../lib/analysis/flopLibrary";
-import { streetPattern } from "../../lib/training";
+import type { StreetLineId } from "../../lib/training";
 import {
   DEFAULT_SETTINGS,
   parseSettings,
+  pickedSteps,
   seatsAt,
   settingsFields,
+  streetSizes,
   type Repeat,
   type SpotRequest,
   type TrainerSettings,
@@ -371,9 +373,9 @@ export function pickedText(s: TrainerSettings, t: TrainerDict): string {
       parts.push(acts.length > 0 ? next : t.sessions.names.firstIn(next));
     return parts.filter(Boolean).join(" · ");
   }
-  const short = (id: string | null) =>
-    (streetPattern(id)?.steps ?? [])
-      .map(([, type, size]) =>
+  const short = (street: "flop" | "turn", id: StreetLineId) =>
+    pickedSteps(id, streetSizes(s.set, line, street))
+      .map(({ type, size }) =>
         type === "bet"
           ? `B${Math.round((size ?? 0) * 100)}`
           : type === "call"
@@ -383,9 +385,9 @@ export function pickedText(s: TrainerSettings, t: TrainerDict): string {
       .join("-");
   const board = [
     s.flopCards ?? "???",
-    s.flopLine ? short(s.flopLine) : null,
+    s.flopLine ? short("flop", s.flopLine) : null,
     s.flopLine ? (s.turnCard ?? "?") : null,
-    s.turnLine ? short(s.turnLine) : null,
+    s.turnLine ? short("turn", s.turnLine) : null,
     s.turnLine ? (s.riverCard ?? "?") : null,
   ]
     .filter(Boolean)

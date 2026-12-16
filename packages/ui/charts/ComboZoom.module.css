@@ -246,3 +246,84 @@
   flex: 1;
   min-block-size: 4.2rem;
 }
+
+/* The suit grid (`bySuit`): GTO Wizard's combo grid, a row per suit of the
+   first card. The box is as tall as four rows of tiles for every class (2×2
+   suited and 3×2 pairs stretch their rows), so the panel never changes height
+   as the pointer crosses the 13×13 grid. A tile is a head line, one line per
+   action and its padding. */
+.suitGrid {
+  --combo-tile: calc(1.85rem + var(--combo-lines, 3) * 0.9rem);
+
+  display: grid;
+  grid-template-columns: repeat(var(--combo-cols, 3), minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 4px;
+  min-block-size: calc(4 * var(--combo-tile) + 3 * 4px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suitGrid > li {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.suitGrid .card {
+  flex: 1;
+  min-block-size: var(--combo-tile);
+  padding: 0.25rem 0.35rem;
+}
+
+/* No hand shown, or none of the class here: the same box, its line centred. */
+.suitEmpty {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 3px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.cardTile .row {
+  gap: 0.3rem;
+  font-size: 0.7rem;
+}
+
+.cardTile .value {
+  margin-inline-start: 0;
+}
+
+.cardTile .ev {
+  min-inline-size: 0;
+  margin-inline-start: auto;
+}
+
+/* An action as a dot in its colour, ringed so the fold grey shows on the band under it. */
+.rowDot {
+  flex: none;
+  align-self: center;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pcard-ink-s) 55%, transparent);
+}
+
+.headValue {
+  margin-inline-start: auto;
+  font-size: 0.7rem;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.cardTile .offText {
+  font-size: 0.62rem;
+  line-height: 1.2;
+}
+
+/* The hero's tile is ringed; the word would push its EV out of a tile this narrow. */
+.cardTile .you {
+  display: none;
+}

@@ -49,8 +49,8 @@ export const trainerEn = {
     focus: "Spots picked from your own leaks, costliest first",
     preflop: "Charts: open, defend, 3-bet, 4-bet",
     flop: "Heads-up flops from Rail's flop library",
-    turn: "A turn solved on the spot",
-    river: "A river solved on the spot",
+    turn: "A turn after a flop from the library, solved on the spot",
+    river: "A river after a flop from the library, solved on the spot",
   } as Record<string, string>,
 
   /** The spot picked the Solver's way (`SpotPicker.tsx`). */
@@ -82,10 +82,9 @@ export const trainerEn = {
     deck: (street: string) => `Cards for the ${street.toLowerCase()}`,
     action: (street: string) => `${street} action`,
     trainHere: (street: string) => `Train the ${street.toLowerCase()}`,
-    acts: { x: "Check", b33: "Bet 33%", b75: "Bet 75%", c: "Call" } as Record<
-      string,
-      string
-    >,
+    check: "Check",
+    call: "Call",
+    bet: (percent: number) => `Bet ${percent}%`,
     nearest:
       "A flop the library has not solved is dealt as its nearest solved flop.",
     loading: "Reading the charts…",
@@ -98,8 +97,6 @@ export const trainerEn = {
       uncaptured: "This line is not in the charts yet. Pick another one.",
       flop: (street: string) =>
         `Rail's flop library has no solves for this line yet, so the ${street.toLowerCase()} cannot be trained on it.`,
-      later: (street: string) =>
-        `The ${street.toLowerCase()} is solved on the spot only for the common heads-up lines; this is not one of them.`,
     },
     oop: "OOP",
     ip: "IP",
@@ -372,7 +369,7 @@ export const trainerEn = {
   grading: "Grading…",
   noSpot: "No spot matches these settings. Loosen one and try again.",
   unavailable: {
-    flop: "Flop spots need a flop library solved on the GTO Wizard ranges; there is none yet.",
+    flop: "Flops, turns and rivers need a flop library solved on the GTO Wizard ranges; there is none yet.",
     set: "This table is not transcribed from GTO Wizard yet: nothing to deal from it. Pick another table in the settings.",
     line: "There are no solves for the picked line on this street yet. Pick another spot in the settings.",
   } as Record<string, string>,

@@ -487,21 +487,25 @@ function Grid({
                     </>
                   )}
                 </p>
-                {detail.state === "absent" ? (
-                  <p className={analysis.muted}>{t.absent}</p>
-                ) : (
-                  <ComboCards
-                    label={t.combosLabel}
-                    combos={tiles.map((x) => panelCombo(x, model, isHeroTile(x.cards), t, compare))}
-                    actions={zoomActions}
-                    order={order}
-                    words={words}
-                    withEv
-                  />
-                )}
+                <ComboCards
+                  label={t.combosLabel}
+                  combos={detail.state === "absent" ? [] : tiles.map((x) => panelCombo(x, model, isHeroTile(x.cards), t, compare))}
+                  actions={zoomActions}
+                  order={order}
+                  words={words}
+                  withEv
+                  bySuit
+                  empty={t.absent}
+                />
               </>
             ) : (
-              <p className={analysis.muted}>{t.detailEmpty}</p>
+              <>
+                {/* The head's line and the grid's box even with no hand: the panel keeps its height (#422). */}
+                <p className={styles.handHead} aria-hidden="true">
+                  <strong className={styles.handName}>&nbsp;</strong>
+                </p>
+                <ComboCards combos={[]} actions={zoomActions} order={order} words={words} withEv bySuit empty={t.detailEmpty} />
+              </>
             )}
           </section>
         )}
@@ -527,6 +531,7 @@ function panelCombo(tile: Tile, model: StrategyModel, hero: boolean, t: ReturnTy
     freq: combo.freq,
     ev: combo.ev,
     reach: combo.weight,
+    value: combo.value,
     you: hero,
     delta,
     label: t.tileLabel(tile.cards, parts, t.value(combo.value)) + (delta ? `, ${delta.text}` : ""),

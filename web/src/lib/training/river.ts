@@ -26,7 +26,19 @@
  */
 
 import type { ChartPosition, ChartSet } from "../charts";
-import { flopPlayersOf, followLine, solveRiverSpot, walkLine, walkRanges, type RiverAct, type RiverSolve } from "../analysis";
+import {
+  flopPlayersOf,
+  followLine,
+  riverStartFromTurn,
+  solveRiverSpot,
+  streetActs,
+  walkLine,
+  walkRanges,
+  type FlopLibrary,
+  type PlayerRanges,
+  type RiverAct,
+  type RiverSolve,
+} from "../analysis";
 import { cardCode, cardIndex } from "../equity/evaluator";
 import type { PhfHand } from "../phf/types";
 import { comboHi, comboLo, NUM_COMBOS, rangesAt, type ActionKind, type SolvedNode } from "../solver";
@@ -42,7 +54,9 @@ import {
 } from "./handText";
 import { betBucket, keepClasses, type DealFocus } from "./focusDeal";
 import { HEADS_UP_SEATS, lineActs, PREFLOP_SEATS, PURE_FREQ, trainerSet, type DealBias } from "./preflop";
+import { drawClosedLine, laterFlopOptions, plannedChunk, solvedStart, stepAct, type SolvedFlop } from "./flop";
 import { pickOne, pickWeighted, seeded, type Rng } from "./rng";
+import { solveToTurn } from "./turn";
 
 export const RIVER_POTS = ["srp", "3bp", "limped"] as const;
 export type RiverPot = (typeof RIVER_POTS)[number];
@@ -282,6 +296,8 @@ export interface RiverTrainerSpot {
   villain: ChartPosition;
   seat: RiverSeat;
   board: string[];
+  /** The library's canonical flop the spot was dealt on (its chunk); null for one dealt without the library. */
+  flop: string | null;
   cards: [string, string];
   /** The hand up to the hero's river decision. */
   script: HandScript;
@@ -367,6 +383,13 @@ export const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** A line's table in a script: its seats when it names them (heads-up), else nothing (6-max). */
 export const scriptSeats = (line: Pick<RiverLine, "seats">): Pick<HandScript, "seats"> => (line.seats ? { seats: line.seats } : {});
+
+/** A line's table in a script, with its stacks and, on an ante set, the ante every seat posts (so the hand reads that set). */
+export const scriptTable = (set: ChartSet, line: Pick<RiverLine, "seats">): Pick<HandScript, "seats" | "ante" | "stackBb"> => ({
+  ...scriptSeats(line),
+  ...(set.game.ante ? { ante: set.game.ante } : {}),
+  stackBb: set.game.stackBb,
+});
 
 /** A street pattern as script actions, sized against the pot; a bet too big for the stacks becomes a check. */
 export function patternActs(
@@ -491,8 +514,116 @@ export interface RiverSetup {
   stack: number;
   villainSeat: number;
   solve: RiverSolve;
+  /** The library's canonical flop it starts from; null without the library. */
+  flop: string | null;
   sources: { hero: "chart" | "placeholder"; villain: "chart" | "placeholder" };
   model: string;
+}
+
+/** One of the lines and sides the filters allow, drawn: who the hero and the villain are. Null when none does. */
+export function drawSeating(
+  lines: readonly RiverLine[],
+  options: Pick<RiverSpotOptions, "seat" | "facing" | "role" | "hero" | "villain" | "line">,
+  rng: Rng,
+): Pick<RiverSeating, "line" | "seat" | "hero" | "villain"> | null {
+  const held = lines.filter((l) => !options.line || l.id === options.line);
+  if (held.length === 0) return null;
+  const wantSeat = filterSeat(options);
+  if ((options.role && options.role !== "any") || options.hero || options.villain) {
+    // A role (or a seat) pins who the hero is on each line: draw among the seatings that fit.
+    const seatings = pinnedSeatings(riverSeatings({ seat: wantSeat, role: options.role }, held), options);
+    return seatings.length > 0 ? pickOne(seatings, rng) : null;
+  }
+  const line = pickOne(held, rng);
+  const seat = wantSeat !== "any" ? wantSeat : rng() < 0.5 ? "ip" : "oop";
+  const [oop, ip] = flopPlayers(line.line, line.seats);
+  return { line, seat, hero: seat === "ip" ? ip : oop, villain: seat === "ip" ? oop : ip };
+}
+
+/** Who has the initiative on a line: the last preflop raiser's side, or nobody in a limped pot. */
+export function initiativeOf(line: RiverLine): "ip" | "oop" | "none" {
+  const raiser = raiserOf(line.line, line.seats);
+  if (raiser === null) return "none";
+  return raiser === flopPlayers(line.line, line.seats)[1] ? "ip" : "oop";
+}
+
+/** A river's hand up to its deal, with both ranges as the card comes. */
+interface ToRiver {
+  board: number[];
+  toRiver: HandScript;
+  ranges: PlayerRanges;
+  narrowing: "heuristic" | "turn-solver";
+  sources: RiverSetup["sources"];
+  model: string;
+}
+
+/**
+ * The road to a river from a solved flop (the Trainer's): the flop played as
+ * its solve plays it, the turn solved from there and played the same way
+ * (the sizes are the solves' own), both ranges read off the solved turn - as
+ * the analysis narrows a played hand's river. Null when the turn is not
+ * played the way asked for, or nothing is left to bet.
+ */
+function solvedToRiver(
+  charts: ChartSet,
+  set: ChartSet,
+  base: Omit<HandScript, "board">,
+  seating: Pick<RiverSeating, "line" | "seat" | "hero" | "villain">,
+  options: RiverSpotOptions,
+  from: SolvedFlop,
+  rng: Rng,
+): ToRiver | null {
+  const start = solvedStart(from, options, 5, rng);
+  if (!start) return null;
+  const [oop, ip] = flopPlayers(seating.line.line, seating.line.seats);
+  const toTurn: HandScript = { ...base, board: start.board.map(cardCode), flop: start.flop, turn: [] };
+  const turn = solveToTurn(charts, set, toTurn, seating, from, start.board.slice(0, 4));
+  if (!turn) return null;
+  const played = drawClosedLine(turn.solve.result, { line: options.turnLine }, rng);
+  if (!played) return null;
+  const toRiver: HandScript = {
+    ...toTurn,
+    turn: played.steps.map((step) => stepAct(turn.solve.result, step, step.player === 0 ? oop : ip)),
+    river: [],
+  };
+  // The turn as the hand has it, followed as the grade follows it.
+  const hand = scriptHand({ ...toRiver, river: [{ position: oop, type: "check" }] });
+  const arrived = riverStartFromTurn(turn.solve, streetActs(hand, "turn"), start.board[4]);
+  if (!arrived.ok) return null;
+  return { board: start.board, toRiver, ranges: arrived.ranges, narrowing: "turn-solver", sources: turn.sources, model: turn.model };
+}
+
+/** The road to a river without the library (the Learn exercises): a random board, common patterns at 33% and 75%, the heuristic narrowing. */
+function drawnToRiver(
+  charts: ChartSet,
+  base: Omit<HandScript, "board">,
+  seating: Pick<RiverSeating, "line" | "hero" | "villain">,
+  options: RiverSpotOptions,
+  rng: Rng,
+): ToRiver | null {
+  const { line, hero, villain } = seating;
+  const [oop, ip] = flopPlayers(line.line, line.seats);
+  const boardIdx = boardFrom(shuffled(rng), 5, options.board);
+  if (!boardIdx) return null;
+  const dealt: HandScript = { ...base, board: boardIdx.map(cardCode) };
+  const weights = PATTERN_WEIGHTS[initiativeOf(line)];
+
+  // Flop and turn, sized against the pot as it stands.
+  const afterPre = scriptMoney(dealt);
+  const flopPattern = streetPattern(options.flopLine) ?? drawPattern(weights.flop, rng);
+  const flop = patternActs(flopPattern, oop, ip, afterPre.pot, Math.min(afterPre.behind[oop], afterPre.behind[ip]));
+  const afterFlop = scriptMoney({ ...dealt, flop });
+  const turnPattern = streetPattern(options.turnLine) ?? drawPattern(weights.turn, rng);
+  const turn = patternActs(turnPattern, oop, ip, afterFlop.pot, Math.min(afterFlop.behind[oop], afterFlop.behind[ip]));
+  const toRiver: HandScript = { ...dealt, flop, turn, river: [] };
+
+  // Both ranges as the river comes, exactly as the analysis walks them. The
+  // walk records them at the river's first action (before narrowing by it),
+  // so the hand it reads carries a placeholder first river action.
+  const hand = scriptHand({ ...toRiver, river: [{ position: oop, type: "check" }] });
+  const walk = walkRanges(hand, buildContext(hand), seatOf(hero, line.seats), seatOf(villain, line.seats), charts);
+  if (!walk.ok || !walk.riverStart) return null;
+  return { board: boardIdx, toRiver, ranges: walk.riverStart, narrowing: "heuristic", sources: walk.sources, model: walk.model };
 }
 
 /**
@@ -501,73 +632,38 @@ export interface RiverSetup {
  * and paint read (Learn L3). Null when the attempt does not reach a solve.
  * Draws from `rng` in the order a river spot always has, so a seed deals the
  * same spot it did before the split existed.
+ *
+ * `from`: a flop of the library (the Trainer, always): {@link solvedToRiver}.
  */
-export function riverSetup(charts: ChartSet, options: RiverSpotOptions, rng: Rng, seed: number): RiverSetup | null {
+export function riverSetup(charts: ChartSet, options: RiverSpotOptions, rng: Rng, seed: number, from: SolvedFlop | null = null): RiverSetup | null {
   // The set the preflop is dealt from; `charts` (the library) is what the walk and the solve read, as the analysis does.
   const set = trainerSet(charts, options.set);
-  const lines = riverLines(set, options.pot ?? "any").filter((l) => !options.line || l.id === options.line);
-  if (lines.length === 0) return null;
-  let line: RiverLine;
-  let seat: RiverSeat;
-  const wantSeat = filterSeat(options);
-  if ((options.role && options.role !== "any") || options.hero || options.villain) {
-    // A role (or a seat) pins who the hero is on each line: draw among the seatings that fit.
-    const seatings = pinnedSeatings(riverSeatings({ seat: wantSeat, role: options.role }, lines), options);
-    if (seatings.length === 0) return null;
-    const picked = pickOne(seatings, rng);
-    line = picked.line;
-    seat = picked.seat;
-  } else {
-    line = pickOne(lines, rng);
-    seat = wantSeat !== "any" ? wantSeat : rng() < 0.5 ? "ip" : "oop";
-  }
-  const [oop, ip] = flopPlayers(line.line, line.seats);
-  const hero = seat === "ip" ? ip : oop;
-  const villain = seat === "ip" ? oop : ip;
-  const raiser = raiserOf(line.line, line.seats);
-  const initiative = raiser === null ? "none" : raiser === ip ? "ip" : "oop";
-
-  const deck = shuffled(rng);
-  const boardIdx = boardFrom(deck, 5, options.board);
-  if (!boardIdx) return null;
-  const board = boardIdx.map(cardCode);
-  const preflop = lineActs(set, line.line);
-  const stackBb = set.game.stackBb;
-  const base: HandScript = { id: `TR${seed.toString(36)}`, hero, heroCards: null, ...scriptSeats(line), stackBb, preflop, board };
-
-  // Flop and turn, sized against the pot as it stands.
-  const afterPre = scriptMoney(base);
-  const flopPattern = streetPattern(options.flopLine) ?? drawPattern(PATTERN_WEIGHTS[initiative].flop, rng);
-  const flop = patternActs(flopPattern, oop, ip, afterPre.pot, Math.min(afterPre.behind[oop], afterPre.behind[ip]));
-  const afterFlop = scriptMoney({ ...base, flop });
-  const turnPattern = streetPattern(options.turnLine) ?? drawPattern(PATTERN_WEIGHTS[initiative].turn, rng);
-  const turn = patternActs(turnPattern, oop, ip, afterFlop.pot, Math.min(afterFlop.behind[oop], afterFlop.behind[ip]));
-  const toRiver: HandScript = { ...base, flop, turn, river: [] };
+  const seating = from ? from.plan : drawSeating(riverLines(set, options.pot ?? "any"), options, rng);
+  if (!seating) return null;
+  const { line, seat, hero, villain } = seating;
+  const [oop] = flopPlayers(line.line, line.seats);
+  const base: Omit<HandScript, "board"> = { id: `TR${seed.toString(36)}`, hero, heroCards: null, ...scriptTable(set, line), preflop: lineActs(set, line.line) };
+  const road = from ? solvedToRiver(charts, set, base, seating, options, from, rng) : drawnToRiver(charts, base, seating, options, rng);
+  if (!road) return null;
+  const { board: boardIdx, toRiver, ranges } = road;
   const money = scriptMoney(toRiver);
   const potBb = money.streetPot.river ?? 0;
   const behind = money.streetBehind.river ?? {};
   const stack = Math.min(behind[hero] ?? 0, behind[villain] ?? 0);
   if (!(potBb > 0) || !(stack > 0)) return null;
 
-  // Both ranges as the river comes, exactly as the analysis walks them. The
-  // walk records them at the river's first action (before narrowing by it),
-  // so the hand it reads carries a placeholder first river action.
-  const hand = scriptHand({ ...toRiver, river: [{ position: oop, type: "check" }] });
-  const heroSeat = seatOf(hero, line.seats);
-  const villainSeat = seatOf(villain, line.seats);
-  const walk = walkRanges(hand, buildContext(hand), heroSeat, villainSeat, charts);
-  if (!walk.ok || !walk.riverStart) return null;
-
   // Solve with a stand-in hero combo from the range itself (the heaviest), so
   // the solve is the one any combo of the range gets.
   let standIn = -1;
   for (let c = 0; c < NUM_COMBOS; c += 1) {
-    if (standIn < 0 || walk.riverStart.hero[c] > walk.riverStart.hero[standIn]) standIn = c;
+    if (standIn < 0 || ranges.hero[c] > ranges.hero[standIn]) standIn = c;
   }
-  if (standIn < 0 || !(walk.riverStart.hero[standIn] > 0)) return null;
+  if (standIn < 0 || !(ranges.hero[standIn] > 0)) return null;
   const heroFirst = seat === "oop";
+  const heroSeat = seatOf(hero, line.seats);
+  const villainSeat = seatOf(villain, line.seats);
   const solve = solveRiverSpot({
-    hand,
+    hand: scriptHand({ ...toRiver, river: [{ position: oop, type: "check" }] }),
     heroSeat,
     villainSeat,
     heroFirst,
@@ -575,22 +671,39 @@ export function riverSetup(charts: ChartSet, options: RiverSpotOptions, rng: Rng
     board: boardIdx,
     potBb,
     stackBb: stack,
-    ranges: walk.riverStart,
+    ranges,
+    narrowing: road.narrowing,
     charts,
-    model: walk.model,
+    model: road.model,
     key: {
       players: set.game.players,
-      stackBucket: `${stackBb}bb`,
+      stackBucket: `${set.game.stackBb}bb`,
       preflopLine: line.pot,
       positions: heroFirst ? [hero, villain] : [villain, hero],
     },
   });
   if (!solve.ok) return null;
-  return { set: set.id, line, seat, hero, villain, board, toRiver, heroFirst, potBb, stack, villainSeat, solve, sources: walk.sources, model: walk.model };
+  return {
+    set: set.id,
+    line,
+    seat,
+    hero,
+    villain,
+    board: boardIdx.map(cardCode),
+    toRiver,
+    heroFirst,
+    potBb,
+    stack,
+    villainSeat,
+    solve,
+    flop: from?.plan.flop ?? null,
+    sources: road.sources,
+    model: road.model,
+  };
 }
 
-function attempt(charts: ChartSet, options: RiverSpotOptions, rng: Rng, seed: number): RiverTrainerSpot | null {
-  const setup = riverSetup(charts, options, rng, seed);
+function attempt(charts: ChartSet, options: RiverSpotOptions, rng: Rng, seed: number, from: SolvedFlop | null): RiverTrainerSpot | null {
+  const setup = riverSetup(charts, options, rng, seed, from);
   if (!setup) return null;
   const { line, seat, hero, villain, board, toRiver, heroFirst, potBb, stack, villainSeat, solve } = setup;
 
@@ -666,6 +779,7 @@ function attempt(charts: ChartSet, options: RiverSpotOptions, rng: Rng, seed: nu
     villain,
     seat,
     board,
+    flop: setup.flop,
     cards,
     script,
     hand: handUpTo(scriptHand(script), Number.MAX_SAFE_INTEGER),
@@ -684,12 +798,16 @@ function attempt(charts: ChartSet, options: RiverSpotOptions, rng: Rng, seed: nu
 /**
  * Generates a river spot from `seed`. Deterministic: the same chart set,
  * options and seed give the same spot. Null when no attempt produced a spot
- * the solve reaches (rare; the caller tries another seed).
+ * the solve reaches (rare; the caller tries another seed). With the flop
+ * library (the Trainer, always), only from a flop it holds, the seed's chunk
+ * loaded (`laterChunkFor`): null when it holds none the options allow.
  */
-export function generateRiverSpot(charts: ChartSet, options: RiverSpotOptions, seed: number): RiverTrainerSpot | null {
+export function generateRiverSpot(charts: ChartSet, options: RiverSpotOptions, seed: number, library: FlopLibrary | null = null): RiverTrainerSpot | null {
   const rng = seeded(seed);
+  const from = library ? plannedChunk(charts, library, laterFlopOptions(options), rng) : null;
+  if (library && !from) return null;
   for (let tries = 0; tries < MAX_ATTEMPTS; tries += 1) {
-    const spot = attempt(charts, options, rng, seed);
+    const spot = attempt(charts, options, rng, seed, from);
     if (spot) return spot;
   }
   return null;

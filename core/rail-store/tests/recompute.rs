@@ -228,6 +228,11 @@ const NOT_DERIVED: &[&str] = &[
     "aof_fortune",
     // Version 36 (docs/AOF-SYNC.md S2): the AoF hands still to be sent.
     "aof_outbox",
+    // Version 38: an opponent's own list rows, a cache written on demand
+    // (`subject::ensure`) and checked against their hand count and the
+    // statistics version; a rows job forgets it (`subject::forget_all`).
+    "subject_list",
+    "subject_built",
 ];
 
 #[test]

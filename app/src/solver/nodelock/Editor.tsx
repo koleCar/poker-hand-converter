@@ -4,16 +4,18 @@
  * the line being locked stays in view above it.
  *
  * ```
- * ┌ [Ranges] ···························· 312 of 1,081 locked  ↶ ↷ Reset × ┐
- * │ [Range | Hand classes | Combos] ··· Lock all … │ [Range | Hands | Hand classes] │
- * │ the range's mix, GTO's ticks                   │ an action per row: a slider    │
- * │ 13×13 grid (paint, locked edges)               │ with GTO's tick, the typed %,  │
- * │ or the classes, or one hand's combos           │ hold; Suggestions              │
+ * ┌ ① Ranges › ② Lock BB  [✦ Smart nodelock ▾] ····· 312 of 1,081 locked  ↶ ↷ Reset × ┐
+ * │ [Range | Hand classes | Combos] ··· Lock all … │ the Smart nodelock it started  │
+ * │ the range's mix, GTO's ticks                   │ from; [Range | Hands | Classes]│
+ * │ 13×13 grid (paint, locked edges)               │ an action per row: a slider    │
+ * │ or the classes, or one hand's combos           │ with GTO's tick, the typed %   │
  * ├ Earlier nodes [..] · Accuracy [..] · Speed [..] · the plan, what it uses · ≈ time [Solve] ┤
  * ```
  *
  * The head names no decision: the library's action strip above says which
- * one it is, and on which flop (#409).
+ * one it is, and on which flop (#409). Smart nodelock is a player type
+ * (`nodelockSuggest.ts`) that sets the whole lock; the editor then shows it
+ * like any other, to adjust or solve.
  *
  * The state is `editor/state.ts`'s reducer; this file draws it and turns the
  * clicks into its steps. Solving hands the lock to `session.ts`.
@@ -28,6 +30,7 @@ import {
   actionColours,
   availableArchetypes,
   cardIndex,
+  ChevronDown,
   DRAWS,
   HAND_CLASSES,
   IconButton,
@@ -37,13 +40,13 @@ import {
   MixBar,
   nodelockSuggestEn,
   nodelockSuggestHr,
+  Popover,
   Segmented,
   solverStyles,
   suggestLocks,
   ToolButton,
   handsRange,
   type Archetype,
-  type NodelockSuggestion,
   type SolverDict,
 } from "../door";
 import type { LockEarlier, LockSet, NodelockSummary, RangeLock, RangeShift } from "./contract";
@@ -55,8 +58,7 @@ import { lockHash, rangesHash, withLockRanges } from "./engine/door";
 import styles from "./Editor.module.css";
 import { nodelockData } from "./data";
 import { chainRanges, pendingRef, planChildLock, planEditLock, planRangeLock, siblingName, type LockFooter, type LockPlan } from "./lineage";
-import { RangesStep, usePreflopLine } from "./RangesStep";
-import rangeStyles from "./RangesStep.module.css";
+import { RangesStep, StepMarker, usePreflopLine } from "./RangesStep";
 import { boardText, closeEditor, homeParam, startSolve, useNodelockSession, type EditorOpen, type EditorWithin } from "./session";
 import { lockSpec, lockTarget, suggestContext, type LockAction, type LockTarget } from "./spot";
 import { Dismissible } from "@rail/ui/notice/Dismissible";
@@ -205,7 +207,8 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
   /** How hard the solve works this computer (#409): kept on it, Medium by default. */
   const [speed, setSpeed] = useState<SolveSpeed>(loadSpeed);
   const [info, setInfo] = useState<EngineInfo | null>(null);
-  const [suggested, setSuggested] = useState<NodelockSuggestion | null>(null);
+  const [smartOpen, setSmartOpen] = useState(false);
+  const smartButton = useRef<HTMLButtonElement>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [sizeText, setSizeText] = useState("");
   const [sizeError, setSizeError] = useState<string | null>(null);
@@ -338,16 +341,19 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
   }, [mode, klass]);
   const classMaskOf = useMemo(() => (shownClass ? classMask(target, shownClass.id) : null), [shownClass, target]);
 
+  /** Smart nodelock: the player type's whole lock, loaded into the editor (an undo step). */
   const pickSuggestion = (archetype: Archetype) => {
+    setSmartOpen(false);
     try {
       const suggestion = suggestLocks(ctx, archetype, suggestDict);
-      setSuggested(suggestion);
       dispatch({ type: "load", ...fromLockArrays(target.spot, suggestion.nodes[0]), preset: suggestion.id });
       setMode("range");
     } catch {
-      setSuggested(null);
+      // No lock for this type here: the editor stays as it is.
     }
   };
+  /** The Smart nodelock the lock started from, if it is one this decision offers. */
+  const smart = archetypes.find((x) => x === state.preset) ?? null;
 
   const solve = async () => {
     setMessage(null);
@@ -835,10 +841,42 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
       ) : (
       <>
       <header className={styles.head}>
-        <ToolButton size="sm" title={t.ranges.scope} onClick={() => setStep("ranges")}>
-          <span className={rangeStyles.back}>{t.ranges.step}</span>
-          {shifts ? <span className={rangeStyles.backShift}>{shiftText(shifts)}</span> : null}
-        </ToolButton>
+        <StepMarker at="lock" position={target.position} shift={shifts ? shiftText(shifts) : null} onRanges={() => setStep("ranges")} />
+        {archetypes.length ? (
+          <span className={styles.smartWrap}>
+            <button
+              ref={smartButton}
+              type="button"
+              className={styles.smartButton}
+              aria-haspopup="dialog"
+              aria-expanded={smartOpen}
+              onClick={() => setSmartOpen(!smartOpen)}
+            >
+              <SparkGlyph />
+              {t.smart.button}
+              <ChevronDown />
+            </button>
+            {smartOpen ? (
+              <Popover anchor={smartButton} label={t.smart.menuLabel} onClose={() => setSmartOpen(false)}>
+                <p className={styles.hint}>{t.smart.intro}</p>
+                <div className={styles.smartList}>
+                  {archetypes.map((archetype) => (
+                    <button
+                      key={archetype}
+                      type="button"
+                      className={styles.smartItem}
+                      aria-pressed={state.preset === archetype}
+                      onClick={() => pickSuggestion(archetype)}
+                    >
+                      <strong>{suggestDict.names[archetype]}</strong>
+                      <span>{suggestDict.explanation(archetype, ctx.nodeKind, ctx.street)}</span>
+                    </button>
+                  ))}
+                </div>
+              </Popover>
+            ) : null}
+          </span>
+        ) : null}
         <span className={solverStyles.spacer} />
         <span className={styles.headCount}>{t.locked(counts.locked, counts.reaching)}</span>
         <IconButton size="sm" label={t.undo} disabled={!state.past.length} onClick={() => dispatch({ type: "undo" })}>
@@ -905,6 +943,16 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
         </section>
 
         <aside className={`${solverStyles.panel} ${styles.panel}`}>
+          {smart ? (
+            <section className={styles.smartActive} aria-label={t.smart.active}>
+              <p className={styles.smartActiveLabel}>
+                <SparkGlyph />
+                {t.smart.active}
+              </p>
+              <strong>{suggestDict.title(smart, ctx.position?.trim() || null, ctx.street)}</strong>
+              <p className={styles.hint}>{suggestDict.explanation(smart, ctx.nodeKind, ctx.street)}</p>
+            </section>
+          ) : null}
           <Segmented
             tabs
             label={t.modesLabel}
@@ -914,30 +962,6 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
             className={styles.modes}
           />
           <div className={styles.modeBody}>{left}</div>
-          {archetypes.length ? (
-            <section className={styles.suggestions} aria-label={t.suggestions}>
-              <p className={styles.label}>{t.suggestions}</p>
-              <div className={styles.chips}>
-                {archetypes.map((archetype) => (
-                  <button
-                    key={archetype}
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={state.preset === archetype}
-                    title={suggestDict.explanation(archetype, ctx.nodeKind, ctx.street)}
-                    onClick={() => pickSuggestion(archetype)}
-                  >
-                    {suggestDict.names[archetype]}
-                  </button>
-                ))}
-              </div>
-              {suggested && state.preset === suggested.id ? (
-                <p className={styles.hint}>
-                  <strong>{suggested.title}</strong> {suggested.explanation}
-                </p>
-              ) : null}
-            </section>
-          ) : null}
         </aside>
       </div>
 
@@ -992,6 +1016,15 @@ export function Editor({ open, solverT }: { open: EditorOpen; solverT: SolverDic
       </>
       )}
     </dialog>
+  );
+}
+
+/** Smart nodelock's mark: a four-point spark. */
+function SparkGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={solverStyles.glyph}>
+      <path d="M12 3l1.8 5.4a2 2 0 0 0 1.3 1.3L20.5 12l-5.4 1.8a2 2 0 0 0-1.3 1.3L12 20.5l-1.8-5.4a2 2 0 0 0-1.3-1.3L3.5 12l5.4-1.8a2 2 0 0 0 1.3-1.3z" />
+    </svg>
   );
 }
 

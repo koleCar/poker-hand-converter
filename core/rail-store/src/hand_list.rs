@@ -102,6 +102,12 @@ pub struct HandFilter {
     pub to: Option<String>,
     /// Only hands this opponent was dealt into (R2.7c).
     pub player: Option<PlayerRef>,
+    /// The hands of this opponent seen from their seat (2026-12-15): every
+    /// hero clause (position, cards, result, actions, sizes, made hands,
+    /// ...) applies to them. Read from `subject_list`, which
+    /// [`crate::subject::ensure`] must have written first. Bomb pots are
+    /// out, as in the player's statistics, unless `pot_types` asks for them.
+    pub subject: Option<PlayerRef>,
     /// The hero's starting-hand classes (`AA`, `AKs`, `AKo`): any of them.
     pub hero_classes: Vec<String>,
     /// Cards the hero held (`Ah`, `Kd`): all of them.
@@ -259,6 +265,50 @@ pub const ACTS: &[(&str, Acts)] = &[
     ("checkRaiseRiver", Acts::Any(&[Counter::check_raise_river])),
     ("donkRiver", Acts::Any(&[Counter::donk_river])),
 ];
+
+/// An action name that is one of the hero's counters rather than an
+/// [`ACTS`] name: `c:` and the counter's key (`c:rfi_opp`, `c:three_bet`).
+/// The Reports' statistics filter by them (2026-12-15): a cell's hands are
+/// those whose hero had the statistic's chance (its denominator's counter)
+/// or took it (its numerator's).
+pub const COUNTER_ACT_PREFIX: &str = "c:";
+
+/// The counter an action name stands for (`c:rfi_opp`), if it is one.
+pub fn act_counter(name: &str) -> Option<Counter> {
+    name.strip_prefix(COUNTER_ACT_PREFIX)
+        .and_then(Counter::from_name)
+}
+
+/// The hands whose hero has any of a group's counters (`c:` names) above 0,
+/// read from the hero's seat row (an opponent's own hands: theirs, the seat
+/// row of `subject_list`'s player); `None` when the group names none.
+fn counter_clause(group: &[String], subject: bool) -> Option<String> {
+    let mut indexes: Vec<usize> = group
+        .iter()
+        .filter_map(|name| act_counter(name))
+        .map(Counter::index)
+        .collect();
+    indexes.sort_unstable();
+    indexes.dedup();
+    if indexes.is_empty() {
+        return None;
+    }
+    let function = crate::stats::COUNTER_FUNCTION;
+    let any = indexes
+        .iter()
+        .map(|index| format!("{function}(cs.totals, {index}) > 0"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    let seat = if subject {
+        "cs.player = l.player AND cs.is_hero = 0 AND cs.scope = ''"
+    } else {
+        "cs.is_hero = 1"
+    };
+    Some(format!(
+        "EXISTS (SELECT 1 FROM hand_stats cd JOIN seat_stats cs ON cs.hand_id = cd.id AND {seat}
+                 WHERE cd.hand_key = l.hand_key AND ({any}))"
+    ))
+}
 
 /// The bit of an action's name in `hero_acts`, if it is one.
 pub fn act_bit(name: &str) -> Option<i64> {
@@ -861,6 +911,24 @@ const RESULT_SQL: &str = "CASE WHEN l.hero_net IS NULL THEN '' WHEN l.hero_net >
 /// the tags 350 ms. The note and tag clauses stay in [`base_clauses`], so
 /// a player and a tag filter together are both applied.
 fn source(filter: &HandFilter, w: &mut Where) -> String {
+    if let Some(subject) = &filter.subject {
+        // An opponent's own rows (`subject_list`, keyed by the player first,
+        // in the list's order), with the same columns as `hand_list`.
+        let site = w.text(&subject.site);
+        let name = w.text(&subject.player);
+        w.push(format!("l.site = {site} AND l.player = {name}"));
+        if let Some(player) = &filter.player {
+            let other = w.text(&player.player);
+            let other_site = w.text(&player.site);
+            w.push(format!(
+                "EXISTS (SELECT 1 FROM hand_stats ks
+                   CROSS JOIN player_hands ps ON ps.hand_id = ks.id AND ps.player = {other}
+                   CROSS JOIN segments pg ON pg.id = ks.segment_id AND pg.site = {other_site}
+                 WHERE ks.hand_key = l.hand_key)"
+            ));
+        }
+        return "FROM subject_list l".to_owned();
+    }
     if let Some(player) = &filter.player {
         let name = w.text(&player.player);
         let site = w.text(&player.site);
@@ -928,6 +996,16 @@ fn base_clauses(filter: &HandFilter, w: &mut Where) {
     }
 }
 
+/// The pot type of a bomb pot (`rail_stats::PotType::Bomb`).
+const BOMB_POT: &str = "bomb";
+
+/// An opponent's own hands leave bomb pots out until the pot types ask for
+/// them: their profile's statistics do (`aggregate`'s default), so the list
+/// holds as many hands as the profile says (2026-12-16, the owner).
+fn no_bomb_pots(filter: &HandFilter) -> bool {
+    filter.subject.is_some() && filter.pot_types.is_empty()
+}
+
 /// Every clause of `filter`. `None`: nothing can match (no segment does).
 fn clauses(filter: &HandFilter, segments: &HashMap<i64, SegmentDims>, w: &mut Where) -> Option<()> {
     base_clauses(filter, w);
@@ -949,6 +1027,8 @@ fn clauses(filter: &HandFilter, segments: &HashMap<i64, SegmentDims>, w: &mut Wh
     }
     if !filter.pot_types.is_empty() {
         w.in_text("l.pot_type", &filter.pot_types);
+    } else if no_bomb_pots(filter) {
+        w.push(format!("l.pot_type <> '{BOMB_POT}'"));
     }
     if !filter.results.is_empty() {
         w.in_text(RESULT_SQL, &filter.results);
@@ -989,6 +1069,24 @@ pub(crate) fn hand_keys_in(
     } else {
         " AND 0".to_owned()
     })
+}
+
+/// The rows "the last n hands" counts back over: the list's, or the
+/// opponent's own (`subject_list`).
+fn recent_table(filter: &HandFilter, w: &mut Where) -> String {
+    match &filter.subject {
+        Some(subject) => {
+            let site = w.text(&subject.site);
+            let name = w.text(&subject.player);
+            let pots = if no_bomb_pots(filter) {
+                format!(" AND pot_type <> '{BOMB_POT}'")
+            } else {
+                String::new()
+            };
+            format!("subject_list WHERE site = {site} AND player = {name}{pots}")
+        }
+        None => "hand_list".to_owned(),
+    }
 }
 
 /// The searches: the hero's hand (classes or cards), the board (cards or
@@ -1054,8 +1152,15 @@ fn builder_clauses(filter: &HandFilter, w: &mut Where) {
             .iter()
             .filter_map(|name| act_bit(name))
             .fold(0i64, |mask, bit| mask | bit);
+        let mut any = Vec::new();
         if mask != 0 {
-            w.push(format!("(l.hero_acts & {mask}) <> 0"));
+            any.push(format!("(l.hero_acts & {mask}) <> 0"));
+        }
+        if let Some(clause) = counter_clause(group, filter.subject.is_some()) {
+            any.push(clause);
+        }
+        if !any.is_empty() {
+            w.push(format!("({})", any.join(" OR ")));
         }
     }
     let flop = "length(l.board) >= 8";
@@ -1177,8 +1282,9 @@ fn builder_clauses(filter: &HandFilter, w: &mut Where) {
         w.push(format!("(l.played_at <> '' AND ({}))", parts.join(" OR ")));
     }
     if let Some(n) = filter.last_hands.filter(|n| *n > 0) {
+        let table = recent_table(filter, w);
         w.push(format!(
-            "l.played_at >= coalesce((SELECT played_at FROM hand_list ORDER BY played_at DESC, hand_key DESC LIMIT 1 OFFSET {}), '')",
+            "l.played_at >= coalesce((SELECT played_at FROM {table} ORDER BY played_at DESC, hand_key DESC LIMIT 1 OFFSET {}), '')",
             n - 1
         ));
     }
@@ -1246,6 +1352,21 @@ fn builder_clauses(filter: &HandFilter, w: &mut Where) {
 }
 
 /// The columns of a [`HandRow`], `l` being `hand_list`.
+/// [`ROW_COLUMNS`] for an opponent's own rows: the EV rows are the hero's,
+/// so none.
+fn row_columns(filter: &HandFilter) -> std::borrow::Cow<'static, str> {
+    if filter.subject.is_some() {
+        let columns = ROW_COLUMNS.replace(
+            "e.ev_net,\n       e.ev_net_bb_milli, p.hand_key IS NOT NULL",
+            "NULL,\n       NULL, 0",
+        );
+        debug_assert_ne!(columns, ROW_COLUMNS, "the EV columns moved");
+        columns.into()
+    } else {
+        ROW_COLUMNS.into()
+    }
+}
+
 const ROW_COLUMNS: &str = "l.hand_key, h.site, h.site_hand_id, h.played_at, h.game_format,
        h.variant, h.limit_type, h.currency, l.currency_symbol, d.currency_minor_units,
        h.small_blind, h.big_blind, h.ante, h.max_seats, h.table_name, l.hero_position,
@@ -1447,8 +1568,9 @@ impl Reader {
                 || "l.played_at DESC, l.hand_key DESC".to_owned(),
                 |sql| format!("{sql}, l.played_at DESC, l.hand_key DESC"),
             );
+            let columns = row_columns(filter);
             let sql = format!(
-                "SELECT {ROW_COLUMNS}
+                "SELECT {columns}
                  {from}
                  {ROW_JOINS}
                  WHERE {}
@@ -1765,7 +1887,11 @@ fn facets(
             allows(&filter.sizes, values[4]),
             allows(&filter.stakes, values[5]),
             allows(&filter.positions, values[6]),
-            allows(&filter.pot_types, values[7]),
+            if no_bomb_pots(filter) {
+                values[7] != BOMB_POT
+            } else {
+                allows(&filter.pot_types, values[7])
+            },
             allows(&filter.results, values[8]),
             allows(&filter.stacks, values[9]),
             all_in.as_deref().is_none_or(|all_in| all_in == values[10]),

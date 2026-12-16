@@ -60,8 +60,9 @@ import {
 } from "./handText";
 import { dealPreflop, lineAggressor, lineActs, trainerSet, type PreflopFamily, type PreflopSpotOptions } from "./preflop";
 import { decisionRange, type RangeView } from "./rangeView";
-import { scriptSeats } from "./river";
+import { scriptTable } from "./river";
 import { pickOne, pickWeighted, seeded, type Rng } from "./rng";
+import { TURNS } from "./turn";
 
 export type PlayStreet = "preflop" | "flop" | "turn" | "river";
 const STREETS: readonly PlayStreet[] = ["preflop", "flop", "turn", "river"];
@@ -151,10 +152,12 @@ export async function analyse(
     analyzeHand(structuredClone(hand), {
       charts,
       only: actionIndex,
-      // A turn decision is graded by the turn solve (A5a); the river is narrowed through the turn by the
-      // heuristic, as the river trainer's is - one solve per decision, not two.
-      turn: street === "turn",
+      // The turn by its solve (A5a), the river narrowed through it, as the trainer's spots are; the turn is
+      // solved once for the hand and both seats (`TURNS`).
+      turn: street === "turn" || street === "river",
       flopLibrary,
+      reference: Boolean(flopLibrary),
+      turns: TURNS,
     }).decisions.find((d) => d.actionIndex === actionIndex) ?? null;
   if (!library || street === "preflop") return run(library?.library ?? null);
   const asked: Array<[string, string, string]> = [];
@@ -337,7 +340,7 @@ function startFlop(charts: ChartSet, library: FlopLibrary, options: FlopSpotOpti
   const perm = plan.suits ?? pickOne(SUIT_PERMUTATIONS, rng);
   const flop = flopCards(plan.flop).map((code) => cardCode(permuteCard(cardIndex(code), perm)));
   const preflop = lineActs(set, plan.line.line);
-  const base: HandScript = { id: `TP${seed.toString(36)}`, hero: plan.hero, heroCards: null, ...scriptSeats(plan.line), stackBb: set.game.stackBb, preflop };
+  const base: HandScript = { id: `TP${seed.toString(36)}`, hero: plan.hero, heroCards: null, ...scriptTable(set, plan.line), preflop };
   const seats = seatsOf(base);
   // Both preflop ranges, read by the analysis' own walk (a stand-in flop check makes the hand reach it).
   const [oop] = orderOf(base, "flop").filter((p) => p === plan.hero || p === plan.villain);

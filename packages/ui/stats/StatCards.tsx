@@ -7,7 +7,8 @@
  * mark. A statistic with no target (a win rate) is coloured by its sign.
  * The value is dimmed by its reliability, and its full name, sample and
  * interval are in the card's tooltip. The cards wrap into rows of even
- * length, never one left alone on a row.
+ * length, never one left alone on a row. With `pickOf`, a card whose
+ * statistic has hands behind it is a button that opens them.
  */
 import type { CSSProperties } from "react";
 
@@ -20,15 +21,24 @@ import { useStatTip } from "./StatTip";
 import { decimalMark, shownText } from "./StatValue";
 import styles from "./StatCards.module.css";
 
+/** A card's click, and what its hover box says about it. */
+export interface CardPick {
+  hint: string;
+  open: () => void;
+}
+
 export function StatCards({
   ids,
   stats,
   definitions,
+  pickOf,
 }: {
   /** The definitions to show, in this order; one with no definition is left out. */
   ids: readonly string[];
   stats: readonly Shown[];
   definitions: readonly StatDefinition[];
+  /** What a click on a card does; `null` (or absent), a plain card. */
+  pickOf?: (definition: StatDefinition, shown: Shown) => CardPick | null;
 }) {
   const all = useUiStrings();
   const locale = all.intlLocale;
@@ -62,8 +72,10 @@ export function StatCards({
           } else if (value !== null && value !== 0 && definition.format.unit === "bb_per_100") {
             colour = value > 0 ? "var(--profit-fg)" : "var(--loss-fg)";
           }
-          return (
-            <li key={id} className={styles.card} {...tip.on({ definition, shown })}>
+          const pick = pickOf?.(definition, shown) ?? null;
+          const on = tip.on({ definition, shown, filters: pick?.hint });
+          const body = (
+            <>
               <span className={styles.label}>{definition.label[text]}</span>
               <span
                 className={styles.value}
@@ -92,6 +104,17 @@ export function StatCards({
                   />
                 </span>
               ) : null}
+            </>
+          );
+          return pick ? (
+            <li key={id} className={styles.cell}>
+              <button type="button" className={`${styles.card} ${styles.pick}`} onClick={pick.open} {...on}>
+                {body}
+              </button>
+            </li>
+          ) : (
+            <li key={id} className={styles.card} {...on}>
+              {body}
             </li>
           );
         })}

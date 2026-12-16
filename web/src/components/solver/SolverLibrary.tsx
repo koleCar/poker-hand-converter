@@ -453,6 +453,8 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
 
   /** A flop picked (the picker, or one of today's flops reopened): its first decision. */
   const pickFlop = (cards: string[]) => {
+    // Off any past preflop decision looked back at: the flop's own decisions are shown.
+    setViewing(null);
     setWalk(null);
     setFlop(cards);
     setTurn(null);
@@ -505,7 +507,16 @@ function Browser({ initialSet, initialLine, initialFlop, initialNode, initialTur
     <FlopCard
       board={flopKey && flop ? flop : null}
       pot={flopKey ? flopPot : null}
-      onChange={custom ? undefined : () => (pickerOpen ? closePicker() : setPicker(true))}
+      onChange={
+        custom
+          ? undefined
+          : () => {
+              // Looking back at a preflop decision: the picked flop's card comes back to its decisions first.
+              if (looked && flopKey) setViewing(null);
+              else if (pickerOpen) closePicker();
+              else setPicker(true);
+            }
+      }
       t={t}
     />
   ) : null;

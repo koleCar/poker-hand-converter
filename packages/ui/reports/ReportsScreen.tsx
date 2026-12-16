@@ -47,7 +47,7 @@ import { Breakdown, isTab, needsBreakdowns, type Tab } from "./Breakdown";
 import { shownOf } from "./definitions";
 import type { Definition, Report, ReportSource, Units } from "./model";
 import styles from "./Reports.module.css";
-import { ReportStats } from "./ReportStats";
+import { ReportStats, type OnPickStat } from "./ReportStats";
 import { useReport } from "./useReport";
 import { Dismissible } from "../notice/Dismissible";
 
@@ -179,6 +179,10 @@ export function ReportsScreen({
         money={money}
         onUnit={setUnit}
         afterSummary={afterSummary}
+        // A cell clicked: its statistic's hands (and its position) join the filter.
+        onPick={(stat, position) =>
+          onChoose({ ...filter, ...(stat ? { stat } : {}), ...(position ? { positions: [position] } : {}) })
+        }
       />
     );
   }
@@ -246,6 +250,7 @@ function ReportBody({
   money,
   onUnit,
   afterSummary,
+  onPick,
 }: {
   report: Report;
   definitions: readonly Definition[];
@@ -253,6 +258,7 @@ function ReportBody({
   money: WinrateGraphMoney | null;
   onUnit: (unit: "bb" | "money") => void;
   afterSummary?: (report: Report) => ReactNode;
+  onPick: OnPickStat;
 }) {
   const ui = useUiStrings();
   const r = ui.reports;
@@ -348,7 +354,7 @@ function ReportBody({
       </section>
 
       <section className={styles.card} aria-label={r.stats.heading}>
-        <ReportStats report={report} definitions={definitions} />
+        <ReportStats report={report} definitions={definitions} onPick={onPick} />
         <p className={styles.muted}>{r.stats.note}</p>
       </section>
     </>

@@ -6,9 +6,11 @@
  * `analyzeHand(hand, { only })`, the same walk, chart lookup, solve, caps and
  * sensitivity check a real hand gets. A trainer grade and an analysis grade
  * of the same spot are therefore one computation, not two that agree - with
- * one difference since A5a: a trainer river is narrowed through the turn by
- * the heuristic (`turn: false`), the way the trainer built it, where a real
- * hand's river starts from its solved turn.
+ * one difference: a postflop spot is dealt from the flop library, so both
+ * players hold the charts' ranges its solve was made from
+ * (`AnalyzeOptions.reference`), where a played hand's opponent holds the
+ * population's. The trainer teaches the solve the Solver shows; the analysis
+ * grades against the players met.
  *
  * **Drills** replay one of the player's own graded decisions. The options
  * were stored with the grade (`decision_analysis.options`), so an answer is
@@ -41,6 +43,7 @@ import {
   type Grade,
   type GradeResult,
   type OptionAnalysis,
+  type TurnMemo,
 } from "../analysis";
 import type { PhfHand } from "../phf/types";
 
@@ -52,18 +55,20 @@ export function gradeAnswer(
   hand: PhfHand,
   actionIndex: number,
   charts: ChartSet | null,
-  options: { turn?: boolean; flopLibrary?: FlopLibrary | null } = {},
+  options: { turn?: boolean; flopLibrary?: FlopLibrary | null; turns?: TurnMemo | null } = {},
 ): DecisionAnalysis | null {
-  // `turn: false` (the default): a trainer river is built on ranges the
-  // heuristic narrowed through the flop and turn (`river.ts`), so it is graded
-  // on them too; a turn solve per answer would also cost a second or two
-  // (A5a). A trainer turn (`turn.ts`) is graded by the turn solve itself, and
-  // a trainer flop (`flop.ts`, Learn L2) by the flop library it was dealt from.
+  // With the flop library the hand was dealt from it: graded on the ranges its
+  // chunk was solved from (`reference`), a turn and a river through the solved
+  // turn (`turn: true`, its solve read from `turns` where the deal left it).
+  // Without it (the Learn exercises), `turn: false` is a river built on ranges
+  // the heuristic narrowed through the flop and turn, graded on them too.
   const analysis = analyzeHand(structuredClone(hand), {
     charts,
     only: actionIndex,
     turn: options.turn ?? false,
     flopLibrary: options.flopLibrary ?? null,
+    reference: Boolean(options.flopLibrary),
+    turns: options.turns ?? null,
   });
   return analysis.decisions.find((decision) => decision.actionIndex === actionIndex) ?? null;
 }

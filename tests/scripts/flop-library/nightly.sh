@@ -12,7 +12,9 @@
 #     flops on every heads-up line of each set, then the exact flops of the
 #     owner's heads-up hands by how often they were played. The other parts
 #     are rebuilt once per night, the review part every round, so a hand
-#     marked tonight is solved next;
+#     marked tonight is solved next. Spots listed in `$OUT/pinned.json`
+#     (`[{ "set", "line", "flop" }]`, by hand) go right after the review
+#     part, e.g. one board on every line to check the postflop views;
 #  2. the next batch: the set of the first spot not solved yet, and up to
 #     NIGHTLY_BATCH unsolved spots of that set in queue order. A spot whose
 #     batch ran to the end twice without a chunk (a line the charts cannot
@@ -57,7 +59,9 @@ tries_file = os.path.join(out, "tries.json")
 tries = json.load(open(tries_file)) if os.path.exists(tries_file) else {}
 def solved(q): return os.path.exists(os.path.join(out, q["set"], tree, q["line"], q["flop"] + ".bin"))
 todo, seen = [], set()
-for q in queue.get("review", []) + queue.get("representatives", []) + queue.get("played", []):
+pinned_file = os.path.join(out, "pinned.json")
+pinned = json.load(open(pinned_file)) if os.path.exists(pinned_file) else []
+for q in queue.get("review", []) + pinned + queue.get("representatives", []) + queue.get("played", []):
     key = f'{q["set"]}/{q["line"]}/{q["flop"]}'
     if key in seen or solved(q) or tries.get(key, 0) >= 2: continue
     seen.add(key); todo.append(q)

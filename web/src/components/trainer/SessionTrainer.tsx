@@ -177,7 +177,7 @@ export function SessionTrainer({
     settings.play === "hand" &&
     canPlayHands &&
     HAND_MODES.includes(settings.mode);
-  const blocked = plan ? unavailable(plan.mode, plan.settings, handMode) : null;
+  const blocked = plan ? unavailable(plan.mode, plan.settings) : null;
   const playRequest = useMemo(
     () =>
       handMode && plan && !blocked

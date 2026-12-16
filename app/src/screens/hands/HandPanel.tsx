@@ -3,8 +3,13 @@
  * same way) fed by `useHand` over the app's `DataSource`, with the share link
  * beside full screen and the hand's tags and note behind a button in the
  * header (`HandNotes`), and Delete behind a confirmation (`DeleteHands`).
- * "Solver" opens the Solver tab at the hand's spot where the replayer stands
- * (`solver/handSpot.ts`); the globe opens the hand in the web's library at
+ * "Analysis" grades the hand as it opens (the stored analysis, else the
+ * worker's) and stays locked behind a loader until it has: then it is filled
+ * to Rail's score of the hand (the mean of its move scores, 0–100) in the
+ * colour of its worst decision, so the reader sees how well it was played
+ * before opening it. "Solver" opens the Solver tab at the hand's spot where
+ * the replayer stands (`solver/handSpot.ts`), from the same analysis; the
+ * globe opens the hand in the web's library at
  * the same point (`/analysis/hand?key=`, after it has synced). Tags and
  * notes stay on this computer.
  */
@@ -14,10 +19,11 @@ import { Icon } from "@rail/ui/icon/Icon";
 import { encodePosition, type ReplayPosition } from "@rail/ui/replayer/position";
 import { ReplayViewer } from "@rail/ui/replayer/ReplayViewer";
 import { HandNotes } from "@rail/ui/hands/HandNotes";
-import { useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
 import { DeleteHands } from "../../components/DeleteHands";
 import { useT } from "../../i18n";
+import type { HandAnalysis } from "../../analysis/library";
 import { handAnalysisOf } from "../../analysis/service";
 import { inApp, ipc, type HandAnnotations, type HandRow } from "../../lib/ipc";
 import { hiddenDuringPlay } from "../../lib/duringPlay";
@@ -50,6 +56,14 @@ interface HandPanelProps {
 /** The Solver button: ready, finding the spot, or no spot for the hand where the replayer stands. */
 type SolverButton = "idle" | "looking" | "none";
 
+/** The hand's analysis behind the Analysis and Solver buttons, once read (until then the button waits): read, or none to be had. */
+type Graded =
+  | { handKey: string; status: "ready"; analysis: HandAnalysis }
+  | { handKey: string; status: "none" };
+
+/** The grades the button can wear (`--grade-*`); a hand graded by flags only has none. */
+const BUTTON_GRADES = new Set(["perfect", "good", "inaccurate", "mistake", "blunder"]);
+
 export function HandPanel({ handKey, row, knownTags, onClose, onAnnotated, onNavigate, onDeleted }: HandPanelProps) {
   const dict = useT();
   const t = dict.hands.panel;
@@ -73,11 +87,34 @@ export function HandPanel({ handKey, row, knownTags, onClose, onAnnotated, onNav
   const setSolver = (next: SolverButton) => setAt({ handKey, position, solver: next });
   const navigate = (href: string) => (onNavigate ? onNavigate(href) : (window.location.hash = href));
 
+  // The hand graded as it opens (not while a table is open: nothing heavy then, A10).
+  const hand = state.status === "ready" ? state.hand : null;
+  const [graded, setGraded] = useState<Graded | null>(null);
+  useEffect(() => {
+    if (!hand || noAnalysis) return;
+    let live = true;
+    handAnalysisOf(handKey, hand as never)
+      .then((result) => {
+        if (live) setGraded(result ? { handKey, status: "ready", analysis: result.analysis } : { handKey, status: "none" });
+      })
+      .catch(() => {
+        if (live) setGraded({ handKey, status: "none" });
+      });
+    return () => {
+      live = false;
+    };
+  }, [handKey, hand, noAnalysis]);
+  const grading = graded?.handKey === handKey ? graded : null;
+  const analysed = grading?.status === "ready" ? grading.analysis : null;
+  const score = analysed?.score ?? null;
+  const tone = analysed?.grade && BUTTON_GRADES.has(analysed.grade) ? analysed.grade : null;
+  const locked = !noAnalysis && hand !== null && grading === null;
+
   const openSolver = async () => {
     if (state.status !== "ready" || solver === "looking") return;
     setSolver("looking");
     try {
-      const result = await handAnalysisOf(handKey, state.hand as never);
+      const result = analysed ? { analysis: analysed } : await handAnalysisOf(handKey, state.hand as never);
       const spot = result ? handSpotOf(result.analysis.decisions, state.hand, position) : null;
       if (!spot) {
         setSolver("none");
@@ -111,11 +148,24 @@ export function HandPanel({ handKey, row, knownTags, onClose, onAnnotated, onNav
             headerEnd={<ShareHand handKey={handKey} hand={state.hand} />}
             headerExtra={
               <>
-                {noAnalysis ? null : (
+                {noAnalysis ? null : locked ? (
+                  <button type="button" className={`btn btn--sm ${styles.analysisButton}`} disabled aria-busy="true" title={dict.analysis.hand.grading}>
+                    <RailLoader size="inline" label={dict.analysis.hand.grading} delay={0} />
+                    {dict.analysis.hand.open}
+                  </button>
+                ) : (
                   <a
-                    className="btn btn--sm"
+                    className={`btn btn--sm ${styles.analysisButton} ${score !== null ? styles.scored : ""}`}
                     href={analysisHref}
-                    title={dict.analysis.hand.openTitle}
+                    data-grade={score !== null ? (tone ?? "none") : undefined}
+                    style={score !== null ? ({ "--score": `${Math.max(0, Math.min(100, score))}%` } as CSSProperties) : undefined}
+                    title={
+                      score !== null
+                        ? dict.analysis.hand.scoreTitle(Math.round(score), tone ? (dict.analysis.hand.grades[tone] ?? tone) : "—")
+                        : analysed
+                          ? dict.analysis.hand.ungraded
+                          : dict.analysis.hand.openTitle
+                    }
                     onClick={
                       onNavigate
                         ? (event) => {
@@ -125,7 +175,10 @@ export function HandPanel({ handKey, row, knownTags, onClose, onAnnotated, onNav
                         : undefined
                     }
                   >
-                    {dict.analysis.hand.open}
+                    {score !== null ? <span className={styles.scoreFill} aria-hidden="true" /> : null}
+                    <Icon name="trend" />
+                    <span className={styles.buttonText}>{dict.analysis.hand.open}</span>
+                    {score !== null ? <span className={styles.scoreValue}>{Math.round(score)}</span> : null}
                   </a>
                 )}
                 {noSolver ? null : (
@@ -137,6 +190,7 @@ export function HandPanel({ handKey, row, knownTags, onClose, onAnnotated, onNav
                     disabled={solver === "none"}
                     onClick={() => void openSolver()}
                   >
+                    <Icon name="grid" />
                     {t.openInSolver}
                   </button>
                 )}

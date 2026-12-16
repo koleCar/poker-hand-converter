@@ -1060,6 +1060,7 @@ fn the_builder_filters_find_what_a_scan_finds() {
     let conn = Connection::open(&path).expect("open");
     // The hero's actions and the hand's facts, read the long way.
     let mut acts: BTreeMap<String, i64> = BTreeMap::new();
+    let mut counters: BTreeMap<String, Vec<u32>> = BTreeMap::new();
     let mut players: BTreeMap<String, i64> = BTreeMap::new();
     let mut known: BTreeSet<String> = BTreeSet::new();
     {
@@ -1076,6 +1077,7 @@ fn the_builder_filters_find_what_a_scan_finds() {
                     rail_store::stats::decode_seat(&row.get::<_, Vec<u8>>(3).expect("totals"))
                         .expect("decode");
                 acts.insert(key.clone(), rail_store::stats::hero_acts(&values.counters));
+                counters.insert(key.clone(), values.counters.to_vec());
             } else if !row.get::<_, String>(4).expect("cards").is_empty() {
                 known.insert(key);
             }
@@ -1131,6 +1133,75 @@ fn the_builder_filters_find_what_a_scan_finds() {
             })
         },
         "3-bet or 4-bet, and saw the flop",
+        true,
+    );
+
+    // A statistic's chance or its taking (2026-12-15, Reports' cells): the
+    // hero's counter by its key (`c:rfi_opp`), alone or in a group with an
+    // action (either holds), and an unknown counter that narrows nothing.
+    let has_counter = |row: &HandRow, name: &str| {
+        let index = rail_stats::Counter::from_name(name)
+            .expect("a counter")
+            .index();
+        counters
+            .get(&row.hand_key)
+            .is_some_and(|values| values[index] > 0)
+    };
+    for name in [
+        "hands",
+        "rfi_opp",
+        "rfi",
+        "three_bet_opp",
+        "fold_to_three_bet_opp",
+        "cbet_flop_opp",
+        "fold_to_cbet_flop_opp",
+        "wtsd_opp",
+        "wsd",
+    ] {
+        expect(
+            &HandFilter {
+                acts: vec![vec![format!("c:{name}")]],
+                ..HandFilter::default()
+            },
+            &|row| has_counter(row, name),
+            name,
+            true,
+        );
+    }
+    expect(
+        &HandFilter {
+            acts: vec![vec!["c:rfi_opp".to_owned()], vec!["c:rfi".to_owned()]],
+            positions: vec!["BTN".to_owned()],
+            ..HandFilter::default()
+        },
+        &|row| {
+            row.hero_position.as_deref() == Some("BTN")
+                && has_counter(row, "rfi_opp")
+                && has_counter(row, "rfi")
+        },
+        "opened on the button",
+        true,
+    );
+    expect(
+        &HandFilter {
+            acts: vec![vec!["sawFlop".to_owned(), "c:three_bet".to_owned()]],
+            ..HandFilter::default()
+        },
+        &|row| {
+            acts.get(&row.hand_key)
+                .is_some_and(|a| a & bit("sawFlop") != 0)
+                || has_counter(row, "three_bet")
+        },
+        "saw the flop or 3-bet",
+        true,
+    );
+    expect(
+        &HandFilter {
+            acts: vec![vec!["c:no_such_counter".to_owned()]],
+            ..HandFilter::default()
+        },
+        &|_| true,
+        "an unknown counter",
         true,
     );
 

@@ -4,16 +4,19 @@
  * the editor's dialog, in its look; the state is `editor/ranges.ts`'s.
  *
  * ```
- * ┌ ⓘ BTN Raise 2.5 · BB Call  A♠6♥3♦ ··············· ↶ ↷ Reset to GTO × ┐
- * │ [BTN 45.2% | BB 31.0% ●]                 │ Weight [=====|   ] 100       │
+ * ┌ ① Ranges › ② Lock BB  ⓘ BTN Raise 2.5 · BB Call  A♠6♥3♦ ···· ↶ ↷ Reset to GTO × ┐
+ * │ Optional first step: change the ranges … │ Weight [=====|   ] 100       │
+ * │ [BTN 45.2% | BB 31.0% ●]                 │                              │
  * │ 13×13: a cell's fill is its weight,      │ Pairs Suited Offsuit …       │
  * │ GTO's a tick, a changed cell an edge     │ [5] Widen Tighten            │
  * │ (click / drag paints)                    │ text  [Apply] [Copy]         │
- * ├ BB Call 38% (GTO 31%) · +88 −12 combos ·······  Solve these ranges [Lock BB] ┤
+ * ├ BB Call 38% (GTO 31%) · +88 −12 combos ···  Solve these ranges [Start nodelocking] ┤
  * ```
  *
  * This does not solve preflop again: it fixes the ranges that reach the
- * flop, and the flop is solved from them (the header's ⓘ says so).
+ * flop, and the flop is solved from them (the header's ⓘ says so). It is
+ * the step before the lock: the head's step marker and the line over the
+ * grid say so, and Start nodelocking goes on to the decision.
  */
 import { CardRow } from "@rail/ui/cards/PlayingCard";
 import { Icon } from "@rail/ui/icon/Icon";
@@ -80,6 +83,52 @@ export function usePreflopLine(set: string, lineKey: string, players: Pair<strin
     };
   }, [key, set, lineKey, players, solverT]);
   return value?.key === key ? value : null;
+}
+
+/**
+ * The two steps in the head: ① Ranges › ② Lock BB, the one shown marked. The
+ * Ranges step is a button from the lock (with the ranges' change on it), and
+ * the lock one from the Ranges step.
+ */
+export function StepMarker({
+  at,
+  position,
+  shift = null,
+  onRanges,
+  onLock,
+}: {
+  at: "ranges" | "lock";
+  position: string;
+  shift?: string | null;
+  onRanges?: () => void;
+  onLock?: () => void;
+}) {
+  const r = useT().nodelock.ranges;
+  const step = (n: number, on: boolean, label: string, extra: string | null, go: (() => void) | undefined, title?: string) => (
+    <button
+      type="button"
+      className={`${rangeStyles.step} ${on ? rangeStyles.stepOn : ""}`}
+      aria-current={on ? "step" : undefined}
+      disabled={on || !go}
+      title={title}
+      onClick={go}
+    >
+      <span className={rangeStyles.stepNumber} aria-hidden="true">
+        {n}
+      </span>
+      {label}
+      {extra ? <span className={rangeStyles.backShift}>{extra}</span> : null}
+    </button>
+  );
+  return (
+    <nav className={rangeStyles.steps} aria-label={r.stepsLabel}>
+      {step(1, at === "ranges", r.stepRanges, shift, onRanges, r.scope)}
+      <span className={rangeStyles.stepArrow} aria-hidden="true">
+        ›
+      </span>
+      {step(2, at === "lock", r.stepLock(position), null, onLock, r.nextTitle(position))}
+    </nav>
+  );
 }
 
 export interface RangesStepProps {
@@ -176,6 +225,7 @@ export function RangesStep({ edit, dispatch, board, shownBoard, players, actor, 
   return (
     <>
       <header className={styles.head}>
+        <StepMarker at="ranges" position={players[actor]} onLock={onNext} />
         <span className={rangeStyles.scope} title={r.scope} aria-label={r.scope}>
           <Icon name="info" />
         </span>
@@ -198,6 +248,7 @@ export function RangesStep({ edit, dispatch, board, shownBoard, players, actor, 
 
       <div className={styles.body}>
         <section className={styles.main}>
+          <p className={rangeStyles.preStep}>{r.preStep}</p>
           <div className={solverStyles.tools}>
             <Segmented
               size="sm"
@@ -361,8 +412,8 @@ export function RangesStep({ edit, dispatch, board, shownBoard, players, actor, 
             {r.solveRanges}
           </ToolButton>
         ) : null}
-        <ToolButton tone="primary" title={r.nextTitle(players[actor])} onClick={onNext}>
-          {r.next(players[actor])}
+        <ToolButton tone="primary" size="lg" title={r.nextTitle(players[actor])} onClick={onNext}>
+          {r.next}
         </ToolButton>
       </footer>
     </>

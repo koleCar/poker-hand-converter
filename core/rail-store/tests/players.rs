@@ -891,3 +891,245 @@ fn a_version_8_store_gets_its_summary() {
     assert!(upgraded.hidden == reference.hidden);
     assert!(upgraded.seats == reference.seats);
 }
+
+/// A player's own hands (2026-12-15): their hands seen from their seat. The
+/// list is exactly "hands with this player" without the bomb pots (their
+/// statistics leave those out; the pot types bring them back), but every
+/// hero column and clause is theirs: their position, their cards where shown, their 3-bets.
+/// The rows are kept while current and written again when they are not;
+/// only the players opened last keep theirs.
+#[test]
+fn a_players_own_hands_are_seen_from_their_seat() {
+    let path = copy_of_corpus("players-subject");
+    let store = Store::open(&path).expect("open");
+    let conn = Connection::open(store.path()).expect("open");
+    let named = opponents(&conn);
+    let mut by_size: Vec<(&(String, String), usize)> = named
+        .iter()
+        .map(|(key, hands)| (key, hands.len()))
+        .collect();
+    by_size.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    let three_bet = rail_stats::Counter::three_bet.index();
+    let mut checked_three_bets = 0;
+    let mut checked_bomb_pots = 0;
+    for ((site, player), _) in by_size.iter().take(5) {
+        let (site, player) = (site.clone(), player.clone());
+        let them = PlayerRef {
+            site: site.clone(),
+            player: player.clone(),
+        };
+        let (s, p) = (site.clone(), player.clone());
+        assert!(
+            write(&store, move |tx| rail_store::subject::ensure(tx, &s, &p, 1)).expect("ensure")
+        );
+        assert!(
+            store
+                .reader()
+                .subject_current(&site, &player)
+                .expect("current")
+        );
+        let (s, p) = (site.clone(), player.clone());
+        assert!(
+            !write(&store, move |tx| rail_store::subject::ensure(tx, &s, &p, 2)).expect("again")
+        );
+
+        // Their seat in each hand, as the statistics rows hold it.
+        let mut seats: BTreeMap<String, (Option<String>, String, bool)> = BTreeMap::new();
+        let mut stmt = conn
+            .prepare(
+                "SELECT d.hand_key, s.position, s.hole_cards, s.totals FROM seat_stats s
+                 JOIN hand_stats d ON d.id = s.hand_id JOIN segments g ON g.id = d.segment_id
+                 WHERE s.player = ?2 AND g.site = ?1 AND s.is_hero = 0 AND s.scope = ''
+                   AND d.is_bomb_pot = 0",
+            )
+            .expect("prepare");
+        let mut rows = stmt.query([&site, &player]).expect("rows");
+        while let Some(row) = rows.next().expect("row") {
+            let totals: Vec<u8> = row.get(3).expect("totals");
+            let values = rail_store::stats::decode_seat(&totals).expect("decode");
+            seats.insert(
+                row.get(0).expect("key"),
+                (
+                    row.get(1).expect("position"),
+                    row.get(2).expect("cards"),
+                    values.counters[three_bet] > 0,
+                ),
+            );
+        }
+
+        let own = HandFilter {
+            subject: Some(them.clone()),
+            ..HandFilter::default()
+        };
+        let got = all_pages(&store, &own, 37);
+        let with = all_pages(
+            &store,
+            &HandFilter {
+                player: Some(them.clone()),
+                ..HandFilter::default()
+            },
+            500,
+        );
+        let got_keys: Vec<&String> = got.iter().map(|row| &row.hand_key).collect();
+        let (bombs, others): (Vec<_>, Vec<_>) = with.iter().partition(|row| row.pot_type == "bomb");
+        let keys = |rows: &[&rail_store::HandRow]| -> Vec<String> {
+            rows.iter().map(|row| row.hand_key.clone()).collect()
+        };
+        assert_eq!(
+            got_keys,
+            keys(&others).iter().collect::<Vec<_>>(),
+            "{player}: the same hands, newest first"
+        );
+        // Asked for by pot type, the bomb pots are there, and counted.
+        let asked = all_pages(
+            &store,
+            &HandFilter {
+                pot_types: vec!["bomb".to_owned()],
+                ..own.clone()
+            },
+            500,
+        );
+        assert_eq!(
+            asked.iter().map(|row| &row.hand_key).collect::<Vec<_>>(),
+            keys(&bombs).iter().collect::<Vec<_>>(),
+            "{player}'s bomb pots"
+        );
+        let offered = store.reader().hand_facets(&own).expect("facets").pot_types;
+        let offered = offered.iter().find(|facet| facet.value == "bomb");
+        assert_eq!(
+            offered.map_or(0, |facet| facet.count),
+            u64::try_from(bombs.len()).expect("n"),
+            "{player}'s bomb pots are offered"
+        );
+        checked_bomb_pots += bombs.len();
+        assert_eq!(
+            store.reader().hand_facets(&own).expect("facets").total,
+            u64::try_from(got.len()).expect("n")
+        );
+        for row in &got {
+            let (position, cards, _) = &seats[&row.hand_key];
+            assert_eq!(&row.hero_position, position, "{player} in {}", row.hand_key);
+            let shown: Vec<String> = cards.split_whitespace().map(str::to_owned).collect();
+            assert_eq!(
+                row.hero_cards, shown,
+                "{player}'s cards in {}",
+                row.hand_key
+            );
+            assert_eq!(row.ev_net, None, "the EV is the hero's");
+        }
+
+        // Their positions and their 3-bets filter.
+        let btn = all_pages(
+            &store,
+            &HandFilter {
+                positions: vec!["BTN".to_owned()],
+                ..own.clone()
+            },
+            500,
+        );
+        let want: BTreeSet<&String> = seats
+            .iter()
+            .filter(|(_, (position, _, _))| position.as_deref() == Some("BTN"))
+            .map(|(key, _)| key)
+            .collect();
+        let btn_keys: BTreeSet<&String> = btn.iter().map(|row| &row.hand_key).collect();
+        assert_eq!(btn_keys, want, "{player} on the button");
+        let threes = all_pages(
+            &store,
+            &HandFilter {
+                acts: vec![vec!["threeBet".to_owned()]],
+                ..own.clone()
+            },
+            500,
+        );
+        let want: BTreeSet<&String> = seats
+            .iter()
+            .filter(|(_, (_, _, three))| *three)
+            .map(|(key, _)| key)
+            .collect();
+        let three_keys: BTreeSet<&String> = threes.iter().map(|row| &row.hand_key).collect();
+        assert_eq!(three_keys, want, "{player}'s 3-bets");
+        // A statistic's counter (a Reports cell, `c:`) reads their seat too.
+        let counted = all_pages(
+            &store,
+            &HandFilter {
+                acts: vec![vec!["c:three_bet".to_owned()]],
+                ..own.clone()
+            },
+            500,
+        );
+        let counted_keys: BTreeSet<&String> = counted.iter().map(|row| &row.hand_key).collect();
+        assert_eq!(counted_keys, want, "{player}'s 3-bet counter");
+        // The hands behind a number of their profile are as many as it says
+        // (the profile leaves bomb pots out, and so do these).
+        let profile = store
+            .reader()
+            .player_profile(&site, &player)
+            .expect("profile");
+        for name in ["hands", "vpip", "flop_seen", "wtsd", "wsd"] {
+            let counter = rail_stats::Counter::from_name(name)
+                .expect("a counter")
+                .index();
+            let says: u64 = profile
+                .rollups
+                .iter()
+                .map(|rollup| u64::try_from(rollup.totals.counters[counter]).expect("n"))
+                .sum();
+            let opens = store
+                .reader()
+                .hand_facets(&HandFilter {
+                    acts: vec![vec![format!("c:{name}")]],
+                    ..own.clone()
+                })
+                .expect("facets")
+                .total;
+            assert_eq!(opens, says, "{player}'s {name}");
+        }
+        checked_three_bets += want.len();
+    }
+    assert!(checked_three_bets > 0, "the corpus has 3-bets to check");
+    assert!(checked_bomb_pots > 0, "the corpus has bomb pots to check");
+
+    // A changed library writes the rows again.
+    let ((site, player), _) = by_size[0];
+    conn.execute(
+        "UPDATE subject_built SET hands = hands + 1 WHERE site = ?1 AND player = ?2",
+        [site, player],
+    )
+    .expect("stale");
+    assert!(
+        !store
+            .reader()
+            .subject_current(site, player)
+            .expect("current")
+    );
+    let (s, p) = (site.clone(), player.clone());
+    assert!(write(&store, move |tx| rail_store::subject::ensure(tx, &s, &p, 3)).expect("rebuilt"));
+
+    // Only the players opened last keep their rows.
+    let keep = usize::try_from(rail_store::subject::KEEP).expect("keep");
+    for (i, ((site, player), _)) in by_size.iter().take(keep + 3).enumerate() {
+        let (s, p) = (site.clone(), player.clone());
+        let at = 10 + i64::try_from(i).expect("i");
+        write(&store, move |tx| {
+            rail_store::subject::ensure(tx, &s, &p, at)
+        })
+        .expect("ensure");
+    }
+    let built: i64 = conn
+        .query_row("SELECT count(*) FROM subject_built", [], |row| row.get(0))
+        .expect("built");
+    let listed: i64 = conn
+        .query_row(
+            "SELECT count(DISTINCT site || char(31) || player) FROM subject_list",
+            [],
+            |row| row.get(0),
+        )
+        .expect("listed");
+    assert_eq!(
+        built,
+        rail_store::subject::KEEP.min(i64::try_from(by_size.len()).expect("n"))
+    );
+    assert_eq!(listed, built);
+    store.close();
+}

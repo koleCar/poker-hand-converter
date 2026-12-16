@@ -116,11 +116,84 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* The node editor's way back to the Ranges step, with the change on it. */
-.back {
-  color: var(--text-secondary);
+/* The head's step marker: ① Ranges › ② Lock BB, the shown step marked. */
+.steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  block-size: 28px;
+  padding: 0 10px 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.step:hover:not(:disabled) {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.step:disabled {
+  cursor: default;
+}
+
+.step:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.stepOn {
+  border-color: var(--accent-border);
+  background: var(--accent-subtle);
+  color: var(--accent-on-subtle);
+  font-weight: var(--font-weight-semibold);
+}
+
+.stepNumber {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepOn .stepNumber {
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+}
+
+.stepArrow {
+  color: var(--text-tertiary);
+}
+
+/* The line over the range grid: this step is optional, before the lock. */
+.preStep {
+  margin: 0;
+  padding: 8px 10px;
+  border-inline-start: 3px solid var(--accent-bg);
+  border-radius: var(--radius-2);
+  background: var(--accent-subtle);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* The Ranges step's change, on its step in the lock's head. */
 .backShift {
   color: var(--accent-fg);
   font-variant-numeric: tabular-nums;

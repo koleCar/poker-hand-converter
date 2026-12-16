@@ -70,6 +70,11 @@ export const playersUiEn = {
     perHundred: (value: string) => `${value} bb/100`,
     noHands: "No hands",
     handsWith: (count: number) => `Hands with this player (${num(count)})`,
+    /** The app's "Hands" (2026-12-15): the player's own hands, every filter on them. */
+    ownHands: (count: number) => `Their hands (${num(count)}): every filter applies to them`,
+    /** Under a statistic that opens the player's hands when clicked: where they took it, or its sample. */
+    openTaken: "Click to open the hands where they did it.",
+    openHands: "Click to open these hands.",
     kind: "Game",
     kindHint: "Their numbers in cash games or in tournaments, never both; the list's choice until you pick one here.",
     stats: "Their statistics",
