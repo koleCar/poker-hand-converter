@@ -353,8 +353,14 @@ import type { Position, Street } from "../phf/types";
  *               (`flop-m1`, deleted). The manifests start empty and grow
  *               night by night (Review hands, the representative flops,
  *               then the flops played); a flop not solved yet is heuristic.
+ *   analysis/49 Turns are solved with each player's bet sizes by situation
+ *               (`TURN_SIZES`, tree `turn-m2`, from the turn's bet-size
+ *               test) instead of 75% for both: the pot, the side and what
+ *               the player did last on the flop. A size the hand used is
+ *               added for the player who used it. The flop library's own
+ *               trees keep the 75% turn.
  */
-export const ANALYSIS_VERSION = "analysis/48" as const;
+export const ANALYSIS_VERSION = "analysis/49" as const;
 export type AnalysisVersion = typeof ANALYSIS_VERSION;
 
 /** The four streets a decision can be made on. */
@@ -528,8 +534,8 @@ export interface Flag {
  *
  * Turn grades (A5a) carry the river's codes where they mean the same thing
  * (`narrowing-heuristic` for the flop's narrowing, `rake-profile`,
- * `size-translated` for the turn's sizes 75% and all-in, raises 75% and
- * all-in, `solver-unconverged` above 1% of the pot, `range-cap`,
+ * `size-translated` for the turn's sizes (`TURN_SIZES`) and all-in, raises
+ * 75% and all-in, `solver-unconverged` above 1% of the pot, `range-cap`,
  * `range-sensitive`), plus:
  *
  * - `coarse-river`      the turn was solved with a coarse river below it -
@@ -1299,7 +1305,7 @@ export type TurnRole = "value" | "vulnerable" | "draw" | "bluff-catcher" | "medi
 export interface TurnFacts {
   /** Narrowing model of the flop, e.g. `heuristic/2` (`-half` when the sensitivity check chose it, before `analysis/34`). */
   model: string;
-  /** Bet-menu profile, e.g. `turn-m1`. */
+  /** Bet-menu profile, e.g. `turn-m2`. */
   tree: string;
   rake: string;
   /** The node in the solved tree, e.g. `X-B7.5`. */

@@ -36,6 +36,7 @@ import {
   type StreetLineId,
   type TurnSpotOptions,
 } from "../../lib/training";
+import { turnMenusOf } from "../../lib/solver";
 import type { FocusTarget } from "./focus";
 import type { AnalyticsFrom } from "./analytics";
 import { ANALYTICS } from "../../lib/stats/analytics";
@@ -268,12 +269,25 @@ export function pickedLine(mode: StreetMode, s: TrainerSettings): string | null 
   return libraryLineOf(set, s.pre)?.id ?? null;
 }
 
-/** The bet sizes of a street's solve on a picked line, out of position first; null when the library does not hold the line. */
-export function streetSizes(set: string, pre: string, street: "flop" | "turn"): [readonly number[], readonly number[]] | null {
+/**
+ * The bet sizes of a street's solve on a picked line, out of position first;
+ * null when the library does not hold the line. The turn's depend on how the
+ * flop went (`flopLine`): who bet it last, or that it checked through.
+ */
+export function streetSizes(
+  set: string,
+  pre: string,
+  street: "flop" | "turn",
+  flopLine: StreetLineId | null = null,
+): [readonly number[], readonly number[]] | null {
   const line = libraryLineOf(set, pre);
   if (!line) return null;
-  const { turnMenu } = FLOP_PROFILE;
-  const [oop, ip] = street === "flop" ? flopMenusOf(FLOP_PROFILE, flopSituationOf(line)) : [turnMenu, turnMenu];
+  if (street === "flop") {
+    const [oop, ip] = flopMenusOf(FLOP_PROFILE, flopSituationOf(line));
+    return [oop.bet, ip.bet];
+  }
+  const bet = streetPattern(flopLine)?.steps.filter(([, type]) => type === "bet").pop();
+  const [oop, ip] = turnMenusOf({ pot: line.pot, bettor: bet ? (bet[0] === "o" ? 0 : 1) : null });
   return [oop.bet, ip.bet];
 }
 

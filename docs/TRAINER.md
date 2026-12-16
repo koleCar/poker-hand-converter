@@ -436,11 +436,17 @@ preflop starts on a solved flop:
   on the ante table deal again: their hands posted no ante, so the analysis
   did not read them.
 - **The picker** shows the sizes the line was solved with (`streetSizes`).
-- **A bet size the turn never makes** ("Bet faced" 20-40%) is turned away at
-  once, before any solve.
+- **A bet size the villain never makes in the situation** ("Bet faced") is
+  turned away at once, before any solve.
 
-What is left: the turn's own tree is still 75% and all-in (`TURN_MENU`), the
-river's 33%, 75%, 150% and all-in, until new turn sizes are chosen. 3-bet
+The turn's own sizes follow the situation since `analysis/49` (`TURN_SIZES`,
+`lib/solver/turnSizes.ts`): the pot, the side and what the player did last on
+the flop. The deal, the grade, the picker and "Bet faced" read the same table.
+One or two sizes each, from a test on 140 turn spots
+(`tests/scripts/turn-sizing`): a player on them gives up 0.04% of the pot on
+average against a grid of eight to ten sizes, on 75% everywhere 0.26%.
+
+What is left: the river's sizes are 33%, 75%, 150% and all-in everywhere. 3-bet
 lines hold one to a few flops so far, so their spots repeat flops until the
 nightly solves add more. Learn's split, paint and lab exercises still draw
 their turns and rivers from common patterns.

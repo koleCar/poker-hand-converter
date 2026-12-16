@@ -440,7 +440,7 @@ function turnSentences(decision: DecisionAnalysis, trainer = false): string[] {
     out.push(`Protivnikov raspon ovdje je spojen: ${pct(v.medium)} su ruke srednje snage.`);
   }
   if (decision.approximations.includes("size-translated")) {
-    out.push("Veličina beta u ovoj turn liniji pročitana je kao najbliža solverova veličina (75 % pota i all-in, raise 75 % i all-in, uz veličine iz ove ruke).");
+    out.push("Veličina beta u ovoj turn liniji pročitana je kao najbliža solverova veličina (jedna ili dvije za situaciju i all-in, raise 75 % i all-in, uz veličine iz ove ruke).");
   }
   if (turn.capped && !isBombPot(decision)) {
     out.push(
@@ -1232,7 +1232,7 @@ export const analysisHr: Dict["analysis"] = {
       weak: "Iza: sada pobjeđuje manje od 25 %",
     } as Record<string, string>,
     solved: (iterations: number, exploitability: number) =>
-      `Riješeno kroz river u ${num(iterations)} iteracija do ${num(exploitability, 2)} % pota od ravnoteže. Rasponi suženi heurističkim modelom na flopu; turn veličine 75 % pota i all-in (raise 75 % i all-in) uz svaku veličinu iz ove ruke; ispod njega grubi river, 75 % i all-in.`,
+      `Riješeno kroz river u ${num(iterations)} iteracija do ${num(exploitability, 2)} % pota od ravnoteže. Rasponi suženi heurističkim modelom na flopu; veličine beta na turnu prema situaciji i all-in (raise 75 % i all-in) uz svaku veličinu iz ove ruke; ispod njega grubi river, 75 % i all-in.`,
     evNote: "EV u big blindovima, neto od početka turna, s potom koji se može osvojiti.",
   },
 

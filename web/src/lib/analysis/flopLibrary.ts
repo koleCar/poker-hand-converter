@@ -457,8 +457,9 @@ export const FLOP_SIZES: FlopSizes = {
  *
  * - flop: each player's sizes by situation (`FLOP_SIZES`), all-in up to
  *   three pots, one raise;
- * - turn: the A5a turn's 75% and all-in up to three pots, **no raise** (a
- *   turn raise cost 40% more time and memory on the widest line);
+ * - turn: 75% and all-in up to three pots, **no raise** (a turn raise cost
+ *   40% more time and memory on the widest line). The turn solved on demand
+ *   from a chunk bets its situation's sizes instead (`TURN_SIZES`);
  * - river: 75% and all-in, no raise (A5a's).
  *
  * `flop-m1` (until `analysis/47`) offered both players 33% and 75% and a

@@ -374,7 +374,7 @@ export function pickedText(s: TrainerSettings, t: TrainerDict): string {
     return parts.filter(Boolean).join(" · ");
   }
   const short = (street: "flop" | "turn", id: StreetLineId) =>
-    pickedSteps(id, streetSizes(s.set, line, street))
+    pickedSteps(id, streetSizes(s.set, line, street, s.flopLine))
       .map(({ type, size }) =>
         type === "bet"
           ? `B${Math.round((size ?? 0) * 100)}`

@@ -31,7 +31,7 @@ import type { ChartPosition, ChartSet } from "../charts";
 import { followTurnLine, solveTurnSpot, streetActs, TURN_PROFILE, TurnMemo, walkRanges, type FlopLibrary, type TurnSolve } from "../analysis";
 import { cardCode, cardIndex } from "../equity/evaluator";
 import type { PhfHand } from "../phf/types";
-import { comboHi, comboLo, NUM_COMBOS } from "../solver";
+import { comboHi, comboLo, NUM_COMBOS, turnMenusOf, type TurnSituation } from "../solver";
 import { buildContext } from "../stats/context";
 import { laterFlopOptions, plannedChunk, solvedStart, solvedWalk, type SolvedFlop } from "./flop";
 import { handUpTo, lastHeroDecision, scriptHand, scriptMoney, seatOf, type HandScript, type ScriptAct } from "./handText";
@@ -188,17 +188,26 @@ export function turnSetup(charts: ChartSet, options: TurnSpotOptions, rng: Rng, 
   return { set: set.id, line, seat, hero, villain, board, toTurn, heroFirst: seat === "oop", flop: from?.plan.flop ?? null, ...turn };
 }
 
+/** What sets the turn's bet sizes for a script dealt to it: the line's pot and who made the flop's last bet. */
+function situationOf(toTurn: HandScript, line: RiverLine, oop: ChartPosition): TurnSituation {
+  const bets = (toTurn.flop ?? []).filter((act) => act.type === "bet" || act.type === "raise");
+  const last = bets[bets.length - 1];
+  return { pot: line.pot, bettor: last === undefined ? null : last.position === oop ? 0 : 1 };
+}
+
 /**
- * Whether the turn's tree can bet the size bucket asked for (Analytics' "Bet
- * faced"): its sizes, and the all-in where it is in the tree. A bucket it
- * never bets is turned away before seconds go into the solve.
+ * Whether the villain's menu can bet the size bucket asked for (Analytics'
+ * "Bet faced"): its sizes in this situation, and the all-in where it is in
+ * the tree. A bucket it never bets is turned away before seconds go into the
+ * solve.
  */
-function betsBucket(size: string, toTurn: HandScript, seating: Pick<RiverSeating, "hero" | "villain">): boolean {
+function betsBucket(size: string, toTurn: HandScript, { line, seat, hero, villain }: Pick<RiverSeating, "line" | "seat" | "hero" | "villain">): boolean {
   const money = scriptMoney(toTurn);
   const pot = money.streetPot.turn ?? 0;
   const behind = money.streetBehind.turn ?? {};
-  const jam = Math.min(behind[seating.hero] ?? 0, behind[seating.villain] ?? 0) / pot;
-  const { bet, allIn, allInMaxPot } = TURN_PROFILE.menu;
+  const jam = Math.min(behind[hero] ?? 0, behind[villain] ?? 0) / pot;
+  const situation = situationOf(toTurn, line, seat === "oop" ? hero : villain);
+  const { bet, allIn, allInMaxPot } = turnMenusOf(situation, TURN_PROFILE.sizes, TURN_PROFILE.menu)[seat === "oop" ? 1 : 0];
   const sizes = allIn && jam <= (allInMaxPot ?? Infinity) ? [...bet, jam] : bet;
   return sizes.some((sizePot) => betBucket(sizePot) === size);
 }
@@ -253,6 +262,7 @@ export function solveToTurn(
       model: walk.model,
       // The villain's check carries no size; the hero's answer adds the act the grade re-reads.
       acts: [],
+      situation: situationOf(toTurn, line, oop),
       key: {
         players: set.game.players,
         stackBucket: `${set.game.stackBb}bb`,

@@ -420,9 +420,24 @@ export {
   LIVE_TURN,
   LIVE_TURN_MENU,
   LiveTurnError,
+  liveTurnSituation,
   liveTurnSpot,
   solveLiveTurn,
   turnDeal,
   type LiveTurnProgress,
   type TurnDeal,
 } from "./liveTurn";
+
+export {
+  bettorOfPath,
+  potOfLineKey,
+  TURN_BASE_MENU,
+  TURN_SIZES,
+  turnMenusOf,
+  turnSizeClasses,
+  type FlopRole,
+  type TurnPot,
+  type TurnSituation,
+  type TurnSizeClass,
+  type TurnSizes,
+} from "./turnSizes";
