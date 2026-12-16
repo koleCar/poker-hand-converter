@@ -235,8 +235,48 @@ export interface TurnSolve {
 
 export type TurnFailure = { ok: false; reason: TurnSkipReason; detail: string };
 
-/** Solves the turn of a heads-up hand, through a coarse river. */
-export function solveTurnSpot(input: TurnSpotInput, profile: Readonly<TurnProfile> = TURN_PROFILE): TurnSolve | TurnFailure {
+/**
+ * The last turns solved, by what they were solved from. The trainer deals a
+ * turn (or a river after one) and then grades the answer on the same hand:
+ * the same game, so the same solve, read again instead of run again. A solve
+ * takes seconds; a spot's answer should not.
+ */
+export class TurnMemo {
+  private readonly solves = new Map<string, SolveResult>();
+  private readonly size: number;
+
+  constructor(size = 4) {
+    this.size = size;
+  }
+
+  get(key: string): SolveResult | null {
+    return this.solves.get(key) ?? null;
+  }
+
+  set(key: string, result: SolveResult): void {
+    this.solves.delete(key);
+    this.solves.set(key, result);
+    if (this.solves.size > this.size) this.solves.delete(this.solves.keys().next().value as string);
+  }
+}
+
+/** Everything a turn solve depends on, as one string: the tree, the money, the rake and both ranges to six digits. */
+function turnMemoKey(input: TurnSpotInput, tree: string, ranges: readonly Float64Array[], rake: { percent: number; cap: number }): string {
+  const six = (value: number) => Number(value.toPrecision(6));
+  const weights = ranges.map((range) => {
+    let text = "";
+    for (let c = 0; c < NUM_COMBOS; c += 1) if (range[c] > 0) text += `${c}:${six(range[c])},`;
+    return text;
+  });
+  return [tree, input.board.join(), six(input.potBb), six(input.stackBb), rake.percent, rake.cap, ...weights].join("|");
+}
+
+/** Solves the turn of a heads-up hand, through a coarse river; with a `memo`, reads a solve of the same game from it. */
+export function solveTurnSpot(
+  input: TurnSpotInput,
+  profile: Readonly<TurnProfile> = TURN_PROFILE,
+  memo: TurnMemo | null = null,
+): TurnSolve | TurnFailure {
   if (!(input.potBb > 0) || !(input.stackBb > 0)) {
     return { ok: false, reason: "turn-off-tree", detail: "nothing behind to bet" };
   }
@@ -261,9 +301,10 @@ export function solveTurnSpot(input: TurnSpotInput, profile: Readonly<TurnProfil
   const menu = line?.menu ?? profile.menu;
   const tree = profile.tree + (line?.suffix ?? "");
 
+  const memoKey = memo ? turnMemoKey(input, tree, ranges, rake) : "";
   let result: SolveResult;
   try {
-    result = solveTurn(
+    result = memo?.get(memoKey) ?? solveTurn(
       {
         board: [...input.board],
         ranges,
@@ -289,6 +330,7 @@ export function solveTurnSpot(input: TurnSpotInput, profile: Readonly<TurnProfil
         nodes: "turn",
       },
     );
+    memo?.set(memoKey, result);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { ok: false, reason: /empty/.test(message) ? "turn-range-empty" : "turn-solve-failed", detail: message };

@@ -17,7 +17,7 @@ import { HAND_CLASSES } from "../solver";
 import { flopAnswer, type FlopTrainerSpot } from "./flop";
 import { trainerSet, type PreflopTrainerSpot } from "./preflop";
 import { riverAnswer, type RiverTrainerSpot } from "./river";
-import { turnAnswer, type TurnTrainerSpot } from "./turn";
+import { TURNS, turnAnswer, type TurnTrainerSpot } from "./turn";
 
 export interface RangeCell {
   /** `AKs`, `72o`, `TT`. */
@@ -125,14 +125,14 @@ export function decisionRange(
     const node = trainerSet(charts, ref.set).nodes.get(ref.line);
     return node ? chartRange(node, decision?.facts.handClass ?? "") : null;
   }
+  // As the answer is graded (`gradeAnswer`): the library's ranges, a river through the solved turn.
+  const options = flopLibrary ? { charts, flopLibrary, turn: true, reference: true, turns: TURNS } : { charts, turn: street === "turn" };
   const study =
     street === "flop"
-      ? flopLibrary
-        ? flopStudy(structuredClone(hand), actionIndex, { charts, flopLibrary })
-        : null
+      ? flopStudy(structuredClone(hand), actionIndex, options)
       : street === "turn"
-        ? turnStudy(structuredClone(hand), actionIndex, { charts, turn: true })
-        : riverStudy(structuredClone(hand), actionIndex, { charts, turn: false });
+        ? turnStudy(structuredClone(hand), actionIndex, options)
+        : riverStudy(structuredClone(hand), actionIndex, options);
   return isStudy(study) ? studyRange(study) : null;
 }
 

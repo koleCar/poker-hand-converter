@@ -28,13 +28,14 @@
  */
 
 import type { ChartPosition, ChartSet } from "../charts";
-import { followTurnLine, solveTurnSpot, streetActs, walkRanges, type TurnSolve } from "../analysis";
+import { followTurnLine, solveTurnSpot, streetActs, TURN_PROFILE, TurnMemo, walkRanges, type FlopLibrary, type TurnSolve } from "../analysis";
 import { cardCode, cardIndex } from "../equity/evaluator";
 import type { PhfHand } from "../phf/types";
 import { comboHi, comboLo, NUM_COMBOS } from "../solver";
 import { buildContext } from "../stats/context";
+import { laterFlopOptions, plannedChunk, solvedStart, solvedWalk, type SolvedFlop } from "./flop";
 import { handUpTo, lastHeroDecision, scriptHand, scriptMoney, seatOf, type HandScript, type ScriptAct } from "./handText";
-import { keepClasses, type DealFocus } from "./focusDeal";
+import { betBucket, keepClasses, type DealFocus } from "./focusDeal";
 import { lineActs, trainerSet, type DealBias } from "./preflop";
 import {
   MAX_ATTEMPTS,
@@ -42,20 +43,18 @@ import {
   PATTERN_WEIGHTS,
   boardFrom,
   drawFlopPattern,
+  drawSeating,
   dropObvious,
   streetPattern,
   facingWeights,
-  filterSeat,
   flopPlayers,
+  initiativeOf,
   menuOf,
   patternActs,
-  pinnedSeatings,
-  raiserOf,
   riverDealingWeights,
   riverLines,
-  riverSeatings,
   round2,
-  scriptSeats,
+  scriptTable,
   shuffled,
   type FlopLineFilter,
   type RiverLine,
@@ -63,9 +62,10 @@ import {
   type RiverPot,
   type RiverRole,
   type RiverSeat,
+  type RiverSeating,
   type StreetLineId,
 } from "./river";
-import { pickOne, pickWeighted, seeded, type Rng } from "./rng";
+import { pickWeighted, seeded, type Rng } from "./rng";
 
 export interface TurnSpotOptions extends DealFocus {
   /** Chart set id: the default (6-max) set when absent, or a heads-up set (the river trainer's lines, `RiverSpotOptions.set`). */
@@ -104,6 +104,8 @@ export interface TurnTrainerSpot {
   seat: RiverSeat;
   /** Four cards. */
   board: string[];
+  /** The library's canonical flop the spot was dealt on (its chunk); null for one dealt without the library. */
+  flop: string | null;
   cards: [string, string];
   script: HandScript;
   /** The hand up to the hero's turn decision. */
@@ -135,56 +137,87 @@ export interface TurnSetup {
   heroFirst: boolean;
   stack: number;
   solve: TurnSolve;
+  /** The library's canonical flop it starts from; null without the library. */
+  flop: string | null;
   sources: { hero: "chart" | "placeholder"; villain: "chart" | "placeholder" };
   model: string;
 }
+
+/** The turns the trainer solved last: a spot's answer (and a river's deal and answer) reads its deal's solve. */
+export const TURNS = new TurnMemo();
 
 /**
  * A line, a board, a flop line and the turn solved from both narrowed ranges:
  * the first half of a turn spot, and what the split exercise reads by
  * category (Learn L2). Null when the attempt does not reach a solve.
+ *
+ * `from`: a flop of the library (the Trainer, always): its line, board and
+ * sizes are the solve's, the flop played as the solve plays it and both
+ * ranges narrowed by its strategies. Without it (the Learn exercises) a
+ * random flop, a common pattern at 33% or 75%, the heuristic narrowing.
  */
-export function turnSetup(charts: ChartSet, options: TurnSpotOptions, rng: Rng, seed: number): TurnSetup | null {
+export function turnSetup(charts: ChartSet, options: TurnSpotOptions, rng: Rng, seed: number, from: SolvedFlop | null = null): TurnSetup | null {
   // The set the preflop is dealt from; `charts` (the library) is what the walk and the solve read, as the analysis does.
   const set = trainerSet(charts, options.set);
-  const lines = riverLines(set, options.pot ?? "any").filter((l) => !options.line || l.id === options.line);
-  if (lines.length === 0) return null;
-  const wantSeat = filterSeat(options);
-  let line: RiverLine;
-  let seat: RiverSeat;
-  if ((options.role && options.role !== "any") || options.hero || options.villain) {
-    const seatings = pinnedSeatings(riverSeatings({ seat: wantSeat, role: options.role }, lines), options);
-    if (seatings.length === 0) return null;
-    const picked = pickOne(seatings, rng);
-    line = picked.line;
-    seat = picked.seat;
-  } else {
-    line = pickOne(lines, rng);
-    seat = wantSeat !== "any" ? wantSeat : rng() < 0.5 ? "ip" : "oop";
-  }
+  const seating = from ? from.plan : drawSeating(riverLines(set, options.pot ?? "any"), options, rng);
+  if (!seating) return null;
+  const { line, seat, hero, villain } = seating;
   const [oop, ip] = flopPlayers(line.line, line.seats);
-  const hero = seat === "ip" ? ip : oop;
-  const villain = seat === "ip" ? oop : ip;
-  const raiser = raiserOf(line.line, line.seats);
-  const initiative = raiser === null ? "none" : raiser === ip ? "ip" : "oop";
 
-  const deck = shuffled(rng);
-  const boardIdx = boardFrom(deck, 4, options.board);
+  const solved = from ? solvedStart(from, options, 4, rng) : null;
+  const boardIdx = from ? (solved?.board ?? null) : boardFrom(shuffled(rng), 4, options.board);
   if (!boardIdx) return null;
   const board = boardIdx.map(cardCode);
-  const preflop = lineActs(set, line.line);
-  const stackBb = set.game.stackBb;
-  const base: HandScript = { id: `TT${seed.toString(36)}`, hero, heroCards: null, ...scriptSeats(line), stackBb, preflop, board };
+  const base: HandScript = { id: `TT${seed.toString(36)}`, hero, heroCards: null, ...scriptTable(set, line), preflop: lineActs(set, line.line), board };
 
   const afterPre = scriptMoney(base);
-  const flop = patternActs(
-    streetPattern(options.flopLine) ?? drawFlopPattern(PATTERN_WEIGHTS[initiative].flop, options.flop, rng),
-    oop,
-    ip,
-    afterPre.pot,
-    Math.min(afterPre.behind[oop], afterPre.behind[ip]),
-  );
+  const flop =
+    solved?.flop ??
+    patternActs(
+      streetPattern(options.flopLine) ?? drawFlopPattern(PATTERN_WEIGHTS[initiativeOf(line)].flop, options.flop, rng),
+      oop,
+      ip,
+      afterPre.pot,
+      Math.min(afterPre.behind[oop], afterPre.behind[ip]),
+    );
   const toTurn: HandScript = { ...base, flop, turn: [] };
+  const betFaced = options.facing === "bet" || options.facing === "check-bet";
+  if (betFaced && options.size && !betsBucket(options.size, toTurn, seating)) return null;
+  const turn = solveToTurn(charts, set, toTurn, seating, from, boardIdx.slice(0, 4));
+  if (!turn) return null;
+  return { set: set.id, line, seat, hero, villain, board, toTurn, heroFirst: seat === "oop", flop: from?.plan.flop ?? null, ...turn };
+}
+
+/**
+ * Whether the turn's tree can bet the size bucket asked for (Analytics' "Bet
+ * faced"): its sizes, and the all-in where it is in the tree. A bucket it
+ * never bets is turned away before seconds go into the solve.
+ */
+function betsBucket(size: string, toTurn: HandScript, seating: Pick<RiverSeating, "hero" | "villain">): boolean {
+  const money = scriptMoney(toTurn);
+  const pot = money.streetPot.turn ?? 0;
+  const behind = money.streetBehind.turn ?? {};
+  const jam = Math.min(behind[seating.hero] ?? 0, behind[seating.villain] ?? 0) / pot;
+  const { bet, allIn, allInMaxPot } = TURN_PROFILE.menu;
+  const sizes = allIn && jam <= (allInMaxPot ?? Infinity) ? [...bet, jam] : bet;
+  return sizes.some((sizePot) => betBucket(sizePot) === size);
+}
+
+/**
+ * The turn of a script dealt to it, solved: both ranges as the turn comes
+ * (the solved flop's, or the heuristic's) and the analysis' own turn solve.
+ * Null when there is nothing left to bet or a range does not get there.
+ */
+export function solveToTurn(
+  charts: ChartSet,
+  set: ChartSet,
+  toTurn: HandScript,
+  seating: Pick<RiverSeating, "line" | "seat" | "hero" | "villain">,
+  from: SolvedFlop | null,
+  boardIdx: readonly number[],
+): Pick<TurnSetup, "stack" | "solve" | "sources" | "model"> | null {
+  const { line, seat, hero, villain } = seating;
+  const [oop] = flopPlayers(line.line, line.seats);
   const money = scriptMoney(toTurn);
   const potBb = money.streetPot.turn ?? 0;
   const behind = money.streetBehind.turn ?? {};
@@ -196,8 +229,8 @@ export function turnSetup(charts: ChartSet, options: TurnSpotOptions, rng: Rng, 
   const walked = scriptHand({ ...toTurn, turn: [{ position: oop, type: "check" }] });
   const heroSeat = seatOf(hero, line.seats);
   const villainSeat = seatOf(villain, line.seats);
-  const walk = walkRanges(walked, buildContext(walked), heroSeat, villainSeat, charts);
-  if (!walk.ok || !walk.turnStart) return null;
+  const walk = from ? solvedWalk(walked, heroSeat, villainSeat, charts, from.library) : walkRanges(walked, buildContext(walked), heroSeat, villainSeat, charts);
+  if (!walk || !walk.ok || !walk.turnStart) return null;
 
   let standIn = -1;
   for (let c = 0; c < NUM_COMBOS; c += 1) {
@@ -205,33 +238,37 @@ export function turnSetup(charts: ChartSet, options: TurnSpotOptions, rng: Rng, 
   }
   if (standIn < 0 || !(walk.turnStart.hero[standIn] > 0)) return null;
   const heroFirst = seat === "oop";
-  const solve = solveTurnSpot({
-    hand: walked,
-    heroSeat,
-    villainSeat,
-    heroFirst,
-    heroCards: [comboHi(standIn), comboLo(standIn)],
-    board: boardIdx,
-    potBb,
-    stackBb: stack,
-    ranges: walk.turnStart,
-    charts,
-    model: walk.model,
-    // The villain's check carries no size; the hero's answer adds the act the grade re-reads.
-    acts: [],
-    key: {
-      players: set.game.players,
-      stackBucket: `${stackBb}bb`,
-      preflopLine: line.pot,
-      positions: heroFirst ? [hero, villain] : [villain, hero],
+  const solve = solveTurnSpot(
+    {
+      hand: walked,
+      heroSeat,
+      villainSeat,
+      heroFirst,
+      heroCards: [comboHi(standIn), comboLo(standIn)],
+      board: boardIdx,
+      potBb,
+      stackBb: stack,
+      ranges: walk.turnStart,
+      charts,
+      model: walk.model,
+      // The villain's check carries no size; the hero's answer adds the act the grade re-reads.
+      acts: [],
+      key: {
+        players: set.game.players,
+        stackBucket: `${set.game.stackBb}bb`,
+        preflopLine: line.pot,
+        positions: heroFirst ? [hero, villain] : [villain, hero],
+      },
     },
-  });
+    TURN_PROFILE,
+    TURNS,
+  );
   if (!solve.ok) return null;
-  return { set: set.id, line, seat, hero, villain, board, toTurn, heroFirst, stack, solve, sources: walk.sources, model: walk.model };
+  return { stack, solve, sources: walk.sources, model: walk.model };
 }
 
-function attempt(charts: ChartSet, options: TurnSpotOptions, rng: Rng, seed: number): TurnTrainerSpot | null {
-  const setup = turnSetup(charts, options, rng, seed);
+function attempt(charts: ChartSet, options: TurnSpotOptions, rng: Rng, seed: number, from: SolvedFlop | null): TurnTrainerSpot | null {
+  const setup = turnSetup(charts, options, rng, seed, from);
   if (!setup) return null;
   const { line, seat, hero, villain, board, toTurn, heroFirst, stack, solve } = setup;
 
@@ -290,6 +327,7 @@ function attempt(charts: ChartSet, options: TurnSpotOptions, rng: Rng, seed: num
     villain,
     seat,
     board,
+    flop: setup.flop,
     cards,
     script,
     hand: handUpTo(scriptHand(script), Number.MAX_SAFE_INTEGER),
@@ -305,11 +343,18 @@ function attempt(charts: ChartSet, options: TurnSpotOptions, rng: Rng, seed: num
   };
 }
 
-/** A turn spot for `seed`, or null when no attempt produced one. Deterministic. */
-export function generateTurnSpot(charts: ChartSet, options: TurnSpotOptions, seed: number): TurnTrainerSpot | null {
+/**
+ * A turn spot for `seed`, or null when no attempt produced one.
+ * Deterministic. With the flop library (the Trainer, always), only from a
+ * flop it holds, the seed's chunk loaded (`laterChunkFor`): null when it holds
+ * none the options allow.
+ */
+export function generateTurnSpot(charts: ChartSet, options: TurnSpotOptions, seed: number, library: FlopLibrary | null = null): TurnTrainerSpot | null {
   const rng = seeded(seed);
+  const from = library ? plannedChunk(charts, library, laterFlopOptions(options), rng) : null;
+  if (library && !from) return null;
   for (let tries = 0; tries < MAX_ATTEMPTS; tries += 1) {
-    const spot = attempt(charts, options, rng, seed);
+    const spot = attempt(charts, options, rng, seed, from);
     if (spot) return spot;
   }
   return null;

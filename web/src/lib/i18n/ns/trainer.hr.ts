@@ -42,8 +42,8 @@ export const trainerHr = {
     focus: "Spotovi iz tvojih leakova, najskuplji prvi",
     preflop: "Chartovi: open, obrana, 3-bet, 4-bet",
     flop: "Heads-up flopovi iz Railove flop biblioteke",
-    turn: "Turn riješen na licu mjesta",
-    river: "River riješen na licu mjesta",
+    turn: "Turn nakon flopa iz biblioteke, riješen na licu mjesta",
+    river: "River nakon flopa iz biblioteke, riješen na licu mjesta",
   } as Record<string, string>,
 
   /** Spot odabran kao u Solveru (`SpotPicker.tsx`). */
@@ -75,10 +75,9 @@ export const trainerHr = {
     deck: (street: string) => `Karte za ${street.toLowerCase()}`,
     action: (street: string) => `Akcija na ${street.toLowerCase()}u`,
     trainHere: (street: string) => `Vježbaj ${street.toLowerCase()}`,
-    acts: { x: "Check", b33: "Bet 33%", b75: "Bet 75%", c: "Call" } as Record<
-      string,
-      string
-    >,
+    check: "Check",
+    call: "Call",
+    bet: (percent: number) => `Bet ${percent}%`,
     nearest:
       "Flop koji biblioteka nije riješila dijeli se kao najbliži riješeni flop.",
     loading: "Čitam chartove…",
@@ -90,8 +89,6 @@ export const trainerHr = {
       uncaptured: "Ova linija još nije u chartovima. Odaberi drugu.",
       flop: (street: string) =>
         `Railova flop biblioteka još nema rješenja za ovu liniju, pa se ${street.toLowerCase()} na njoj ne može vježbati.`,
-      later: (street: string) =>
-        `${street} se rješava na licu mjesta samo za uobičajene heads-up linije; ova nije jedna od njih.`,
     },
     oop: "OOP",
     ip: "IP",
@@ -368,7 +365,7 @@ export const trainerHr = {
   noSpot:
     "Nijedan spot ne odgovara ovim postavkama. Olabavi jednu i pokušaj ponovno.",
   unavailable: {
-    flop: "Flop spotovi trebaju flop knjižnicu solvanu na GTO Wizard rangeovima; još je nema.",
+    flop: "Flop, turn i river trebaju flop knjižnicu solvanu na GTO Wizard rangeovima; još je nema.",
     set: "Ovaj stol još nije prepisan iz GTO Wizarda: nema se što dijeliti. Odaberi drugi stol u postavkama.",
     line: "Za odabranu liniju na ovoj ulici još nema rješenja. Odaberi drugi spot u postavkama.",
   } as Record<string, string>,

@@ -360,6 +360,7 @@ export {
   TURN_RIVER_MENU,
   TURN_TARGET_PCT,
   TURN_TREE,
+  TurnMemo,
   followTurnLine,
   gradeTurn,
   lineMenu,

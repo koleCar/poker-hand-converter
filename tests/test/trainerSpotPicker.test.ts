@@ -112,8 +112,8 @@ describe("a picked river", () => {
     expect((spot!.script.turn ?? []).map((a) => a.type)).toEqual(["bet", "call"]);
   });
 
-  it("a line the river trainer does not play is unavailable", () => {
-    // UTG opens, the button calls: not one of the river trainer's lines.
+  it("a line the flop library does not hold is unavailable", () => {
+    // UTG opens, the button calls: not one of the library's lines.
     const s = picked({ pre: "rffcff", mode: "river", flopLine: "xx", turnLine: "xx" });
     expect(pickedLine("river", s)).toBeNull();
     expect(unavailable("river", s)).toBe("line");

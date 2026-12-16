@@ -41,7 +41,6 @@ import {
   type TrainerSettings,
 } from "./settings";
 import { lineSettings, PickedSeats, pickedPath, SpotPicker, useCharts } from "./SpotPicker";
-import { RIVER_LINES, RIVER_LINES_HU, flopPlayers } from "../../lib/training";
 import { analyticsAction, sizeLabel } from "./analytics";
 import { ANALYTICS } from "../../lib/stats/analytics";
 import styles from "./trainer.module.css";
@@ -115,15 +114,7 @@ export function SettingsSheet({
     else onChange({ ...NO_PICK, mode: mode === "focus" ? "preflop" : mode });
   };
   // A random spot's seats: the hero's, then the villain's among the lines that seat plays.
-  const randomSeats = (() => {
-    if (mode === "flop") return flopSeatsAt(set);
-    if (mode === "turn" || mode === "river") {
-      const lines = seatsAt(set).length === 2 ? RIVER_LINES_HU : RIVER_LINES;
-      const live = new Set(lines.flatMap((line) => flopPlayers(line.line, line.seats)));
-      return seatsAt(set).filter((seat) => live.has(seat));
-    }
-    return [];
-  })();
+  const randomSeats = postflop ? flopSeatsAt(set) : [];
 
   const s = t.sessions;
   return (

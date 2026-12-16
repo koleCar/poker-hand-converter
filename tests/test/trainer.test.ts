@@ -69,11 +69,11 @@ describe("trainer settings", () => {
     const preflop = spotOptions("preflop", s);
     // First in nobody has raised: no raiser to face.
     expect(preflop).toEqual({ kind: "preflop", options: { set: ANTE, family: "rfi", seat: "UTG", vs: null, bias: "borderline" } });
-    // The river and turn trainers deal the default 6-max set or a heads-up one; a raise is the flop's only.
+    // Every street after preflop deals from the flop library's tables; a raise is the flop's only.
     const river = spotOptions("river", s);
     expect(river.kind).toBe("river");
-    expect(river.options).toMatchObject({ set: DEFAULT_CHART_SET, seat: "ip", facing: "any" });
-    expect(spotOptions("turn", s).options).toMatchObject({ set: DEFAULT_CHART_SET, facing: "any" });
+    expect(river.options).toMatchObject({ set: ANTE, seat: "ip", facing: "any" });
+    expect(spotOptions("turn", s).options).toMatchObject({ set: ANTE, facing: "any" });
     expect(spotOptions("flop", s).options).toMatchObject({ facing: "raise" });
     expect(unavailable("preflop", s)).toBeNull();
     expect(unavailable("river", s)).toBeNull();
@@ -95,8 +95,8 @@ describe("trainer settings", () => {
     // The 6-max 100bb flop library is published since analysis/43 (solved night by night): the flop, and a whole
     // hand from it, deal from what its manifest lists.
     expect(unavailable("flop", DEFAULT_SETTINGS)).toBeNull();
-    expect(unavailable("river", DEFAULT_SETTINGS, true)).toBeNull();
-    expect(unavailable("preflop", DEFAULT_SETTINGS, true)).toBeNull();
+    expect(unavailable("river", DEFAULT_SETTINGS)).toBeNull();
+    expect(unavailable("preflop", DEFAULT_SETTINGS)).toBeNull();
   });
 
   it("turns a leak's trainer target into the street and the spot, keeping how the player trains", () => {

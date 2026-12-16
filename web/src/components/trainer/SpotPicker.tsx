@@ -3,8 +3,8 @@
  * preflop line seat by seat, as the Solver's action strip lays it out (a card
  * per decision: past, the one to make, the ones folds reach), then - once the
  * line reaches a heads-up flop - the flop (picked or random), how the flop
- * went (the out-of-position player first: check, bet 33% or 75%, call), the
- * turn, how it went, the river.
+ * went (the out-of-position player first: check, a bet of a size the
+ * library solved for the line, call), the turn, how it went, the river.
  *
  * The path stops where the spot is trained: preflop at the line's decision,
  * else on the first street whose action is not picked. The cards a street
@@ -26,13 +26,13 @@ import { actionTotals, playedOptions } from "../analysis/chartSpots";
 import { preflopState, type PreflopState } from "../solver/preflop";
 import { Chips } from "./Chips";
 import { useTrainerHost } from "./host";
-import { cardsIn, pickedLine, type StreetMode, type TrainerSettings } from "./settings";
+import { cardsIn, pickedLine, streetSizes, type StreetMode, type TrainerSettings } from "./settings";
 import css from "./picker.module.css";
 
 type Patch = Partial<TrainerSettings>;
 
 /** What keeps a picked spot from being trained, if anything. */
-export type PickProblem = "folded" | "multiway" | "allin" | "uncaptured" | "flop" | "later";
+export type PickProblem = "folded" | "multiway" | "allin" | "uncaptured" | "flop";
 
 /** The picked spot's street and players, read from its line on the chart set. */
 export interface PickedPath {
@@ -49,8 +49,8 @@ export function pickedPath(charts: ChartSet, s: TrainerSettings, mode: StreetMod
   const end = state.end;
   if (!end || end.kind !== "flop") return { state, players: null, problem: end?.kind ?? "uncaptured" };
   const players = flopPlayersOf(state.line, charts.game.positions);
-  // The flop is the library's; the turn and river are solved on the spot, on the river trainer's lines.
-  if (mode !== "preflop" && !pickedLine(mode, { ...s, pre: state.line })) return { state, players, problem: mode === "flop" ? "flop" : "later" };
+  // Every street after preflop starts on a flop of the library.
+  if (mode !== "preflop" && !pickedLine(mode, { ...s, pre: state.line })) return { state, players, problem: "flop" };
   return { state, players, problem: null };
 }
 
@@ -240,8 +240,9 @@ function CardSlots({
 
 /* ------------------------------------------------------ street action - */
 
-/** One street's action as cards, out of position first; a full line picks the next street. */
+/** One street's action as cards, out of position first; a full line picks the next street. `b33` is the smaller bet, `b75` the larger. */
 type Step = "x" | "b33" | "b75" | "c";
+const isBet = (step: Step) => step === "b33" || step === "b75";
 
 function stepsOf(id: StreetLineId | null): Step[] {
   const pattern = streetPattern(id);
@@ -256,10 +257,11 @@ function lineOf(steps: readonly Step[]): StreetLineId | null {
   return lines[key] ?? null;
 }
 
-/** Who acts at each step and what they may do. */
-function choicesAt(steps: readonly Step[]): Step[] | null {
-  if (steps.length === 0) return ["x", "b33", "b75"];
-  if (steps.length === 1) return steps[0] === "x" ? ["x", "b33", "b75"] : ["c"];
+/** Who acts at each step and what they may do: one bet where the solve has one size. */
+function choicesAt(steps: readonly Step[], sizes: readonly [readonly number[], readonly number[]]): Step[] | null {
+  const bets = (own: readonly number[]): Step[] => (own.length > 1 ? ["x", "b33", "b75"] : ["x", own[0] < 0.5 ? "b33" : "b75"]);
+  if (steps.length === 0) return bets(sizes[0]);
+  if (steps.length === 1) return steps[0] === "x" ? bets(sizes[1]) : ["c"];
   if (steps.length === 2 && steps[0] === "x" && steps[1] !== "x") return ["c"];
   return null;
 }
@@ -267,11 +269,14 @@ function choicesAt(steps: readonly Step[]): Step[] | null {
 function StreetActions({
   street,
   players,
+  sizes,
   value,
   onChange,
 }: {
   street: string;
   players: [ChartPosition, ChartPosition];
+  /** The bets the street's solve offers, as fractions of the pot, out of position first. */
+  sizes: readonly [readonly number[], readonly number[]];
   value: StreetLineId | null;
   onChange: (value: StreetLineId | null) => void;
 }) {
@@ -290,11 +295,14 @@ function StreetActions({
   };
   const cards: Array<{ at: number; options: Step[] }> = [];
   for (let at = 0; at <= steps.length; at += 1) {
-    const options = choicesAt(steps.slice(0, at));
+    const options = choicesAt(steps.slice(0, at), sizes);
     if (!options) break;
     cards.push({ at, options });
   }
-  const label = (step: Step) => t.pick.acts[step];
+  const label = (step: Step, own: readonly number[]) =>
+    step === "x" ? t.pick.check : step === "c" ? t.pick.call : t.pick.bet(Math.round((step === "b33" ? Math.min(...own) : Math.max(...own)) * 100));
+  // A saved line's other bet is this one where the solve has one size.
+  const taken = (step: Step, at: number, own: readonly number[]) => steps[at] === step || (own.length === 1 && isBet(step) && isBet(steps[at]));
   return (
     <div className={css.actions}>
       <span className={css.streetHead}>
@@ -327,11 +335,11 @@ function StreetActions({
                   type="button"
                   className={css.opt}
                   data-tone={step === "x" ? "check" : step === "c" ? "call" : "raise"}
-                  aria-pressed={at < steps.length ? steps[at] === step : undefined}
+                  aria-pressed={at < steps.length ? taken(step, at, sizes[at % 2]) : undefined}
                   onClick={() => choose(at, step)}
                 >
                   <span className={css.dot} aria-hidden="true" />
-                  <span>{label(step)}</span>
+                  <span>{label(step, sizes[at % 2])}</span>
                 </button>
               ))}
             </div>
@@ -374,6 +382,8 @@ export function SpotPicker({
   const river = cardsIn(settings.riverCard);
   const aggressor = state.node ? lineAggressor(state.line, charts.game.positions) : null;
   const streetName = (street: StreetMode) => t.modes[street] ?? street;
+  const flopSizes = players ? streetSizes(settings.set, state.line, "flop") : null;
+  const turnSizes = players ? streetSizes(settings.set, state.line, "turn") : null;
 
   return (
     <div className={css.picker}>
@@ -388,7 +398,7 @@ export function SpotPicker({
       <PreflopStrip state={state} onLine={setLine} />
 
       {state.node ? <p className={css.where}>{p.preflopSpot(state.node.actor, aggressor)}</p> : null}
-      {path.problem && path.problem !== "flop" && path.problem !== "later" ? <p className={css.note}>{p.problems[path.problem]}</p> : null}
+      {path.problem && path.problem !== "flop" ? <p className={css.note}>{p.problems[path.problem]}</p> : null}
 
       {players ? (
         <>
@@ -399,16 +409,17 @@ export function SpotPicker({
             used={[...turn, ...river]}
             onChange={(flopCards) => onChange({ flopCards })}
           />
-          {mode === "flop" && settings.flopCards && path.problem === null ? <p className={css.muted}>{p.nearest}</p> : null}
-          {!hand ? (
+          {settings.flopCards && path.problem === null ? <p className={css.muted}>{p.nearest}</p> : null}
+          {!hand && flopSizes ? (
             <StreetActions
               street={streetName("flop")}
               players={players}
+              sizes={flopSizes}
               value={settings.flopLine}
               onChange={(flopLine) => onChange({ flopLine, mode: flopLine ? "turn" : "flop", turnLine: null, ...(flopLine ? {} : { turnCard: null, riverCard: null }) })}
             />
           ) : null}
-          {!hand && settings.flopLine ? (
+          {!hand && turnSizes && settings.flopLine ? (
             <>
               <CardSlots
                 label={streetName("turn")}
@@ -420,6 +431,7 @@ export function SpotPicker({
               <StreetActions
                 street={streetName("turn")}
                 players={players}
+                sizes={turnSizes}
                 value={settings.turnLine}
                 onChange={(turnLine) => onChange({ turnLine, mode: turnLine ? "river" : "turn", ...(turnLine ? {} : { riverCard: null }) })}
               />
@@ -434,8 +446,8 @@ export function SpotPicker({
               onChange={(riverCard) => onChange({ riverCard })}
             />
           ) : null}
-          {path.problem === "flop" || path.problem === "later" ? (
-            <p className={css.note}>{p.problems[path.problem](streetName(mode))}</p>
+          {path.problem === "flop" ? (
+            <p className={css.note}>{p.problems.flop(streetName(mode))}</p>
           ) : (
             <p className={css.where}>{p.postflopSpot(streetName(mode), players[0], players[1])}</p>
           )}
