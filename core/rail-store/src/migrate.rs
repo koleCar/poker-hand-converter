@@ -191,6 +191,10 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0037_aof_fortune_sync.sql",
         sql: include_str!("../migrations/0037_aof_fortune_sync.sql"),
     },
+    Migration {
+        name: "0038_subject_list.sql",
+        sql: include_str!("../migrations/0038_subject_list.sql"),
+    },
 ];
 
 /// What a migration fills in Rust after its SQL, in its transaction (SQL

@@ -108,7 +108,8 @@ export function FilterBuilder({ groups, filter, facets, loadFacets, saved, start
   }, []);
 
   const set = shownSet(groups, draft, draftFacets);
-  const active = set.length + (draft.player !== null ? 1 : 0);
+  const active =
+    set.length + (draft.player !== null ? 1 : 0) + (draft.stat !== null ? 1 : 0) + (draft.subject !== null ? 1 : 0);
   const paneActive = (id: PaneId) =>
     id === "quick" ? quick.some((q) => q.on(draft)) : (panes.find((p) => p.id === id)?.groups ?? []).some((g) => set.includes(g));
 
@@ -247,6 +248,22 @@ export function FilterBuilder({ groups, filter, facets, loadFacets, saved, start
               <span>{b.allMustMatch}</span>
             </div>
             <ul className={styles.conditions}>
+              {draft.subject !== null ? (
+                <li className={styles.condition}>
+                  <span className={styles.conditionBody}>
+                    <span className={styles.conditionKey}>{t.groups.subject}</span>
+                    <span className={styles.conditionValue}>{draft.subject.player}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    aria-label={t.remove(t.groups.subject)}
+                    onClick={() => setDraft((was) => ({ ...was, subject: null }))}
+                  >
+                    <CloseIcon size={12} />
+                  </button>
+                </li>
+              ) : null}
               {draft.player !== null ? (
                 <li className={styles.condition}>
                   <span className={styles.conditionBody}>
@@ -258,6 +275,22 @@ export function FilterBuilder({ groups, filter, facets, loadFacets, saved, start
                     className={styles.iconButton}
                     aria-label={t.remove(t.groups.player)}
                     onClick={() => setDraft((was) => ({ ...was, player: null }))}
+                  >
+                    <CloseIcon size={12} />
+                  </button>
+                </li>
+              ) : null}
+              {draft.stat !== null ? (
+                <li className={styles.condition}>
+                  <span className={styles.conditionBody}>
+                    <span className={styles.conditionKey}>{draft.stat.label}</span>
+                    <span className={styles.conditionValue}>{draft.stat.took ? t.stat.took : t.stat.chance}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    aria-label={t.remove(draft.stat.label)}
+                    onClick={() => setDraft((was) => ({ ...was, stat: null }))}
                   >
                     <CloseIcon size={12} />
                   </button>

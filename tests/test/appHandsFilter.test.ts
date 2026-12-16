@@ -6,6 +6,9 @@
  * screen, and the Players screen's route parameter. Pure TypeScript, so it
  * runs here; the app has no test runner of its own.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -23,6 +26,8 @@ import {
   type FilterState,
 } from "../../app/src/screens/hands/filter.js";
 import { parsePlayerParam, playerParam } from "../../app/src/screens/players/param.js";
+import { statPickOf } from "../../packages/ui/reports/definitions.js";
+import type { StatDefinition } from "../../web/src/lib/stats/display.js";
 
 const NOW = new Date(2026, 9, 14, 15, 30); // local time, 14 Oct 2026 15:30
 
@@ -145,6 +150,70 @@ describe("Hands filter", () => {
     requestFilter(filter);
     expect(takeRequestedFilter()).toEqual(filter);
     expect(takeRequestedFilter()).toBeNull();
+  });
+
+  it("opens a player's own hands: counted, asked for only when set, saved", () => {
+    const subject = { site: "weplay", player: "Made Up: 8" };
+    const filter: FilterState = { ...EMPTY_FILTER, subject, positions: ["BTN"] };
+    expect(activeGroups(filter)).toBe(2);
+    expect(toQuery(filter, NOW).subject).toEqual(subject);
+    expect(toQuery(EMPTY_FILTER, NOW)).not.toHaveProperty("subject");
+    expect(fromSaved(toSaved(filter))).toEqual(filter);
+    expect(fromSaved('{"subject":{"site":"weplay","player":""}}')).toEqual(EMPTY_FILTER);
+    expect(fromSaved('{"subject":"x"}')).toEqual(EMPTY_FILTER);
+  });
+});
+
+describe("A statistic's hands (Reports' cells, 2026-12-15)", () => {
+  const definitions = (
+    JSON.parse(readFileSync(join(__dirname, "../../config/stats/standard.json"), "utf8")) as { stats: StatDefinition[] }
+  ).stats;
+  const pick = (id: string) => {
+    const definition = definitions.find((d) => d.id === id);
+    if (!definition) throw new Error(id);
+    return statPickOf(definition, "en");
+  };
+
+  it("reads a percentage's chance and taking, a ratio's sample, and nothing from money", () => {
+    expect(pick("rfi")).toEqual({ id: "rfi", label: "RFI", chance: ["rfi_opp"], taken: ["rfi"], took: false });
+    expect(pick("call_three_bet")).toMatchObject({ chance: ["fold_to_three_bet_opp"], taken: ["call_three_bet"] });
+    expect(pick("saw_flop")).toMatchObject({ chance: ["hands"], taken: ["flop_seen"] });
+    expect(pick("aggression_frequency_flop")).toMatchObject({
+      chance: ["bet_flop", "raise_flop", "call_flop", "fold_flop"],
+      taken: ["bet_flop", "raise_flop"],
+    });
+    expect(pick("aggression_factor_flop")).toMatchObject({ chance: ["bet_flop", "raise_flop", "call_flop"], taken: null });
+    expect(pick("bb_per_100")).toBeNull();
+    expect(pick("net_bb")).toBeNull();
+    expect(pick("hands")).toBeNull();
+    // Every percentage of the shipped set has both.
+    for (const definition of definitions.filter((d) => d.formula.startsWith("pct("))) {
+      const got = statPickOf(definition, "en");
+      expect(got?.chance.length, definition.id).toBeGreaterThan(0);
+      expect(got?.taken?.length, definition.id).toBeGreaterThan(0);
+    }
+  });
+
+  it("asks for its counters as one more group of actions; counted and saved", () => {
+    const stat = pick("rfi");
+    if (!stat) throw new Error("rfi");
+    const filter: FilterState = { ...EMPTY_FILTER, positions: ["UTG+1"], preflopDid: ["open"], stat };
+    expect(activeGroups(filter)).toBe(3);
+    expect(toQuery(filter, NOW).acts).toEqual([["open"], ["c:rfi_opp"]]);
+    expect(toQuery({ ...filter, stat: { ...stat, took: true } }, NOW).acts).toEqual([["open"], ["c:rfi"]]);
+    expect(toQuery(EMPTY_FILTER, NOW).acts).toBeUndefined();
+    expect(fromSaved(toSaved(filter))).toEqual(filter);
+    // A ratio has no taking: "took" reads back off.
+    expect(fromSaved('{"stat":{"id":"af","label":"AF","chance":["bet_flop"],"taken":null,"took":true}}')?.stat).toEqual({
+      id: "af",
+      label: "AF",
+      chance: ["bet_flop"],
+      taken: null,
+      took: false,
+    });
+    for (const damaged of ['{"stat":"rfi"}', '{"stat":{"id":"rfi","chance":[]}}', '{"stat":{"id":"x","chance":["a b"]}}']) {
+      expect(fromSaved(damaged)?.stat, damaged).toBeNull();
+    }
   });
 });
 

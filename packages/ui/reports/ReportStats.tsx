@@ -16,14 +16,14 @@
  */
 import type { ReactNode } from "react";
 
-import { POSITION_ORDER } from "../hands/filter";
+import { POSITION_ORDER, type StatPick } from "../hands/filter";
 import { useUiStrings } from "../i18n";
 import type { Shown, StatDefinition } from "../model/stats";
 import { countIn } from "../stats/format";
 import styles from "../stats/StatMatrix.module.css";
 import { useStatTip } from "../stats/StatTip";
 import { decimalMark, shownText } from "../stats/StatValue";
-import { shownOf, textLocale } from "./definitions";
+import { shownOf, statPickOf, textLocale } from "./definitions";
 import type { Definition, Report } from "./model";
 
 type StreetRowKey = keyof ReturnType<typeof useUiStrings>["reports"]["stats"]["streetRows"];
@@ -116,7 +116,23 @@ function rank(position: string): number {
   return index < 0 ? POSITION_ORDER.length : index;
 }
 
-export function ReportStats({ report, definitions }: { report: Report; definitions: readonly Definition[] }) {
+/**
+ * A cell clicked (2026-12-15, the owner: "filter to the hands of the number
+ * shown"): the statistic's hands - `null` for the hands row - at a position,
+ * or `null` for the total column.
+ */
+export type OnPickStat = (stat: StatPick | null, position: string | null) => void;
+
+export function ReportStats({
+  report,
+  definitions,
+  onPick,
+}: {
+  report: Report;
+  definitions: readonly Definition[];
+  /** Cells that filter to their hands when clicked; absent, plain cells. */
+  onPick?: OnPickStat;
+}) {
   const all = useUiStrings();
   const t = all.reports.stats;
   const locale = all.intlLocale;
@@ -139,19 +155,43 @@ export function ReportStats({ report, definitions }: { report: Report; definitio
     return stats ? shownOf(definitions, stats, id, columns) : null;
   };
 
+  /**
+   * What a click on a value does: the statistic's hands (the hands row's: the
+   * position alone) at its position, when it has a sample. `null`, nothing.
+   */
+  const pickOf = (definition: StatDefinition, shown: Shown, position: string | null): (() => void) | null => {
+    if (!onPick || shown.sample === null || shown.sample <= 0) return null;
+    if (definition.id === "hands") return position === null ? null : () => onPick(null, position);
+    const stat = statPickOf(definition, text);
+    return stat === null ? null : () => onPick(stat, position);
+  };
+
   /** A value; a thin sample's size beside it unless `quiet` (the results: their sample is the hands row's). */
   const cell = (found: { definition: StatDefinition; shown: Shown } | null, key: string, quiet = false) => {
     if (found === null) return <td key={key} className={styles.matrixEmpty} />;
     const { definition, shown } = found;
     const thin = !quiet && shown.reliability.level !== "ok" && shown.sample !== null && shown.sample > 0;
+    const position = positions.includes(key) ? key : null;
+    const pick = quiet ? null : pickOf(definition, shown, position);
+    const value = (
+      <>
+        <span style={{ opacity: shown.reliability.opacity }}>{shownText(shown, definition.format.unit, mark, count)}</span>
+        {thin ? <sub className={styles.matrixSample}>{count(shown.sample ?? 0)}</sub> : null}
+      </>
+    );
     return (
       <td
         key={key}
         data-tone={shown.tone ?? undefined}
-        {...tip.on({ definition, shown, context: positions.includes(key) ? key : undefined })}
+        {...tip.on({ definition, shown, context: position ?? undefined, filters: pick !== null })}
       >
-        <span style={{ opacity: shown.reliability.opacity }}>{shownText(shown, definition.format.unit, mark, count)}</span>
-        {thin ? <sub className={styles.matrixSample}>{count(shown.sample ?? 0)}</sub> : null}
+        {pick ? (
+          <button type="button" className={styles.matrixPick} onClick={pick}>
+            {value}
+          </button>
+        ) : (
+          value
+        )}
       </td>
     );
   };
@@ -232,10 +272,18 @@ export function ReportStats({ report, definitions }: { report: Report; definitio
           const found = total(id);
           if (found === null) return null;
           const { definition, shown } = found;
+          const pick = pickOf(definition, shown, null);
+          const value = shownText(shown, definition.format.unit, mark, count);
           return (
             <div key={id} className={styles.keyStat} data-tone={shown.tone ?? undefined}>
-              <dd style={{ opacity: shown.reliability.opacity }} {...tip.on({ definition, shown })}>
-                {shownText(shown, definition.format.unit, mark, count)}
+              <dd style={{ opacity: shown.reliability.opacity }} {...tip.on({ definition, shown, filters: pick !== null })}>
+                {pick ? (
+                  <button type="button" className={styles.matrixPick} onClick={pick}>
+                    {value}
+                  </button>
+                ) : (
+                  value
+                )}
               </dd>
               <dt>{definitionName(definition)}</dt>
             </div>

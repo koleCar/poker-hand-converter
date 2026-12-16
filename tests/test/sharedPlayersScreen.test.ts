@@ -28,6 +28,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UiStringsProvider, type UiStrings } from "@rail/ui/i18n";
 import { ProfileBody } from "@rail/ui/players/PlayerProfile";
 import { PlayersScreen } from "@rail/ui/players/PlayersScreen";
+import { profilePick } from "@rail/ui/players/PlayerStats";
 import { PlayerTable } from "@rail/ui/players/PlayerTable";
 import { nextPlayerSort, type PlayerProfile, type PlayerRow, type PlayersSource } from "@rail/ui/players/model";
 import { BREAKDOWN_COLUMNS, type StatGroup } from "@rail/ui/reports/model";
@@ -420,6 +421,28 @@ describe("the screen, rendered", () => {
         expect(html).toContain(`>${t.rows.call3Bet}<`);
       });
 
+      it(`a profile's statistics on ${name} source, ${locale}: buttons only where they open hands`, () => {
+        const body = (onPick?: () => void) =>
+          render(
+            locale,
+            createElement(ProfileBody, {
+              source: fakeSource(features),
+              profile: APP_PROFILE,
+              kind: "cash",
+              definitions: WEB_DEFINITIONS,
+              notesFootnote: null,
+              onNotes: () => undefined,
+              onPick,
+            }),
+          );
+        const buttons = (html: string) => html.match(/<button type="button"/g)?.length ?? 0;
+        // VPIP's card and its total cell (the only statistic with a sample), and "saw the flop"'s (of every hand).
+        const vpip = /<button type="button"[^>]*>(?:<span[^>]*>VPIP<\/span>)?<span[^>]*>40[.,]0%/g;
+        expect(body(() => undefined).match(vpip)?.length).toBe(2);
+        expect(body().match(vpip)).toBeNull();
+        expect(buttons(body(() => undefined))).toBeGreaterThan(buttons(body()));
+      });
+
       it(`the list on ${name} source, ${locale}: names, a note's mark, colours only where kept`, () => {
         const html = render(
           locale,
@@ -447,4 +470,30 @@ describe("the screen, rendered", () => {
       });
     }
   }
+});
+
+describe("a profile's statistic clicked (2026-12-16)", () => {
+  const picked = (id: string, sample: number | null, position: "EP" | "MP" | "BTN" | null = null) => {
+    const definition = WEB_DEFINITIONS.find((entry) => entry.id === id)!;
+    const shown = { ...APP_PROFILE.stats[0]!, sample };
+    return profilePick(definition, shown, position, "en");
+  };
+
+  it("opens the hands where they took it, at the column's seats", () => {
+    expect(picked("vpip", 120)).toEqual({
+      stat: { id: "vpip", label: "VPIP", chance: ["vpip_opp"], taken: ["vpip"], took: true },
+      positions: [],
+    });
+    expect(picked("three_bet", 9, "EP")).toMatchObject({ stat: { taken: ["three_bet"], took: true }, positions: ["UTG", "UTG+1", "UTG+2"] });
+    expect(picked("three_bet", 9, "MP")?.positions).toEqual(["MP", "LJ", "HJ"]);
+  });
+
+  it("opens a ratio's sample, the hands row's seats, and nothing without hands", () => {
+    expect(picked("aggression_factor", 40)?.stat).toMatchObject({ taken: null, took: false });
+    expect(picked("hands", 30, "BTN")).toEqual({ stat: null, positions: ["BTN"] });
+    expect(picked("hands", 120)).toBeNull();
+    expect(picked("bb_per_100", 120)).toBeNull();
+    expect(picked("vpip", 0)).toBeNull();
+    expect(picked("vpip", null)).toBeNull();
+  });
 });

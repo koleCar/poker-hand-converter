@@ -562,8 +562,11 @@ With the native engine the bar says about how long the solve takes
   - Reset, Undo, Redo. Reset goes back to where the editor opened: GTO of
     the view (inside a lock, that lock's solution), or the lock being edited,
     its actions included, so a size taken away comes back (#409).
-  - A **Suggestions** block: archetype chips with a one-line explanation. A
-    click fills the editor; the user can still edit.
+  - **Smart nodelock** (2026-12-14, was a Suggestions block at the panel's
+    foot): a button in the head opens a list of the archetypes, each with its
+    one-line explanation. A pick fills the whole lock in the editor (an undo
+    step), which then shows it like any other lock to adjust or solve; while
+    the lock is that archetype's, a card at the panel's top names it.
 - **Right: the 13×13 grid.**
   - Views Range / Hand classes / Combos.
   - A Current-strategy bar with the GTO marks.
@@ -1308,15 +1311,19 @@ export interface LockSet {
 
 Nodelock opens the editor on its **Ranges step** (Edit lock and a lock
 reopened from the tree open on the decision; the step is one click back).
+It is an optional pre-step: both steps' heads carry a step marker
+(① Ranges › ② Lock BB, each a click to the other), and a line over the grid
+says the ranges may stay GTO's.
 
 ```
-┌ BTN raise 2.5 · BB call · A♠6♥3♦ ············ ↶ ↷ Reset to GTO × ┐
-│ [BTN 45.2 % | BB 31.0 % ●]                  │ Weight [====|  ] 100 %   │
+┌ ① Ranges › ② Lock BB  BTN raise 2.5 · BB call · A♠6♥3♦ ···· ↶ ↷ Reset to GTO × ┐
+│ Optional first step: change the ranges …    │ Weight [====|  ] 100 %   │
+│ [BTN 45.2 % | BB 31.0 % ●]                  │                          │
 │ 13×13 grid: each cell's bar = its weight,   │ Pairs Suited Offsuit     │
 │ GTO's mark on it, + / − where it differs    │ Broadways Ax suited SCs  │
 │ (click / drag paints the weight)            │ Widen / Tighten by [5] % │
 │                                             │ Paste / Copy (text)      │
-├ BB call 31 % (GTO 24 %) · +88 −12 combos ·····  Solve these ranges  [Lock BB →] ┤
+├ BB call 31 % (GTO 24 %) · +88 −12 combos ···  Solve these ranges  [Start nodelocking] ┤
 ```
 
 - The line in one row (each seat's preflop action, `lineActs`), the board.
@@ -1328,11 +1335,11 @@ reopened from the tree open on the decision; the step is one click back).
   Paste replaces the range from text, Copy puts it on the clipboard; Undo,
   Redo, Reset to GTO.
 - The footer: the summary line (`BB call 31 % (GTO 24 %)`, `+88 −12
-  combos`), **Lock *BB*** (the decision's actor: on to the node editor; the
-  ranges go with it) and, once the ranges differ from the ones the view's
+  combos`), **Start nodelocking** (a large primary button: on to the node
+  editor at the decision's actor; the ranges go with it) and, once the ranges differ from the ones the view's
   flop was solved from, **Solve these ranges** (a ranges-only lock, or the
-  open flop lock's nodes with these ranges). With the ranges unchanged, Lock
-  *BB* is the same as before: one click more than v2.
+  open flop lock's nodes with these ranges). With the ranges unchanged, Start
+  nodelocking is the same as before: one click more than v2.
 - In the node editor a **Ranges** button (with "BB +7 %" when changed) goes
   back. The node editor's frequencies stay over the GTO range reaching the
   node (the library chunk): hands the edit added adapt in the solve, hands

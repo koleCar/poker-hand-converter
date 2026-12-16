@@ -149,6 +149,29 @@
   color: transparent;
 }
 
+/* A cell that filters to its hands (Reports, 2026-12-15): the whole cell is the button. */
+.matrixPick {
+  display: inline-block;
+  margin: -3px calc(-1 * var(--space-2));
+  padding: 3px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.matrixPick:hover {
+  background: var(--accent-subtle);
+}
+
+.matrixPick:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
 .matrixPlanned {
   color: var(--text-tertiary);
 }

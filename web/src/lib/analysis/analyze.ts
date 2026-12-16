@@ -121,9 +121,11 @@ import {
   gradeTurn,
   riverStartFromTurn,
   solveTurnSpot,
+  TURN_PROFILE,
   turnStudyAt,
   type TurnFailure,
   type TurnGrade,
+  type TurnMemo,
   type TurnSolve,
 } from "./turn";
 import { OFF_TREE_DISTANCE } from "../solver";
@@ -229,6 +231,17 @@ export interface AnalyzeOptions {
    * Kept, off, for when multiway pots are solved; the tests of A9 turn it on.
    */
   multiwayPostflop?: boolean;
+  /**
+   * The hand was dealt by the trainer from the flop library: both players
+   * hold the ranges its chunk was solved from (the charts' for their lines,
+   * not the population's, `range-population`), and no grade is softened by a
+   * second solve on half-strength heuristic narrowing (`sensitivityGrade`),
+   * since nothing in the hand was narrowed by the heuristic. Off for every
+   * played hand.
+   */
+  reference?: boolean;
+  /** Turns already solved, read before solving one and added to after (the trainer's deal and its grade are one solve). */
+  turns?: TurnMemo | null;
 }
 
 /** 100bb ±20% (§8): outside this the stack depth is an approximation. */
@@ -249,7 +262,7 @@ const ANY_TWO: ClassWeights = parseRange("*");
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
 
-type ResolvedOptions = Required<Omit<AnalyzeOptions, "charts" | "only" | "flopLibrary" | "villains" | "responders" | "tournaments">> & {
+type ResolvedOptions = Required<Omit<AnalyzeOptions, "charts" | "only" | "flopLibrary" | "villains" | "responders" | "tournaments" | "turns">> & {
   charts: ChartSet | null;
   responders: ResponderFrequency | null;
   only: number | null;
@@ -261,10 +274,12 @@ type ResolvedOptions = Required<Omit<AnalyzeOptions, "charts" | "only" | "flopLi
  * What the walks and the equity facts ask of an opponent's preflop range
  * (analysis/19, analysis/20, analysis/31). `chartOrder`: a heads-up flop the
  * flop library answers keeps the charts' own ranges, which its chunk was
- * solved from (no `range-population-order`).
+ * solved from (no `range-population-order`). `reference`: a hand the trainer
+ * dealt from the library (`AnalyzeOptions.reference`), the charts' ranges for
+ * both, no population line either.
  */
-const rangeOptions = (hero: number, villains: VillainStatsMap | null, chartOrder = false): PreflopRangeOptions =>
-  chartOrder ? { populationHero: hero, villains, populationOrder: false } : { populationHero: hero, villains };
+const rangeOptions = (hero: number, villains: VillainStatsMap | null, chartOrder = false, reference = false): PreflopRangeOptions =>
+  reference ? {} : chartOrder ? { populationHero: hero, villains, populationOrder: false } : { populationHero: hero, villains };
 
 /** `AnalyzeOptions.turn`, defaulted. */
 const solvesTurn = (options: AnalyzeOptions) => options.turn ?? true;
@@ -562,6 +577,7 @@ function rangeWalkOf(
   multi: MultiWalk | { ok: false; reason: WalkFailure } | null = null,
   villains: VillainStatsMap | null = null,
   chartOrder = false,
+  reference = false,
 ): RangeWalk | { ok: false; reason: WalkFailure } {
   const seats = flopSeats(context);
   // A9: three or more saw the flop. The heads-up part of the hand, if a
@@ -572,7 +588,7 @@ function rangeWalkOf(
   }
   if (seats.length !== 2 || !seats.includes(hero)) return { ok: false, reason: seats.length === 0 ? "no-flop" : "multiway-flop" };
   try {
-    return walkRanges(hand, context, hero, seats[0] === hero ? seats[1] : seats[0], charts, model, rangeOptions(hero, villains, chartOrder));
+    return walkRanges(hand, context, hero, seats[0] === hero ? seats[1] : seats[0], charts, model, rangeOptions(hero, villains, chartOrder, reference));
   } catch {
     return { ok: false, reason: "range-empty" };
   }
@@ -640,6 +656,7 @@ function handTurn(
   charts: ChartSet | null,
   effectiveBb: number,
   potType: string,
+  trainer: TrainerRun,
 ): HandTurn {
   const solves = new Map<string, TurnSolve | TurnFailure>();
   const acts = streetActs(hand, "turn");
@@ -677,7 +694,7 @@ function handTurn(
         preflopLine: potType,
         positions: heroFirst ? [heroPos, villainPos] : [villainPos, heroPos],
       },
-    });
+    }, TURN_PROFILE, trainer.turns);
   };
 
   const solved = (which: "full" | "half"): TurnSolve | TurnFailure => {
@@ -704,7 +721,7 @@ function handTurn(
     const full = gradeOn(spot, "full");
     if (!("graded" in full)) return full;
     const plain = { ...full, graded: { ...full.graded, turn: { ...full.graded.turn, sensitivity: null } } };
-    if (gradeRank(full.graded.grade) < gradeRank(SENSITIVE_FROM)) return plain;
+    if (trainer.reference || gradeRank(full.graded.grade) < gradeRank(SENSITIVE_FROM)) return plain;
     const half = gradeOn(spot, "half");
     if (!("graded" in half)) return plain;
     const checked = sensitivityGrade(full.graded.grade, half.graded.grade);
@@ -832,6 +849,7 @@ function handRiver(
   effectiveBb: number,
   potType: string,
   fromTurn: () => PlayerRanges | null = () => null,
+  reference = false,
 ): HandRiver {
   const solves = new Map<string, RiverSolve | RiverFailure>();
   const acts = riverActs(hand);
@@ -898,7 +916,7 @@ function handRiver(
   const decide = (spot: Spot): { graded: RiverGrade; solve: RiverSolve; node: number } | RiverFailure => {
     const full = gradeOn(spot, "full");
     if (!("graded" in full)) return full;
-    if (gradeRank(full.graded.grade) < gradeRank(SENSITIVE_FROM)) {
+    if (reference || gradeRank(full.graded.grade) < gradeRank(SENSITIVE_FROM)) {
       return { ...full, graded: { ...full.graded, river: { ...full.graded.river, sensitivity: null } } };
     }
     const half = gradeOn(spot, "half");
@@ -1142,6 +1160,7 @@ export function riverStudy(
     solvesTurn(options),
     options.flopLibrary ?? null,
     options.villains ?? null,
+    trainerRun(options),
   );
   const found = river.line(spot);
   if (!("solve" in found)) return found;
@@ -1165,7 +1184,7 @@ export function turnStudy(
   const spots = heroSpots(context, hero);
   const spot = spots.find((s) => s.action.index === actionIndex);
   if (!spot || spot.street !== "turn" || spot.opponents.length !== 1) return null;
-  const { turn } = handSolvers(hand, context, hero, spots, options.charts ?? null, true, options.flopLibrary ?? null, options.villains ?? null);
+  const { turn } = handSolvers(hand, context, hero, spots, options.charts ?? null, true, options.flopLibrary ?? null, options.villains ?? null, trainerRun(options));
   const found = turn.line(spot);
   if (!("solve" in found)) return found;
   return turnStudyAt(found.solve, found.node);
@@ -1203,6 +1222,14 @@ export function flopStudy(hand: PhfHand, actionIndex: number, options: AnalyzeOp
  * The turn and river of a hand, wired the way `analyzeHand` wires them: the
  * river's full narrowing comes from the solved turn when there is one.
  */
+/** How a hand the trainer dealt is read (`AnalyzeOptions.reference`, `AnalyzeOptions.turns`). */
+interface TrainerRun {
+  reference: boolean;
+  turns: TurnMemo | null;
+}
+
+const trainerRun = (options: AnalyzeOptions): TrainerRun => ({ reference: options.reference ?? false, turns: options.turns ?? null });
+
 /** The hand's flop library entry and the narrowing model built on it, when it reads the library. */
 interface HandFlop {
   entry: FlopEntry | null;
@@ -1218,6 +1245,7 @@ function handSolvers(
   solveTurns: boolean,
   flopLibrary: FlopLibrary | null = null,
   villains: VillainStatsMap | null = null,
+  trainer: TrainerRun = { reference: false, turns: null },
 ): { walked: Walked; multi: MultiWalked; softMulti: () => MultiWalked; turn: HandTurn; river: HandRiver; flop: HandFlop } {
   const postflop = spots.some((spot) => spot.street !== "preflop");
   // A5b: the flop library, where the hand's line and flop have a chunk.
@@ -1227,7 +1255,7 @@ function handSolvers(
   // A9: three or more saw the flop - every range walked, the heads-up part handed on.
   const multi = postflop ? multiWalkOf(hand, context, hero, charts, heuristicModel, villains) : null;
   // analysis/31: a flop the library answers keeps the charts' ranges its chunk was solved from.
-  const walked = postflop ? rangeWalkOf(hand, context, hero, charts, model ?? heuristicModel, multi, villains, entry !== null) : null;
+  const walked = postflop ? rangeWalkOf(hand, context, hero, charts, model ?? heuristicModel, multi, villains, entry !== null, trainer.reference) : null;
   let softMultiWalk: MultiWalked | undefined;
   const softMulti = () => {
     softMultiWalk ??= multi ? multiWalkOf(hand, context, hero, charts, halved(heuristicModel), villains) : null;
@@ -1235,15 +1263,16 @@ function handSolvers(
   };
   let soft: Walked | undefined;
   const softWalk = () => {
-    soft ??= rangeWalkOf(hand, context, hero, charts, halved(heuristicModel), softMulti(), villains, entry !== null);
+    soft ??= rangeWalkOf(hand, context, hero, charts, halved(heuristicModel), softMulti(), villains, entry !== null, trainer.reference);
     return soft;
   };
   const effectiveBb = effectiveStackBb(context, hero);
   const potType = potTypeOf(context);
   const turnSpot = spots.find((spot) => spot.street === "turn" && spot.opponents.length === 1) ?? null;
-  const turn = handTurn(hand, context, hero, turnSpot, walked, softWalk, charts, effectiveBb, potType);
+  const turn = handTurn(hand, context, hero, turnSpot, walked, softWalk, charts, effectiveBb, potType, trainer);
   const river = handRiver(hand, context, hero, walked, softWalk, charts, effectiveBb, potType, () =>
     solveTurns ? turn.riverStart() : null,
+    trainer.reference,
   );
   return { walked, multi, softMulti, turn, river, flop: { entry, model } };
 }
@@ -1314,6 +1343,7 @@ export function analyzeHand(hand: PhfHand, options: AnalyzeOptions = {}): HandAn
     villains: options.villains ?? null,
     responders: options.responders ?? null,
     multiwayPostflop: options.multiwayPostflop ?? false,
+    reference: options.reference ?? false,
   };
   const context = buildContext(hand);
   const hero = heroSeatOf(context);
@@ -1360,6 +1390,7 @@ export function analyzeHand(hand: PhfHand, options: AnalyzeOptions = {}): HandAn
     resolved.turn,
     resolved.flopLibrary,
     resolved.villains,
+    trainerRun(options),
   );
   const walk = walked && walked.ok ? walked : null;
   const multi = multiWalked && multiWalked.ok ? multiWalked : null;

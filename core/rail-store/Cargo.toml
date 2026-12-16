@@ -24,7 +24,7 @@ rail-aof = { path = "../rail-aof" }
 # Pinned exactly (R1.2): the SQLite library is compiled in (`bundled`), so
 # its version - and with it the file format's behaviour, WAL included - is
 # this crate's choice, not the machine's. `cache` is `prepare_cached`.
-rusqlite = { version = "=0.40.2", default-features = false, features = ["bundled", "cache"] }
+rusqlite = { version = "=0.40.2", default-features = false, features = ["bundled", "cache", "functions"] }
 # A hand's canonical PHF is stored zstd-compressed (docs/RAIL-PLAN.md §3.4).
 zstd = { version = "=0.14.2", default-features = false }
 # The background pass (R2.3) reads stored PHF back into `PhfHand`, and logs

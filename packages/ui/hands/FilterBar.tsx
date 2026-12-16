@@ -75,6 +75,52 @@ function SlidersIcon() {
   );
 }
 
+/**
+ * A statistic's hands (from a Reports cell, 2026-12-15): "RFI had the
+ * chance". A click on it switches to the hands where the hero took it and
+ * back (where the statistic has a taking); its × takes it off.
+ */
+function StatChip({ filter, onChange }: { filter: FilterState; onChange: (filter: FilterState) => void }) {
+  const t = useUiStrings().hands.filters;
+  const stat = filter.stat;
+  if (stat === null) return null;
+  const value = stat.took ? t.stat.took : t.stat.chance;
+  const label = (
+    <>
+      <span className={styles.chipKey}>{stat.label}</span>
+      <span className={styles.chipValue}>{value}</span>
+    </>
+  );
+  const who = filter.subject?.player ?? null;
+  const switchTo = stat.took ? t.stat.toChance(stat.label, who) : t.stat.toTook(stat.label, who);
+  return (
+    <span className={styles.chip}>
+      {stat.taken !== null ? (
+        <button
+          type="button"
+          className={styles.chipOpen}
+          title={switchTo}
+          aria-label={switchTo}
+          onClick={() => onChange({ ...filter, stat: { ...stat, took: !stat.took } })}
+        >
+          {label}
+        </button>
+      ) : (
+        <span className={styles.chipOpen}>{label}</span>
+      )}
+      <button
+        type="button"
+        className={styles.chipRemove}
+        aria-label={t.stat.remove(`${stat.label} ${value}`)}
+        title={t.stat.remove(`${stat.label} ${value}`)}
+        onClick={() => onChange({ ...filter, stat: null })}
+      >
+        <CloseIcon />
+      </button>
+    </span>
+  );
+}
+
 export function FilterBar({
   filter,
   facets,
@@ -98,7 +144,9 @@ export function FilterBar({
   const set = shownSet(rowGroups, filter, facets);
   // "Hands with this player" (from Players) narrows every screen that has it.
   const player = filter.player ?? null;
-  const active = set.length + (player !== null ? 1 : 0);
+  // A player's own hands (from Players): every chip is on their seat.
+  const subject = filter.subject ?? null;
+  const active = set.length + (player !== null ? 1 : 0) + (filter.stat !== null ? 1 : 0) + (subject !== null ? 1 : 0);
   const openBuilder = useCallback((pane?: PaneId) => setBuilder({ pane }), []);
   const [adding, setAdding] = useState(false);
   // A press on the row while a panel is open only closes that panel (the
@@ -122,6 +170,24 @@ export function FilterBar({
     <div className={styles.wrap}>
       <div className={styles.bar} role="toolbar" aria-label={t.label} onPointerDown={onBarPointerDown} onClick={onBarClick}>
         <div className={styles.chips}>
+          {subject !== null ? (
+            // Set from the Players screen: taken off, not edited.
+            <span className={styles.chip} title={t.subjectTitle(subject.player)}>
+              <span className={styles.chipOpen}>
+                <span className={styles.chipKey}>{t.groups.subject}</span>
+                <span className={styles.chipValue}>{subject.player}</span>
+              </span>
+              <button
+                type="button"
+                className={styles.chipRemove}
+                aria-label={t.removeSubject(subject.player)}
+                title={t.removeSubject(subject.player)}
+                onClick={() => onChange({ ...filter, subject: null })}
+              >
+                <CloseIcon />
+              </button>
+            </span>
+          ) : null}
           {player !== null ? (
             // Set from the Players screen ("hands with this player"): it is taken off, not edited.
             <span className={styles.chip}>
@@ -140,6 +206,7 @@ export function FilterBar({
               </button>
             </span>
           ) : null}
+          {filter.stat !== null ? <StatChip filter={filter} onChange={onChange} /> : null}
           {set.map((group) => (
             <ActiveChip key={group} group={group} filter={filter} facets={facets} onChange={onChange} onMore={openBuilder} />
           ))}

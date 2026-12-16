@@ -48,6 +48,24 @@
   border-color: var(--border-hover);
 }
 
+/* A card that opens its hands (an opponent's profile): the card is the button. */
+.cell {
+  display: grid;
+  min-width: 0;
+}
+
+.pick {
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pick:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
 .label {
   color: var(--text-secondary);
   font-size: var(--font-size-sm);

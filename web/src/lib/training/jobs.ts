@@ -5,28 +5,31 @@
  * cannot start a worker.
  *
  * - `preflop`: deal a preflop spot from a seed (`dealPreflop`);
- * - `river`: generate a river spot from a seed (`generateRiverSpot`);
- * - `turn`: generate a turn spot from a seed (`generateTurnSpot`, Learn L1);
+ * - `river`: generate a river spot from a seed, on a flop of the library (`generateRiverSpot`);
+ * - `turn`: generate a turn spot from a seed, on a flop of the library (`generateTurnSpot`, Learn L1);
  * - `flop`: generate a flop spot from the flop library (`generateFlopSpot`, Learn L2);
  * - `split`: a range-split item, flop (the library), turn or river (`generateSplit`, Learn L2–L3);
  * - `paint`: a range-paint item, a chart's first-in range or a river node (`generatePaint`, Learn L3);
  * - `lab`: an exploit-lab item, a river with an opponent tendency locked (`generateLab`, Learn L4);
  * - `answer`: the spot's hand with the answer appended, graded by the
- *   analysis (`gradeAnswer`; a turn spot with the turn solve on, a flop spot
- *   with the flop library), Perfect kept for the best move (`bestMoveGrade`).
+ *   analysis (`gradeAnswer`, with the flop library every postflop spot was
+ *   dealt from; a turn and a river through the solved turn), Perfect kept for the best move (`bestMoveGrade`).
  *   A flop answer the library graded comes back with its range study
  *   (`flopStudy`), read from the same loaded chunk;
  * - `solver`: where a dealt spot sits in the Solver library (`solverLink.ts`,
  *   the Trainer's "Look up in Solver"), read off the library's manifest.
  *
- * Flop jobs read one chunk of the library: the caller loads it first
- * (`trainingChunk` names it) and passes the library in.
+ * Postflop spots read one chunk of the library: the caller loads it first
+ * (`trainingChunk` names it) and passes the library in. Without one they deal
+ * nothing: the Trainer never makes up a flop, a size or a range the library
+ * did not solve. (Learn's split, paint and lab still draw their turns and
+ * rivers from common patterns.)
  */
 
 import { flopStudy, type DecisionAnalysis, type FlopLibrary, type RiverStudy } from "../analysis";
 import type { ChartSet } from "../charts";
 import type { PhfHand } from "../phf/types";
-import { flopAnswer, flopChunkFor, generateFlopSpot, type FlopSpotOptions, type FlopTrainerSpot } from "./flop";
+import { flopAnswer, flopChunkFor, generateFlopSpot, laterChunkFor, type FlopSpotOptions, type FlopTrainerSpot } from "./flop";
 import { bestMoveGrade, gradeAnswer } from "./grade";
 import { generateLab, type LabItem, type LabOptions } from "./lab";
 import { generatePaint, type PaintItem, type PaintOptions } from "./paint";
@@ -34,7 +37,7 @@ import { dealPreflop, preflopAnswer, trainerSet, type PreflopSpotOptions, type P
 import { generateRiverSpot, riverAnswer, type RiverSpotOptions, type RiverTrainerSpot } from "./river";
 import { trainerSolverLink, type TrainerSolverLink } from "./solverLink";
 import { generateSplit, type SplitItem, type SplitOptions } from "./split";
-import { generateTurnSpot, turnAnswer, type TurnSpotOptions, type TurnTrainerSpot } from "./turn";
+import { generateTurnSpot, TURNS, turnAnswer, type TurnSpotOptions, type TurnTrainerSpot } from "./turn";
 import { answerPlay, gradePlay, playRange, startHand, type PlayOptions, type PlayStep } from "./play";
 import { spotRange, type RangeView } from "./rangeView";
 
@@ -106,14 +109,15 @@ export function trainingChartSets(request: TrainingRequest): string[] {
   return [];
 }
 
-/** Whether a job reads the flop library. */
+/** Whether a job reads the flop library: every postflop spot's. */
 export function needsFlopLibrary(request: TrainingRequest): boolean {
   return (
     request.type === "flop" ||
+    request.type === "turn" ||
+    request.type === "river" ||
     (request.type === "split" && request.options.street === "flop") ||
-    ((request.type === "answer" || request.type === "range") && request.spot.kind === "flop") ||
     // The Solver's spot reads the manifest only (`has`): no chunk is fetched.
-    (request.type === "solver" && request.spot.kind !== "preflop")
+    ((request.type === "answer" || request.type === "range" || request.type === "solver") && request.spot.kind !== "preflop")
   );
 }
 
@@ -125,7 +129,8 @@ export function trainingChunk(request: TrainingRequest, charts: ChartSet, librar
   if (request.type === "flop" || (request.type === "split" && request.options.street === "flop")) {
     return flopChunkFor(charts, library, request.options, request.seed);
   }
-  if ((request.type === "answer" || request.type === "range") && request.spot.kind === "flop") {
+  if (request.type === "turn" || request.type === "river") return laterChunkFor(charts, library, request.options, request.seed);
+  if ((request.type === "answer" || request.type === "range") && request.spot.kind !== "preflop" && request.spot.flop) {
     return { set: request.spot.set, line: request.spot.lineId, flop: request.spot.flop };
   }
   return null;
@@ -143,11 +148,10 @@ export interface ChunkLoader extends FlopLibrary {
  */
 export async function prepareFlopLibrary(request: TrainingRequest, charts: ChartSet, loader: ChunkLoader | null): Promise<FlopLibrary | null> {
   if (!loader || !needsFlopLibrary(request)) return null;
-  // The set whose manifest the job reads: an answer's spot's, a flop job's own (a heads-up set), else the default.
+  // The set whose manifest the job reads: a dealt spot's, a deal's own (the ante set), else the default.
   let set = charts.id;
-  if ((request.type === "answer" || request.type === "range") && request.spot.kind === "flop") set = request.spot.set;
-  else if (request.type === "solver") set = request.spot.set;
-  else if (request.type === "flop" && request.options.set) set = request.options.set;
+  if (request.type === "answer" || request.type === "range" || request.type === "solver") set = request.spot.set;
+  else if ((request.type === "flop" || request.type === "turn" || request.type === "river") && request.options.set) set = request.options.set;
   try {
     await loader.ready(set);
     const want = trainingChunk(request, charts, loader);
@@ -178,10 +182,10 @@ export function runTrainingJob(request: TrainingRequest, charts: ChartSet, flopL
     return { type: "spot", jobId, spot: dealPreflop(charts, request.options, request.seed) };
   }
   if (request.type === "river") {
-    return { type: "spot", jobId, spot: generateRiverSpot(charts, request.options, request.seed) };
+    return { type: "spot", jobId, spot: flopLibrary ? generateRiverSpot(charts, request.options, request.seed, flopLibrary) : null };
   }
   if (request.type === "turn") {
-    return { type: "spot", jobId, spot: generateTurnSpot(charts, request.options, request.seed) };
+    return { type: "spot", jobId, spot: flopLibrary ? generateTurnSpot(charts, request.options, request.seed, flopLibrary) : null };
   }
   if (request.type === "flop") {
     return { type: "spot", jobId, spot: flopLibrary ? generateFlopSpot(charts, flopLibrary, request.options, request.seed) : null };
@@ -202,8 +206,9 @@ export function runTrainingJob(request: TrainingRequest, charts: ChartSet, flopL
   if (request.type !== "answer") throw new RangeError("unknown job");
   const answer = answerHand(request.spot, request.menuIndex);
   const graded = gradeAnswer(answer.hand, answer.actionIndex, charts, {
-    turn: request.spot.kind === "turn",
-    flopLibrary: request.spot.kind === "flop" ? flopLibrary : null,
+    turn: request.spot.kind === "turn" || request.spot.kind === "river",
+    flopLibrary: request.spot.kind === "preflop" ? null : flopLibrary,
+    turns: TURNS,
   });
   const decision = graded && bestMoveGrade(graded);
   // The flop's range study from the chunk the grade just read: display only, the grade is `decision`.

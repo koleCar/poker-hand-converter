@@ -64,6 +64,7 @@ impl Reader {
             )?;
             conn.busy_timeout(crate::BUSY_TIMEOUT)?;
             conn.pragma_update(None, "query_only", true)?;
+            crate::stats::register_functions(&conn)?;
             conns.push(Mutex::new(conn));
         }
         Ok(Self {

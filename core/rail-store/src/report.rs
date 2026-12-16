@@ -108,7 +108,15 @@ impl ReportFilter {
             from: filter.from.clone(),
             to: filter.to.clone(),
             bomb_pots,
-            hands: filter.beyond_rollups().then_some(filter),
+            // A report is the hero's: an opponent's own view is the Hands
+            // screen's only.
+            hands: {
+                let filter = HandFilter {
+                    subject: None,
+                    ..filter
+                };
+                filter.beyond_rollups().then_some(filter)
+            },
         }
     }
 

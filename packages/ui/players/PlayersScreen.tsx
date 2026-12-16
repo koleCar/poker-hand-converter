@@ -45,6 +45,7 @@ import {
   type PlayerQuery,
   type PlayerSite,
   type PlayersSource,
+  type ProfilePick,
   type ShownKind,
 } from "./model";
 import { PlayerProfile } from "./PlayerProfile";
@@ -104,7 +105,13 @@ export interface PlayersScreenProps {
   /** The kind of game the surface shows, chosen elsewhere (the desktop's sidebar); none: the screen's own switch. */
   kind?: ShownKind;
   /** "Hands with this player": the surface opens its Hands on them, in the profile's kind. */
-  onHandsWith: (player: PlayerRef, kind: ShownKind) => void;
+  onHandsWith: (player: PlayerRef, kind: ShownKind, pick?: ProfilePick) => void;
+  /**
+   * "Hands" opens the player's own hands, every filter on them (the desktop),
+   * not the hero's hands with them; a statistic clicked opens the ones behind
+   * it (`onHandsWith`'s `pick`).
+   */
+  ownHands?: boolean;
   /** The heading's words, and its level on the surface's page. */
   title: string;
   titleTag?: "h1" | "h2";
@@ -137,6 +144,7 @@ export function PlayersScreen({
   onSelect,
   kind: fixedKind,
   onHandsWith,
+  ownHands = false,
   title,
   titleTag: Title = "h1",
   hideTitle = false,
@@ -453,6 +461,7 @@ export function PlayersScreen({
               renderState={renderState}
               onClose={() => onSelect(null)}
               onHandsWith={onHandsWith}
+              ownHands={ownHands}
               onNotes={(notes) =>
                 setList((was) =>
                   was === null

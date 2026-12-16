@@ -52,6 +52,8 @@ export interface StatTipSubject {
   description?: string;
   /** Where the value sits, after the name: a position ("BTN"). */
   context?: string;
+  /** A click on the value filters to its hands (Reports' cells): the box says so, in these words when given. */
+  filters?: boolean | string;
 }
 
 /** What `on(subject)` spreads on the element that opens the box. */
@@ -252,6 +254,9 @@ export function StatTipCard({ subject }: { subject: StatTipSubject }) {
             </div>
           ))}
         </dl>
+      ) : null}
+      {subject.filters ? (
+        <p className={styles.hint}>{typeof subject.filters === "string" ? subject.filters : t.clickToFilter}</p>
       ) : null}
     </>
   );

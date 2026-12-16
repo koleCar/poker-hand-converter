@@ -10,19 +10,18 @@
  * generators and the same grader the Learn exercises and the old trainer use).
  */
 
-import { FLOP_LIBRARY_SETS, flopLinesFor, flopPlayersOf, lineSeats, sameLine } from "../../lib/analysis/flopLibrary";
+import { FLOP_LIBRARY_SETS, FLOP_PROFILE, flopLinesFor, flopMenusOf, flopPlayersOf, flopSituationOf, lineSeats, sameLine } from "../../lib/analysis/flopLibrary";
 import { CHART_SETS, DEFAULT_CHART_SET, PLANNED_CHART_SETS, type ChartPosition } from "../../lib/charts";
 import {
   ALL_PREFLOP_SEATS,
   DEAL_BIASES,
   FLOP_FACINGS,
   PREFLOP_FAMILIES,
-  RIVER_LINES,
-  RIVER_LINES_HU,
   RIVER_POTS,
   RIVER_ROLES,
   RIVER_SEATS,
   STREET_LINES,
+  streetPattern,
   trainerFamilies,
   trainerSeats,
   type DealBias,
@@ -187,14 +186,12 @@ export const NO_PICK: Pick<TrainerSettings, "pre" | "flopCards" | "flopLine" | "
   riverCard: null,
 };
 
-/** The sets each street deals from (the river and turn trainers: the 6-max default and heads-up). */
+/** The sets each street deals from: preflop every chart set, the streets after it the ones the flop library is solved for. */
 export const PREFLOP_SETS = CHART_SETS;
 export const FLOP_SETS = FLOP_LIBRARY_SETS.map((id) => CHART_SETS.find((spec) => spec.id === id)!).filter(Boolean);
-export const SOLVED_SETS = CHART_SETS.filter((spec) => spec.id === DEFAULT_CHART_SET || spec.players === 2);
 
 export function setsFor(mode: TrainerMode) {
-  if (mode === "preflop" || mode === "focus") return PREFLOP_SETS;
-  return mode === "flop" ? FLOP_SETS : SOLVED_SETS;
+  return mode === "preflop" || mode === "focus" ? PREFLOP_SETS : FLOP_SETS;
 }
 
 /** Whether a set is transcribed (`CHART_SETS`): one that is not has nothing to deal. */
@@ -215,20 +212,18 @@ export function setFor(mode: TrainerMode, set: string): string {
 
 /**
  * Why the Trainer cannot deal: no flop library published (`flop`), the set
- * not transcribed yet (`set`), or a picked line the street's solves do not
- * cover (`line`: the flop library has no such line, or the turn and river
- * trainers do not play it).
+ * not transcribed yet (`set`), or a picked line the flop library does not
+ * hold (`line`).
  */
 export type Unavailable = "flop" | "set" | "line";
 
 /**
- * Whether a street mode (a whole hand when `hand`: from the flop unless the
- * mode is preflop) can deal at these settings: a flop needs a published flop
- * library (none is, until one is solved on the GTO Wizard sets), every mode a
- * set `CHART_SETS` holds. Null when it can.
+ * Whether a street mode (or a whole hand from it) can deal at these
+ * settings: every spot after preflop starts on a flop of a published flop
+ * library, every mode needs a set `CHART_SETS` holds. Null when it can.
  */
-export function unavailable(mode: StreetMode, s: TrainerSettings, hand = false): Unavailable | null {
-  if ((mode === "flop" || (hand && mode !== "preflop")) && FLOP_SETS.length === 0) return "flop";
+export function unavailable(mode: StreetMode, s: TrainerSettings): Unavailable | null {
+  if (mode !== "preflop" && FLOP_SETS.length === 0) return "flop";
   if (!isTranscribed(setFor(mode, s.set))) return "set";
   if (s.pre !== null && mode !== "preflop" && !pickedLine(mode, s)) return "line";
   return null;
@@ -264,18 +259,35 @@ export function libraryLineOf(set: string, pre: string) {
   return flopLinesAt(set).find((line) => sameLine(line.key, pre)) ?? null;
 }
 
-/** The turn and river trainers' line a picked preflop line reaches at the table; null when they play none. */
-export function riverLineOf(set: string, pre: string) {
-  return (playersOf(set) === 2 ? RIVER_LINES_HU : RIVER_LINES).find((line) => sameLine(line.line, pre)) ?? null;
-}
-
-/** The id of the line a picked spot deals on, for its street; null when that street's solves do not hold it. */
+/** The id of the library line a picked spot deals on; null when the library does not hold it. */
 export function pickedLine(mode: StreetMode, s: TrainerSettings): string | null {
   if (s.pre === null || mode === "preflop") return null;
   const set = setFor(mode, s.set);
   // The street deals from another table than the line was picked on: not this spot.
   if (set !== s.set) return null;
-  return mode === "flop" ? (libraryLineOf(set, s.pre)?.id ?? null) : (riverLineOf(set, s.pre)?.id ?? null);
+  return libraryLineOf(set, s.pre)?.id ?? null;
+}
+
+/** The bet sizes of a street's solve on a picked line, out of position first; null when the library does not hold the line. */
+export function streetSizes(set: string, pre: string, street: "flop" | "turn"): [readonly number[], readonly number[]] | null {
+  const line = libraryLineOf(set, pre);
+  if (!line) return null;
+  const { turnMenu } = FLOP_PROFILE;
+  const [oop, ip] = street === "flop" ? flopMenusOf(FLOP_PROFILE, flopSituationOf(line)) : [turnMenu, turnMenu];
+  return [oop.bet, ip.bet];
+}
+
+/**
+ * A picked street's line with the size its solve bets: a `33` is the smaller
+ * size, a `75` the larger, and the only one where there is one
+ * (`drawClosedLine`). `size` is null for a check and a call.
+ */
+export function pickedSteps(id: StreetLineId | null, sizes: readonly [readonly number[], readonly number[]] | null) {
+  return (streetPattern(id)?.steps ?? []).map(([who, type, size]) => {
+    if (type !== "bet") return { type, size: null };
+    const own = sizes?.[who === "o" ? 0 : 1] ?? [];
+    return { type, size: own.length === 0 ? (size ?? null) : (size ?? 0) < 0.5 ? Math.min(...own) : Math.max(...own) };
+  });
 }
 
 /** Two-character card codes from a picked field (`AhKd7c`). */
@@ -345,7 +357,6 @@ export function spotOptions(mode: StreetMode, s: TrainerSettings, round = 0): Sp
       },
     };
   }
-  // The turn and river solvers deal heads-up lines of the default 6-max set or a heads-up set.
   const set = setFor(mode, s.set);
   // Out of position a bet to answer is the villain's after the hero's check.
   const facing = turn.facing === "bet" && turn.side === "oop" ? "check-bet" : turn.facing === "check" || turn.facing === "bet" ? turn.facing : "any";

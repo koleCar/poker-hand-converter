@@ -655,7 +655,7 @@ const SEAT_POSITION: usize = 4;
 const SEAT_TOTALS: usize = 9;
 
 /// `hand_list`'s columns, in this order.
-const LIST_COLUMNS: [&str; 41] = [
+pub(crate) const LIST_COLUMNS: [&str; 41] = [
     "played_at",
     "hand_key",
     "site_hand_id",
@@ -783,7 +783,11 @@ fn seat_values(stats: &PreparedStats) -> Vec<Vec<Value>> {
 }
 
 /// What the import writes into `hand_list` for `stats`.
-fn list_values(hand_key: &str, stats: &PreparedStats, segment_id: i64) -> Result<Vec<Value>> {
+pub(crate) fn list_values(
+    hand_key: &str,
+    stats: &PreparedStats,
+    segment_id: i64,
+) -> Result<Vec<Value>> {
     let Some(first) = stats.rows.first() else {
         return Err(Error::Corrupt("a hand without rows".to_owned()));
     };
@@ -1607,6 +1611,9 @@ pub fn finish_rows(conn: &Connection) -> Result<bool> {
             row.get(0)
         })?;
     swap_staged(conn)?;
+    // The opponents' own rows are the list's, seen from their seat: written
+    // again when next opened.
+    crate::subject::forget_all(conn)?;
     for summed in Summed::ALL {
         let (live, twin) = (Target::Live.table(summed), Target::Shadow.table(summed));
         conn.execute_batch(&format!(
