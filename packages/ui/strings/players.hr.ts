@@ -74,6 +74,8 @@ export const playersUiHr: typeof playersUiEn = {
     noHands: "Nema ruku",
     handsWith: (count) => `Ruke s ovim igračem (${num(count)})`,
     ownHands: (count) => `Njegove ruke (${num(count)}): svaki filtar vrijedi za njega`,
+    openTaken: "Klikni za ruke u kojima je to odigrao.",
+    openHands: "Klikni za te ruke.",
     kind: "Igra",
     kindHint: "Brojevi tog igrača u cash igrama ili na turnirima, nikad zajedno; dok ovdje ne odabereš, vrijedi odabir s popisa.",
     stats: "Statistika igrača",

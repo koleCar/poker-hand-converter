@@ -11,6 +11,7 @@
  * screen leaves out: the web keeps no colours and no labels (the owner's
  * decision, 2026-10-23: they stay the app's, no sync).
  */
+import type { StatPick } from "../hands/filter";
 import type { FacetCount, PlayerRef } from "../hands/model";
 import type { Shown } from "../model/stats";
 import type { StatGroup } from "../reports/model";
@@ -180,6 +181,25 @@ export interface PositionStats {
 
 /** The position classes of the statistics matrix, in its order. */
 export const POSITION_CLASSES = ["EP", "MP", "CO", "BTN", "SB", "BB"] as const;
+
+/** The seats of a class, as the Position filter names them (`players::position_class`). */
+export const CLASS_POSITIONS: Record<(typeof POSITION_CLASSES)[number], readonly string[]> = {
+  EP: ["UTG", "UTG+1", "UTG+2"],
+  MP: ["MP", "LJ", "HJ"],
+  CO: ["CO"],
+  BTN: ["BTN"],
+  SB: ["SB"],
+  BB: ["BB"],
+};
+
+/**
+ * A statistic of a profile clicked (2026-12-16): the player's own hands behind
+ * it - `stat` is `null` for the hands row - at the column's seats (none: all).
+ */
+export interface ProfilePick {
+  stat: StatPick | null;
+  positions: readonly string[];
+}
 
 /** `players::SiteDto`. */
 export interface PlayerSite {

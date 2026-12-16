@@ -233,8 +233,8 @@ export const handsUiHr: typeof handsUiEn = {
     stat: {
       chance: "imao priliku",
       took: "odigrao",
-      toTook: (label) => `${label}: prikaži samo ruke u kojima si to odigrao`,
-      toChance: (label) => `${label}: prikaži sve ruke u kojima si imao priliku`,
+      toTook: (label, who) => `${label}: prikaži samo ruke u kojima ${who === null ? "si to odigrao" : `je ${who} to odigrao`}`,
+      toChance: (label, who) => `${label}: prikaži sve ruke u kojima ${who === null ? "si imao priliku" : `je ${who} imao priliku`}`,
       remove: (label) => `${label}. Ukloni ovaj filtar`,
     },
     subjectTitle: (name) => `Ruke igrača ${name}: svaki filtar vrijedi za njega`,

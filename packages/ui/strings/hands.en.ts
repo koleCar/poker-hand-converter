@@ -235,8 +235,9 @@ export const handsUiEn = {
     stat: {
       chance: "had the chance",
       took: "took it",
-      toTook: (label: string) => `${label}: show only the hands where you took it`,
-      toChance: (label: string) => `${label}: show every hand where you had the chance`,
+      /** `who`: the player whose own hands are shown; `null`, you. */
+      toTook: (label: string, who: string | null) => `${label}: show only the hands where ${who ?? "you"} took it`,
+      toChance: (label: string, who: string | null) => `${label}: show every hand where ${who ?? "you"} had the chance`,
       remove: (label: string) => `${label}. Remove this filter`,
     },
     /** A player's own hands (from Players): every filter is on their seat. */

@@ -90,10 +90,12 @@ export function Players() {
       definitions={definitions}
       selected={selected}
       onSelect={(player) => replaceParam("players", player === null ? null : playerParam(player.site, player.player))}
-      onHandsWith={(player, kind) => {
+      onHandsWith={(player, kind, pick) => {
         // The player's own hands (2026-12-15): every Hands filter applies to
-        // their seat. In the profile's kind (cash and tournaments never together).
-        requestFilter(withKind({ ...EMPTY_FILTER, subject: player }, kind === "cash" ? "cash" : "tournament", null));
+        // their seat; a statistic clicked adds its hands and its seats. In the
+        // profile's kind (cash and tournaments never together).
+        const filter = { ...EMPTY_FILTER, subject: player, stat: pick?.stat ?? null, positions: [...(pick?.positions ?? [])] };
+        requestFilter(withKind(filter, kind === "cash" ? "cash" : "tournament", null));
         go("hands");
       }}
       ownHands

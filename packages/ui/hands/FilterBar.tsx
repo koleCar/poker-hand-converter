@@ -91,7 +91,8 @@ function StatChip({ filter, onChange }: { filter: FilterState; onChange: (filter
       <span className={styles.chipValue}>{value}</span>
     </>
   );
-  const switchTo = stat.took ? t.stat.toChance(stat.label) : t.stat.toTook(stat.label);
+  const who = filter.subject?.player ?? null;
+  const switchTo = stat.took ? t.stat.toChance(stat.label, who) : t.stat.toTook(stat.label, who);
   return (
     <span className={styles.chip}>
       {stat.taken !== null ? (

@@ -280,7 +280,9 @@ pub fn act_counter(name: &str) -> Option<Counter> {
 
 /// The hands whose hero has any of a group's counters (`c:` names) above 0,
 /// read from the hero's seat row (an opponent's own hands: theirs, the seat
-/// row of `subject_list`'s player); `None` when the group names none.
+/// row of `subject_list`'s player, bomb pots out as their profile's
+/// statistics leave them out, so the list is the hands behind its numbers);
+/// `None` when the group names none.
 fn counter_clause(group: &[String], subject: bool) -> Option<String> {
     let mut indexes: Vec<usize> = group
         .iter()
@@ -299,7 +301,7 @@ fn counter_clause(group: &[String], subject: bool) -> Option<String> {
         .collect::<Vec<_>>()
         .join(" OR ");
     let seat = if subject {
-        "cs.player = l.player AND cs.is_hero = 0 AND cs.scope = ''"
+        "cs.player = l.player AND cs.is_hero = 0 AND cs.scope = '' AND cd.is_bomb_pot = 0"
     } else {
         "cs.is_hero = 1"
     };

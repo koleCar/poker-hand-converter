@@ -10,15 +10,20 @@
  * colour. A cell with no definition yet ("planned") is drawn as a dash and its
  * row dimmed: the layout shows where the statistic goes before the engine
  * counts it. A cell that does not apply (a big blind's open raise) is empty.
+ *
+ * With `onPick` a value is a button (as Reports' cells are, `ReportStats.tsx`)
+ * that opens the player's own hands behind it: those where they took it (a
+ * VPIP's are the hands they played), at the column's seats. A ratio (AF) has
+ * no taking and opens its sample; the win rate has no hands of its own.
  */
 import { useUiStrings } from "../i18n";
 import type { Shown, StatDefinition } from "../model/stats";
-import { shownOf } from "../reports/definitions";
+import { shownOf, statPickOf, textLocale } from "../reports/definitions";
 import { countIn } from "../stats/format";
-import { StatCards } from "../stats/StatCards";
+import { StatCards, type CardPick } from "../stats/StatCards";
 import { useStatTip } from "../stats/StatTip";
 import { decimalMark, shownText } from "../stats/StatValue";
-import { POSITION_CLASSES, type PlayerProfile as Profile } from "./model";
+import { CLASS_POSITIONS, POSITION_CLASSES, type PlayerProfile as Profile, type ProfilePick } from "./model";
 import styles from "../stats/StatMatrix.module.css";
 
 type RowKey = keyof ReturnType<typeof useUiStrings>["players"]["profile"]["rows"];
@@ -96,21 +101,51 @@ const KEY_STATS = ["vpip", "pfr", "three_bet", "fold_to_three_bet", "cbet_flop",
 
 type Lookup = (id: string, stats: readonly Shown[]) => { definition: StatDefinition; shown: Shown } | null;
 
-export function PlayerStats({ profile, definitions }: { profile: Profile; definitions: readonly StatDefinition[] }) {
+/** What a click on a value opens; `null` when it has no hands to open. */
+export function profilePick(
+  definition: StatDefinition,
+  shown: Shown,
+  position: Position | null,
+  text: ReturnType<typeof textLocale>,
+): ProfilePick | null {
+  if (shown.sample === null || shown.sample <= 0) return null;
+  const positions = position === null ? [] : CLASS_POSITIONS[position];
+  if (definition.id === "hands") return position === null ? null : { stat: null, positions };
+  const stat = statPickOf(definition, text);
+  return stat === null ? null : { stat: { ...stat, took: stat.taken !== null }, positions };
+}
+
+export function PlayerStats({
+  profile,
+  definitions,
+  onPick,
+}: {
+  profile: Profile;
+  definitions: readonly StatDefinition[];
+  /** Values open the player's hands behind them when clicked; absent, plain values. */
+  onPick?: (pick: ProfilePick) => void;
+}) {
   const all = useUiStrings();
   const t = all.players.profile;
   const locale = all.intlLocale;
   const count = countIn(locale);
   const mark = decimalMark(locale);
   const lookup: Lookup = (id, stats) => shownOf(definitions, stats, id);
+  const text = textLocale(locale);
   const tip = useStatTip();
+  /** A value's click: the player's hands behind it. */
+  const pickOf = (definition: StatDefinition, shown: Shown, position: Position | null = null): CardPick | null => {
+    const pick = onPick ? profilePick(definition, shown, position, text) : null;
+    if (!onPick || !pick) return null;
+    return { hint: pick.stat?.took ? t.openTaken : t.openHands, open: () => onPick(pick) };
+  };
 
   const columns = profile.positionStats ?? [];
   const byPosition = new Map(columns.map((column) => [column.key, column.stats]));
   const positions = POSITION_CLASSES.filter((position) => byPosition.has(position));
 
   /** A cell; `context` is its position, after the name in the hover box. */
-  const value = (id: string | null, stats: readonly Shown[] | undefined, key: string, context?: string) => {
+  const value = (id: string | null, stats: readonly Shown[] | undefined, key: string, context?: Position) => {
     if (id === null || stats === undefined) return <td key={key} className={styles.matrixEmpty} />;
     if (id === PLANNED) {
       return (
@@ -123,10 +158,22 @@ export function PlayerStats({ profile, definitions }: { profile: Profile; defini
     if (found === null) return <td key={key} className={styles.matrixEmpty} />;
     const { definition, shown } = found;
     const thin = shown.reliability.level !== "ok" && shown.sample !== null && shown.sample > 0;
-    return (
-      <td key={key} data-tone={shown.tone ?? undefined} {...tip.on({ definition, shown, context })}>
+    const pick = pickOf(definition, shown, context);
+    const body = (
+      <>
         <span style={{ opacity: shown.reliability.opacity }}>{shownText(shown, definition.format.unit, mark, count)}</span>
         {thin ? <sub className={styles.matrixSample}>{count(shown.sample ?? 0)}</sub> : null}
+      </>
+    );
+    return (
+      <td key={key} data-tone={shown.tone ?? undefined} {...tip.on({ definition, shown, context, filters: pick?.hint })}>
+        {pick ? (
+          <button type="button" className={styles.matrixPick} onClick={pick.open}>
+            {body}
+          </button>
+        ) : (
+          body
+        )}
       </td>
     );
   };
@@ -189,7 +236,7 @@ export function PlayerStats({ profile, definitions }: { profile: Profile; defini
 
   return (
     <div className={styles.statsBlock}>
-      <StatCards ids={KEY_STATS} stats={profile.stats} definitions={definitions} />
+      <StatCards ids={KEY_STATS} stats={profile.stats} definitions={definitions} pickOf={pickOf} />
 
       <div className={styles.matrices}>
         <div className={styles.matrixColumn}>

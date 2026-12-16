@@ -1031,6 +1031,31 @@ fn a_players_own_hands_are_seen_from_their_seat() {
         );
         let counted_keys: BTreeSet<&String> = counted.iter().map(|row| &row.hand_key).collect();
         assert_eq!(counted_keys, want, "{player}'s 3-bet counter");
+        // The hands behind a number of their profile are as many as it says
+        // (the profile leaves bomb pots out, and so do these).
+        let profile = store
+            .reader()
+            .player_profile(&site, &player)
+            .expect("profile");
+        for name in ["hands", "vpip", "flop_seen", "wtsd", "wsd"] {
+            let counter = rail_stats::Counter::from_name(name)
+                .expect("a counter")
+                .index();
+            let says: u64 = profile
+                .rollups
+                .iter()
+                .map(|rollup| u64::try_from(rollup.totals.counters[counter]).expect("n"))
+                .sum();
+            let opens = store
+                .reader()
+                .hand_facets(&HandFilter {
+                    acts: vec![vec![format!("c:{name}")]],
+                    ..own.clone()
+                })
+                .expect("facets")
+                .total;
+            assert_eq!(opens, says, "{player}'s {name}");
+        }
         checked_three_bets += want.len();
     }
     assert!(checked_three_bets > 0, "the corpus has 3-bets to check");
