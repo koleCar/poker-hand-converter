@@ -105,7 +105,8 @@ pub struct HandFilter {
     /// The hands of this opponent seen from their seat (2026-12-15): every
     /// hero clause (position, cards, result, actions, sizes, made hands,
     /// ...) applies to them. Read from `subject_list`, which
-    /// [`crate::subject::ensure`] must have written first.
+    /// [`crate::subject::ensure`] must have written first. Bomb pots are
+    /// out, as in the player's statistics, unless `pot_types` asks for them.
     pub subject: Option<PlayerRef>,
     /// The hero's starting-hand classes (`AA`, `AKs`, `AKo`): any of them.
     pub hero_classes: Vec<String>,
@@ -280,9 +281,7 @@ pub fn act_counter(name: &str) -> Option<Counter> {
 
 /// The hands whose hero has any of a group's counters (`c:` names) above 0,
 /// read from the hero's seat row (an opponent's own hands: theirs, the seat
-/// row of `subject_list`'s player, bomb pots out as their profile's
-/// statistics leave them out, so the list is the hands behind its numbers);
-/// `None` when the group names none.
+/// row of `subject_list`'s player); `None` when the group names none.
 fn counter_clause(group: &[String], subject: bool) -> Option<String> {
     let mut indexes: Vec<usize> = group
         .iter()
@@ -301,7 +300,7 @@ fn counter_clause(group: &[String], subject: bool) -> Option<String> {
         .collect::<Vec<_>>()
         .join(" OR ");
     let seat = if subject {
-        "cs.player = l.player AND cs.is_hero = 0 AND cs.scope = '' AND cd.is_bomb_pot = 0"
+        "cs.player = l.player AND cs.is_hero = 0 AND cs.scope = ''"
     } else {
         "cs.is_hero = 1"
     };
@@ -997,6 +996,16 @@ fn base_clauses(filter: &HandFilter, w: &mut Where) {
     }
 }
 
+/// The pot type of a bomb pot (`rail_stats::PotType::Bomb`).
+const BOMB_POT: &str = "bomb";
+
+/// An opponent's own hands leave bomb pots out until the pot types ask for
+/// them: their profile's statistics do (`aggregate`'s default), so the list
+/// holds as many hands as the profile says (2026-12-16, the owner).
+fn no_bomb_pots(filter: &HandFilter) -> bool {
+    filter.subject.is_some() && filter.pot_types.is_empty()
+}
+
 /// Every clause of `filter`. `None`: nothing can match (no segment does).
 fn clauses(filter: &HandFilter, segments: &HashMap<i64, SegmentDims>, w: &mut Where) -> Option<()> {
     base_clauses(filter, w);
@@ -1018,6 +1027,8 @@ fn clauses(filter: &HandFilter, segments: &HashMap<i64, SegmentDims>, w: &mut Wh
     }
     if !filter.pot_types.is_empty() {
         w.in_text("l.pot_type", &filter.pot_types);
+    } else if no_bomb_pots(filter) {
+        w.push(format!("l.pot_type <> '{BOMB_POT}'"));
     }
     if !filter.results.is_empty() {
         w.in_text(RESULT_SQL, &filter.results);
@@ -1067,7 +1078,12 @@ fn recent_table(filter: &HandFilter, w: &mut Where) -> String {
         Some(subject) => {
             let site = w.text(&subject.site);
             let name = w.text(&subject.player);
-            format!("subject_list WHERE site = {site} AND player = {name}")
+            let pots = if no_bomb_pots(filter) {
+                format!(" AND pot_type <> '{BOMB_POT}'")
+            } else {
+                String::new()
+            };
+            format!("subject_list WHERE site = {site} AND player = {name}{pots}")
         }
         None => "hand_list".to_owned(),
     }
@@ -1871,7 +1887,11 @@ fn facets(
             allows(&filter.sizes, values[4]),
             allows(&filter.stakes, values[5]),
             allows(&filter.positions, values[6]),
-            allows(&filter.pot_types, values[7]),
+            if no_bomb_pots(filter) {
+                values[7] != BOMB_POT
+            } else {
+                allows(&filter.pot_types, values[7])
+            },
             allows(&filter.results, values[8]),
             allows(&filter.stacks, values[9]),
             all_in.as_deref().is_none_or(|all_in| all_in == values[10]),
