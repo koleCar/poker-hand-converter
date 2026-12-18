@@ -104,12 +104,16 @@ impl DealView<'_> {
     }
 }
 
-/// Per-seat facts computed at most once per deal.
+/// Per-seat facts computed at most once per deal. One deal's cache serves
+/// every bonus, so a fact that depends on the bonus is kept per variant:
+/// `make_prob[royal][seat]`, the straight-flush chance (`[0]`) apart from the
+/// royal-only one (`[1]`), which a game paying both (WPT's Big Hand Jackpot)
+/// asks for on the same deal.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct DealCache {
     uses_both: [Option<bool>; 4],
     both_category: [Option<Category>; 4],
-    make_prob: [Option<f64>; 4],
+    make_prob: [[Option<f64>; 4]; 2],
 }
 
 /// Compiles the configured bonuses; `default_attribution` is the game's.
@@ -534,13 +538,13 @@ impl Jackpot {
         seat: usize,
         present: u8,
     ) -> f64 {
-        *cache.make_prob[seat].get_or_insert_with(|| {
+        let royal = self.both_min_category == Some(Category::RoyalFlush);
+        *cache.make_prob[usize::from(royal)][seat].get_or_insert_with(|| {
             let dead = (0..PLAYERS)
                 .filter(|s| present & (1 << s) != 0)
                 .fold(0_u64, |m, s| {
                     m | (1 << deal.cards[2 * s]) | (1 << deal.cards[2 * s + 1])
                 });
-            let royal = self.both_min_category == Some(Category::RoyalFlush);
             straight_flush_with_both_chance(deal.hole(seat), dead, royal)
         })
     }
@@ -801,6 +805,56 @@ mod tests {
         assert_eq!(
             straight_flush_with_both_chance([c("9h"), c("8h")], 0, true),
             0.0
+        );
+    }
+
+    #[test]
+    fn a_royal_jackpot_next_to_a_straight_flush_one_keeps_its_own_chance() {
+        // WPT's Big Hand Jackpot pays a straight flush and, more, a royal:
+        // two exact jackpots asked on one deal's cache.
+        let royal = {
+            let condition = Condition {
+                both_hole_cards_min_category: Some("royal_flush".into()),
+                ..Condition::default()
+            };
+            Jackpot::new(Recipients::Qualifier, &condition, 400.0, 1.0, Split::Each)
+                .unwrap_or_else(|e| panic!("{e}"))
+        };
+        let straight = aof_jackpot();
+        assert!(royal.expected && straight.expected);
+        // CO holds JhTh (four straight-flush windows, one of them royal).
+        let (cards, classes, strengths) = deal(
+            ["Jh", "Th", "2c", "3d", "4s", "5c", "7d", "8c"],
+            ["2d", "3s", "4c", "9s", "Kd"],
+        );
+        let view = DealView {
+            cards: &cards,
+            classes,
+            strengths,
+        };
+        let mut cache = DealCache::default();
+        let (_, p_straight) = straight.seat_amounts(&view, &mut cache, 0b1111);
+        let (_, p_royal) = royal.seat_amounts(&view, &mut cache, 0b1111);
+        let dead = cards[..8].iter().fold(0_u64, |m, &c| m | (1 << c));
+        let hole = [cards[0], cards[1]];
+        assert_eq!(
+            p_straight[0],
+            straight_flush_with_both_chance(hole, dead, false)
+        );
+        assert_eq!(
+            p_royal[0],
+            straight_flush_with_both_chance(hole, dead, true)
+        );
+        assert!(p_royal[0] > 0.0 && p_royal[0] < p_straight[0] / 2.0);
+        // Asked the other way round on a fresh cache: the same answers.
+        let mut cache = DealCache::default();
+        assert_eq!(
+            royal.seat_amounts(&view, &mut cache, 0b1111).1[0],
+            p_royal[0]
+        );
+        assert_eq!(
+            straight.seat_amounts(&view, &mut cache, 0b1111).1[0],
+            p_straight[0]
         );
     }
 
