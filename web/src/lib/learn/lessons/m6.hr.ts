@@ -145,7 +145,7 @@ export const m6Hr: LessonBodies<"range-splitting-ip-vs-checks-3bp"> = {
         blocks: [
           "Mnogi live 3-bettori checkaju samo slabe ruke, a sve jako betaju. Protiv njih je check jak znak da je raspon capped, pa u ulozi B možeš betati češće i s više ruku.",
           "Protiv igrača koji gotovo nikad ne rade check-raise nestaje glavni razlog za check iza sa srednjim rukama: betaj ih za tanki value i zaštitu, i tvoja se skupina checka iza smanjuje. Protiv igrača koji često rade check-raise checkaj iza više takvih ruku.",
-          "Podjela stavlja cijeli tvoj raspon u ovu situaciju na jednom od flopova iz knjižnice flopova, a vježbe te zatim stavljaju u nju na turnu i riveru: 3-bet pot, ti u poziciji, protivnik je checkao. Na turnu biraš između checka, beta od 75 % pota i, kad stack nije veći od tri pota, all-ina. Na riveru biraš između checka, nekoliko veličina beta i all-ina. Ocjena je ona koju analiza daje pravoj ruci.",
+          "Podjela stavlja cijeli tvoj raspon u ovu situaciju na jednom od flopova iz knjižnice flopova, a vježbe te zatim stavljaju u nju na turnu i riveru: 3-bet pot, ti u poziciji, protivnik je checkao. Na turnu biraš između checka, beta i, kad stack nije veći od tri pota, all-ina. Na riveru biraš između checka, nekoliko veličina beta i all-ina. Ocjena je ona koju analiza daje pravoj ruci.",
           {
             note: {
               tone: "approximate",
@@ -173,7 +173,7 @@ export const m6Hr: LessonBodies<"range-splitting-ip-vs-checks-3bp"> = {
       "flop-split":
         "Tri flopa iz Railove knjižnice flopova u 3-bet potu, ti u poziciji nakon checka: svaku klasu ruku stavi u check, mali bet ili veliki bet, a ocjenjuje se klasa po klasa prema rješenju.",
       "turn-3bettor":
-        "Dvije situacije na turnu kao 3-bettor u poziciji nakon checka, koje Rail rješava na zahtjev: check, bet od 75 % pota ili all-in kad je stack dovoljno kratak.",
+        "Dvije situacije na turnu kao 3-bettor u poziciji nakon checka, koje Rail rješava na zahtjev: check, bet ili all-in kad je stack dovoljno kratak.",
       "turn-caller":
         "Dvije situacije na turnu kao caller u poziciji nakon što 3-bettor checka, s istim izborom. Pročitaj check prije nego što odlučiš.",
       "river-3bettor":

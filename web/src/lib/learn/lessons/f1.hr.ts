@@ -44,7 +44,7 @@ export const f1Hr: LessonBodies<"cbet-why-and-when" | "cbet-by-texture" | "hand-
         heading: "Malo i često, ili veliko i probrano",
         blocks: [
           "Koliko velik bet treba biti ovisi o tome što tvoj raspon drži pri vrhu. Gdje oba igrača imaju otprilike jednako najboljih ruku, a većina prednosti raisera je u sredini, mali bet s mnogo ruku dobro radi: svaka ruka malo zarađuje od foldova i od uskraćivanja equityja. Gdje raiser jasno ima više najboljih ruku, može betati veće, a veći bet tada mora biti polariziran: jake ruke, plus ruke koje se mogu popraviti i pobijediti ono što calla.",
-          "Railova knjižnica rješava svaki flop s dvije veličine, trećinom i tri četvrtine pota. Kad rješenje s nekom rukom koristi obje, njihovi EV-ovi su blizu i Rail obje ocjenjuje kao dobar izbor; pravi novac košta plan koji ne odgovara boardu.",
+          "Railova knjižnica rješava svaki flop s veličinama koje odgovaraju situaciji; ovdje su to trećina i dvije trećine pota. Kad rješenje s nekom rukom koristi obje, njihovi EV-ovi su blizu i Rail obje ocjenjuje kao dobar izbor; pravi novac košta plan koji ne odgovara boardu.",
           {
             checkpoint: {
               question: "Na suhom raznobojnom flopu s kraljem, koji plan najbolje odgovara rasponu raisera?",
@@ -84,7 +84,7 @@ export const f1Hr: LessonBodies<"cbet-why-and-when" | "cbet-by-texture" | "hand-
     },
     exercises: {
       "flop-cbets":
-        "Šest flopova iz Railove knjižnice: otvorio si, big blind je callao i checkao. Check, bet od trećine ili od tri četvrtine pota, ocijenjeno rješenjem knjižnice za taj flop.",
+        "Šest flopova iz Railove knjižnice: otvorio si, big blind je callao i checkao. Check, bet od trećine ili od dvije trećine pota, ocijenjeno rješenjem knjižnice za taj flop.",
       "your-hands": "Tvoji single-raised potovi u kojima si bio preflop raiser i dobio check na flopu, najskuplji prvi.",
     },
     checks: [

@@ -122,6 +122,7 @@ import {
   riverStartFromTurn,
   solveTurnSpot,
   TURN_PROFILE,
+  turnSituation,
   turnStudyAt,
   type TurnFailure,
   type TurnGrade,
@@ -688,6 +689,7 @@ function handTurn(
       charts,
       model: walk.model,
       acts,
+      situation: turnSituation(potType, streetActs(hand, "flop"), heroFirst ? hero : walk.villain),
       key: {
         players: hand.table.maxSeats,
         stackBucket: `${stackBucket(effectiveBb)}bb`,

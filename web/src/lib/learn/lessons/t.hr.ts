@@ -35,8 +35,8 @@ export const tHr: LessonBodies<
       {
         heading: "Što Railova rješenja turna rade s njima",
         blocks: [
-          "Rail je na mnogo boardova riješio turn buttona nakon što je njegov bet na flopu dobio call, a big blind checkao. Obrazac je jasan: button najčešće beta kad turn upari board ili donese overkartu, a najrjeđe kad na board stavi treću kartu iste boje. Na toj karti checkaju čak i mnogi top parovi: još jedna karta te boje slaže boje callera, pa bi bet dobio call od njih, a ostalo bi foldalo.",
-          "Ruke bez ičega puno betaju na dobrim kartama: overkarta koju big blind rijetko drži, ili karta koja uparuje board i ništa ne mijenja, dopušta blefu da predstavlja jaki dio raspona raisera.",
+          "Rail je na mnogo boardova riješio turn buttona nakon što je njegov bet na flopu dobio call, a big blind checkao. Učestalost beta mijenja se manje nego što bi očekivao: na niskom blanku beta oko pola raspona, a manje kad turn na board stavi treću kartu iste boje. Mijenja se to koje ruke betaju. Na blanku beta oko pola top parova; na trećoj karti iste boje njih četiri od pet checka: ta karta slaže boje callera, pa bi bet dobio call od njih, a ostalo bi foldalo.",
+          "Drawovi na svim ostalim kartama većinom betaju, a ruke bez para dio vremena blefiraju na sve četiri vrste karata: uz betove setova i dva para trebaju i blefovi.",
           {
             widget: { id: "range-vs-range", focus: "range", preset: "btn-vs-bb", board: ["Kd", "8c", "3d", "As"] },
             caption:
@@ -44,11 +44,11 @@ export const tHr: LessonBodies<
           },
           {
             checkpoint: {
-              question: "Button je betao K♠8♦3♦, a big blind je callao. Na kojem turnu button najrjeđe beta kad mu se checka?",
+              question: "Button je betao K♠8♦3♦, a big blind je callao. Na kojem turnu top parovi buttona najčešće checkaju kad mu se checka?",
               options: ["A♣", "3♣", "5♦", "2♠"],
               answer: 2,
               explain:
-                "5♦ stavlja tri karoa na board. Raspon s kojim big blind calla drži mnogo drawova na karo koji su upravo stigli, dok raspon buttona ima više visokih karata i parova, kojima pogoduju as i trica koja uparuje board. Blank dvojka malo mijenja.",
+                "5♦ stavlja tri karoa na board. Raspon s kojim big blind calla drži mnogo drawova na karo koji su upravo stigli, pa bet s jednim parom uglavnom dobiva call od ruku koje ga pobjeđuju. Na ostale tri karte više top parova i dalje može betati za value.",
             },
           },
         ],
@@ -68,7 +68,7 @@ export const tHr: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Razvrstavanje karata koristi ručno napisane raspone za učenje iz knjižnice koncepata. Vježbe na turnu rješavaju se na zahtjev iz raspona chartova suženih kroz flop Railovim heurističkim modelom, s jednom veličinom beta na turnu, tri četvrtine pota.",
+              text: "Razvrstavanje karata koristi ručno napisane raspone za učenje iz knjižnice koncepata. Vježbe na turnu rješavaju se na zahtjev iz raspona chartova suženih kroz flop Railovim heurističkim modelom, s veličinama beta na turnu prema situaciji.",
             },
           },
         ],
@@ -77,7 +77,7 @@ export const tHr: LessonBodies<
     heuristics: {
       rules: [
         "Imenuj vrstu karte prije svoje ruke: overkarta, karta koja zatvara draw, karta koja uparuje board ili blank.",
-        "Kao raiser nastavi betati najviše na overkartama i kartama koje uparuju board; uspori na karti koja zatvara očiti draw.",
+        "Kao raiser na blanku betaj oko pola raspona; na karti koja zatvara očiti draw uspori s jednim parom.",
         "Na karti koja zatvara draw čak i dobre ruke s jednim parom često checkaju.",
         "Ruke bez showdown valuea najbolji su blefovi na kartama koje pogoduju tvom rasponu.",
       ],
@@ -148,7 +148,7 @@ export const tHr: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Rješenja turna na zahtjev: rasponi chartova suženi kroz flop Railovim heurističkim modelom, s jednom veličinom beta na turnu (tri četvrtine pota) i all-inom kad su stackovi kratki.",
+              text: "Rješenja turna na zahtjev: rasponi chartova suženi kroz flop Railovim heurističkim modelom, s veličinama beta na turnu prema situaciji i all-inom kad su stackovi kratki.",
             },
           },
         ],
@@ -216,7 +216,7 @@ export const tHr: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Railovo stablo turna ima jednu veličinu beta, tri četvrtine pota, plus all-in kad su stackovi kratki, pa se overbetovi na turnu ovdje uče računicom i rješenjem rivera, koje ima veličinu od 150 %. Podjela na riveru ispod ocjenjuje se s tom veličinom kao zasebnom grupom.",
+              text: "Railovo rješenje turna ima jednu ili dvije veličine beta za svaku situaciju, plus all-in kad su stackovi kratki. Overbetovi se vježbaju i na riveru, čije rješenje uvijek ima veličinu od 150 %: podjela na riveru ispod ocjenjuje se s tom veličinom kao zasebnom grupom.",
             },
           },
         ],
@@ -235,7 +235,7 @@ export const tHr: LessonBodies<
       ],
     },
     exercises: {
-      "size-the-turn": "Četiri turna nakon calla na flopu, s checkom prema tebi: check, bet od tri četvrtine pota ili all-in, ocijenjeno Railovim rješenjem turna.",
+      "size-the-turn": "Četiri turna nakon calla na flopu, s checkom prema tebi: check, bet ili all-in, ocijenjeno Railovim rješenjem turna.",
       "overbet-split": "Dva rivera u poziciji nakon checka: stavi svaku klasu ruku u check, mali, veliki bet ili overbet, ocijenjeno Railovim rješenjem rivera.",
       "your-hands": "Tvoje odluke na turnu gdje bi Rail betao, najskuplje prve.",
     },
@@ -256,7 +256,7 @@ export const tHr: LessonBodies<
       {
         heading: "Bet u poziciji nakon checka",
         blocks: [
-          "Kad big blind ponovno checka na turnu, Railovo rješenje daje buttonu da često beta: češće nego na mnogim turnovima nakon calla na flopu. Njegov raspon je capped, ali raspon big blinda pokazao je dva checka i drži mnogo ruku koje ne podnose bet.",
+          "Kad big blind ponovno checka na turnu, button u Railovom rješenju beta nešto više od trećine raspona, manje nego nakon calla na flopu: raspon mu je capped. Betaju jake ruke koje je zadržao i drawovi, a većina srednjih parova i ruku s asom kao najvišom kartom opet checka. Big blind je pokazao dva checka i drži mnogo ruku koje ne podnose bet, pa blefovi dobivaju svoje foldove.",
           "Cijena je ona s flopa: bet od tri četvrtine pota od 5,5 bb je oko 4,1 bb, i kao čisti blef treba oko 42,7 % foldova. Protiv raspona koji je dvaput checkao često ih i dobije.",
           {
             widget: { id: "bet-math", focus: "alpha", pot: 5.5, bet: 4.1, share: 0.45 },
@@ -267,21 +267,21 @@ export const tHr: LessonBodies<
       {
         heading: "Lead izvan pozicije",
         blocks: [
-          "Lead na turnu nakon što je flop prošao check-check zove se probe. U Railovim rješenjima turna big blind rijetko leada, čak i ovdje: ruke koje najčešće leadaju su složene skale i jaki drawovi, a ostatak raspona checka i pušta buttona da beta.",
+          "Lead na turnu nakon što je flop prošao check-check zove se probe. U Railovim rješenjima turna big blind ovdje leada s oko četvrtinom raspona: najčešće setovi, skale i jaki drawovi, srednji parovi i ruke s asom kao najvišom kartom gotovo nikad, a većina raspona checka.",
           {
             checkpoint: {
               question: "Flop je prošao check-check. Što u Railovom rješenju turna većina raspona big blinda radi prva na turnu?",
-              options: ["Leada tri četvrtine pota", "Checka", "Ide all-in"],
+              options: ["Leada", "Checka", "Ide all-in"],
               answer: 1,
               explain:
-                "Button često beta kad mu se checka, pa slabe i srednje ruke big blinda malo gube checkom i nakon toga mogu callati ili foldati. Lead se čuva za ruke koje žele odmah graditi pot.",
+                "Slabe i srednje ruke big blinda malo gube checkom: nakon toga mogu callati ili foldati. Lead se čuva za ruke koje žele odmah graditi pot, a button prečesto checka iza da bi se to prepustilo njemu.",
             },
           },
           "Protiv beta buttona big blind se brani kao i inače: protiv 4,1 bb u 5,5 bb [[bluffing-math-alpha-mdf|minimalna obrana]] je 5,5 / 9,6, oko 57 % raspona koji je checkao.",
           {
             note: {
               tone: "approximate",
-              text: "Railovo stablo turna ima jednu veličinu beta, tri četvrtine pota. Manji probe betovi, koje mnogi igrači koriste, nisu u njemu, pa je odluka rješenja da rijetko leada zapravo izbor između checka i velikog leada.",
+              text: "Railovo rješenje turna za lead ima jednu ili dvije veličine. Drugih veličina probe beta, koje mnogi igrači koriste, u njemu nema.",
             },
           },
         ],
@@ -289,9 +289,9 @@ export const tHr: LessonBodies<
     ],
     heuristics: {
       rules: [
-        "Nakon što flop prođe check-check, u poziciji često betaj turn kad ti se opet checka.",
+        "Nakon što flop prođe check-check, u poziciji betaj turn s jakim rukama i drawovima; većinu srednjih parova i ruku s asom kao najvišom kartom opet checkaj.",
         "Blef od tri četvrtine pota i dalje treba oko 43 % foldova; dva checka ih često osiguraju.",
-        "Izvan pozicije leadaj samo s rukama koje žele velik pot odmah; ostalo checkaj.",
+        "Izvan pozicije leadaj s jakim rukama i jakim drawovima; ostalo checkaj.",
         "Brani se protiv beta na turnu barem s udjelom koji traži minimalna obrana.",
       ],
       breaks: [
@@ -328,18 +328,18 @@ export const tHr: LessonBodies<
       {
         heading: "Koje ruke nastavljaju callati",
         blocks: [
-          "U Railovim rješenjima turna, protiv beta od tri četvrtine pota, klase se brane jasnim redom: top parovi callaju gotovo uvijek, srednji parovi često, slabi parovi češće foldaju nego callaju, gutshotovi uglavnom foldaju, a ruke bez para foldaju. Najzanimljivija linija su drawovi.",
+          "U Railovim rješenjima turna, protiv beta od dvije trećine pota, klase se brane jasnim redom: top parovi callaju gotovo uvijek, srednji parovi često, slabi parovi češće foldaju nego callaju, gutshotovi uglavnom foldaju, a ruke bez para foldaju. Najzanimljivija linija su drawovi.",
           {
             checkpoint: {
-              question: "Izvan pozicije protiv beta na turnu od tri četvrtine pota, koju ruku Railovo rješenje najčešće folda?",
-              options: ["Draw na boju", "Srednji par", "Top par"],
+              question: "Izvan pozicije protiv beta na turnu od dvije trećine pota, koju ruku Railovo rješenje najčešće folda?",
+              options: ["Gutshot", "Srednji par", "Top par"],
               answer: 0,
               explain:
-                "S još jednom kartom draw na boju ima 9 outova od 46 karata, oko 19,6 %, manje od 30 % koje traži cijena. U poziciji može callati češće, jer beta kad pogodi i checka kad promaši; izvan pozicije plaća cijenu i kad pogodi često ne dobije više.",
-              math: { fn: "ratio", args: [9, 46], value: 0.196 },
+                "S još jednom kartom gutshot ima 4 outa od 46 karata, oko 8,7 %, daleko manje od 29 % koje traži cijena. Draw na boju ima 9 outova, oko 19,6 %: i to je premalo, pa ga izvan pozicije rješenje također dobar dio vremena folda. U poziciji gotovo uvijek nastavlja, jer beta kad pogodi i checka kad promaši; izvan pozicije plaća cijenu i kad pogodi često ne dobije više.",
+              math: { fn: "ratio", args: [4, 46], value: 0.087 },
             },
           },
-          "To je realizacija equityja na turnu: isti draw u poziciji je call, a izvan pozicije često fold.",
+          "To je realizacija equityja na turnu: isti draw na boju u poziciji je call, a izvan pozicije često fold.",
         ],
       },
       {
@@ -349,7 +349,7 @@ export const tHr: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Rješenja turna na zahtjev: rasponi chartova suženi kroz flop Railovim heurističkim modelom, s jednom veličinom beta na turnu, tri četvrtine pota, i all-inom kad su stackovi kratki.",
+              text: "Rješenja turna na zahtjev: rasponi chartova suženi kroz flop Railovim heurističkim modelom, s veličinama beta na turnu prema situaciji i all-inom kad su stackovi kratki.",
             },
           },
         ],
@@ -385,15 +385,15 @@ export const tHr: LessonBodies<
       {
         heading: "Check-raise na turnu",
         blocks: [
-          "Izvan pozicije protiv beta na turnu najjači potez je check-raise. To je ujedno i najskuplji potez, a Railova rješenja drže ga uskim: big blind raisea uglavnom sa skalama, setovima i dva para, a pridružuje im se tek nekoliko jakih drawova.",
+          "Izvan pozicije protiv beta na turnu najjači potez je check-raise. To je ujedno i najskuplji potez, a Railova rješenja drže ga uskim, oko jedne ruke od dvadeset: najčešće raiseaju setovi i full houseovi, pridružuju im se najjači kombinirani drawovi, a čak i većina skala i dva para samo calla.",
           "Razlog su stackovi. Raise na turnu u single-raised potu priprema all-in na riveru; draw koji raisea i promaši mora odustati od velikog pota ili blefirati ostatak. Jake složene ruke raiseaju jer žele sav novac u potu, a i kad dobiju call i dalje dobivaju.",
           {
             checkpoint: {
-              question: "Izvan pozicije protiv beta na turnu od tri četvrtine pota, s kojom rukom Railovo rješenje najčešće raisea?",
-              options: ["Skala", "Draw na boju", "Top par"],
+              question: "Izvan pozicije protiv beta na turnu od dvije trećine pota, s kojom rukom Railovo rješenje najčešće raisea?",
+              options: ["Set", "Draw na boju", "Top par"],
               answer: 0,
               explain:
-                "Skala želi uvesti stackove i rijetko je iza. Draw na boju izvan pozicije uglavnom calla ili folda, a top par calla: pobjeđuje blefove i slabije parove, a raise bi dobio call samo od boljih.",
+                "Set želi uvesti stackove i rijetko je iza. Draw na boju izvan pozicije uglavnom calla ili folda, a top par calla: pobjeđuje blefove i slabije parove, a raise bi dobio call samo od boljih.",
             },
           },
         ],
@@ -401,8 +401,8 @@ export const tHr: LessonBodies<
       {
         heading: "Lead na turnu",
         blocks: [
-          "Lead u raisera na turnu — nakon calla na flopu ili nakon što je flop prošao check-check — mali je dio zdrave strategije. U Railovim rješenjima rijedak je u obje linije, a ruke koje leadaju su one koje žele velik pot odmah: jake složene ruke koje su se popravile i najjači drawovi.",
-          "Sve ostalo checka: raiser beta dovoljno često da obavi posao, a tvoje srednje ruke zadržavaju showdown value.",
+          "Lead u raisera na turnu — nakon calla na flopu ili nakon što je flop prošao check-check — manji je dio zdrave strategije. U Railovim rješenjima rijedak je nakon calla na flopu, a nakon check-checka leada oko četvrtina raspona. Leadaju ruke koje žele velik pot odmah: jake složene ruke i najjači drawovi.",
+          "Većina ostalog checka: nakon calla na flopu raiser beta dovoljno često da obavi posao, a tvoje srednje ruke zadržavaju showdown value.",
         ],
       },
       {
@@ -417,7 +417,7 @@ export const tHr: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Railovo stablo turna ima jednu veličinu beta i jednu veličinu raisea, svaku od tri četvrtine pota, plus all-in. Manji leadovi i raiseovi ovdje se uče riječima.",
+              text: "Railovo rješenje turna ima jednu ili dvije veličine beta za svaku situaciju i jednu veličinu raisea, tri četvrtine pota, plus all-in. Drugi leadovi i raiseovi ovdje se uče riječima.",
             },
           },
         ],
@@ -426,7 +426,7 @@ export const tHr: LessonBodies<
     heuristics: {
       rules: [
         "Check-raiseaj turn uglavnom s jakim složenim rukama, plus nekoliko najjačih drawova.",
-        "Leadaj turn rijetko: samo s rukama koje žele velik pot odmah.",
+        "Nakon calla na flopu turn leadaj rijetko, a nakon check-checka češće: s rukama koje žele velik pot odmah.",
         "Srednje ruke check-callaj; pusti raisera da beta.",
         "Leadove i raiseove odmjeri tako da stackovi uđu do rivera.",
       ],
@@ -461,7 +461,7 @@ export const tHr: LessonBodies<
       {
         heading: "Barrel ili odustajanje",
         blocks: [
-          "Railova rješenja turna 3-bettora pokazuju istu podjelu kao u single-raised potovima, samo oštriju. Top parovi i bolje češće betaju nego checkaju; ruke bez para i bez showdown valuea puno betaju; srednji parovi većinu vremena checkaju. S tako malo iza srednja ruka koja beta i dobije raise nema kamo.",
+          "Railova rješenja turna 3-bettora pokazuju istu podjelu kao u single-raised potovima, samo oštriju. Top parovi i bolje češće betaju nego checkaju; ruke bez para i bez showdown valuea puno betaju; srednji parovi miješaju i checkaju češće od jednih i drugih. S tako malo iza srednja ruka koja beta i dobije raise nema kamo.",
           {
             checkpoint: {
               question: "3-bettor dobiva check na turnu s otprilike 2,4 puta pot iza. Koja je ruka najprirodniji check?",
@@ -480,7 +480,7 @@ export const tHr: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Rješenja turna na zahtjev: 3-bet rasponi i rasponi za call iz chartova, suženi kroz flop Railovim heurističkim modelom, s jednom veličinom beta na turnu, tri četvrtine pota, i all-inom kad su stackovi kratki.",
+              text: "Rješenja turna na zahtjev: 3-bet rasponi i rasponi za call iz chartova, suženi kroz flop Railovim heurističkim modelom, s veličinama beta na turnu prema situaciji i all-inom kad su stackovi kratki.",
             },
           },
         ],
@@ -489,7 +489,7 @@ export const tHr: LessonBodies<
     heuristics: {
       rules: [
         "U 3-bet potu izračunaj SPR na turnu: blizu 2, bet na turnu priprema all-in na riveru.",
-        "Barrelaj jake ruke i air; srednje parove checkaj.",
+        "Barrelaj jake ruke i air; srednje parove checkaj češće.",
         "Brani se top parovima i jakim drawovima; većina srednjih parova folda.",
         "Na turnu odluči igraš li za stackove.",
       ],

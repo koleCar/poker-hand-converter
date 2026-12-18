@@ -225,7 +225,7 @@ export const courseEn = {
     "approximate-ranges":
       "Approximate: the ranges here are hand-written teaching ranges or rest on Rail's narrowing model, not on a solve of the whole hand. The direction is what to take away.",
     "turn-tree":
-      "Rail solves the turn with one bet size, three quarters of the pot, plus all-in when the stacks are short, and a coarse river below it: the same tree that grades your own turns. Smaller turn bets and overbets are taught here in words and on the river, whose solve has more sizes.",
+      "Rail solves the turn with one or two bet sizes for each situation, plus all-in when the stacks are short, and a coarse river below it: the same tree that grades your own turns. Other turn sizes are taught here in words and on the river, whose solve has more sizes.",
     conceptual: "Conceptual: Rail does not analyse this spot yet, so this lesson teaches the idea without a graded drill.",
     "straddle-not-analysed": "Rail analyses one straddle only: a single 2bb straddle from the seat left of the big blind, 4-6 handed, near 100bb. Other straddled pots are taught in words.",
     "locked-read":
@@ -315,7 +315,7 @@ export const courseEn = {
       trips: "Trips",
     } as Record<string, string>,
     source:
-      "Rail's own flop library: the 6-max 100bb chart ranges for the line, solved on each flop with bets of 33% and 75% of the pot. “Bets” is the share of the whole range that bets; “bets big” the share that bets 75% or all-in. Each solved flop counts once, so a group's figure is a plain average over its flops.",
+      "Rail's own flop library: the 6-max 100bb chart ranges for the line, solved on each flop with bet sizes that fit the situation. “Bets” is the share of the whole range that bets; “bets big” the share that bets more than half the pot or all-in. Each solved flop counts once, so a group's figure is a plain average over its flops.",
     none: "These numbers come from a flop library solved on the current preflop ranges (GTO Wizard's), which Rail does not have yet. They show here when it does.",
   },
 
@@ -342,9 +342,9 @@ export const courseEn = {
     result: (correct: number, total: number, passed: boolean) =>
       `${correct} of ${total} classes where Rail plays them${passed ? " — counts as right." : " — not enough to count as right."}`,
     libraryNote: (line: string, iterations: string, exploitability: string) =>
-      `From Rail's flop library: the ${line} chart ranges solved on this flop (bets of 33% and 75% of the pot, one raise, all-in), ${iterations} iterations, within ${exploitability}% of the pot. A small bet here is up to half the pot. A class counts as right when Rail plays your choice within 15 points of its most played one.`,
+      `From Rail's flop library: the ${line} chart ranges solved on this flop (bet sizes by situation, one raise, all-in), ${iterations} iterations, within ${exploitability}% of the pot. A small bet here is up to half the pot. A class counts as right when Rail plays your choice within 15 points of its most played one.`,
     turnNote:
-      "From a turn solve on demand: the charts' preflop ranges narrowed on the flop by Rail's heuristic model, the turn solved with bets of 75% of the pot and all-in. A class counts as right when Rail plays your choice within 15 points of its most played one.",
+      "From a turn solve on demand: the charts' preflop ranges narrowed on the flop by Rail's heuristic model, the turn solved with bet sizes by situation and all-in. A class counts as right when Rail plays your choice within 15 points of its most played one.",
     riverNote:
       "From a river solve on demand: the charts' preflop ranges narrowed on the flop and turn by Rail's heuristic model, the river solved with bets of 33%, 75% and 150% of the pot and all-in. A small bet is up to half the pot, a big one up to the pot, an overbet more. A class counts as right when Rail plays your choice within 15 points of its most played one.",
     made: {
@@ -423,7 +423,7 @@ export const courseEn = {
 
   spot: {
     flopNote: (line: string, iterations: string, exploitability: string) =>
-      `A flop spot from Rail's flop library: the ${line} chart ranges solved on this flop (bets of 33% and 75% of the pot, one raise, all-in; ${iterations} iterations, within ${exploitability}% of the pot), the same solve that grades your own flops on this line.`,
+      `A flop spot from Rail's flop library: the ${line} chart ranges solved on this flop (bet sizes by situation, one raise, all-in; ${iterations} iterations, within ${exploitability}% of the pot), the same solve that grades your own flops on this line.`,
     flopFirst: "You are first to act on the flop.",
     raised: (villain: string, to: number) => `${villain} raises to ${Math.round(to * 100) / 100} bb.`,
     lineName: (id: string) => {
@@ -442,7 +442,7 @@ export const courseEn = {
             : "";
       return `${seats.join("–")}${pot}`;
     },
-    turnNote: "A turn spot: Rail solves the turn and a coarse river (bet 75% of the pot or all-in), the same solve that grades the analysis' turns. It takes a second or two.",
+    turnNote: "A turn spot: Rail solves the turn, with bet sizes by situation and all-in, and a coarse river below it: the same solve that grades the analysis' turns. It takes a second or two.",
     ownCards: "Your hand",
     turnFirst: "You are first to act on the turn.",
     turnRanges:

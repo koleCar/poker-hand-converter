@@ -13,13 +13,15 @@
  * turn, the out-of-position player first, the charts' rake profile, and a
  * tree chosen by measurement (§10, A5a):
  *
- * - turn: bets of 75% of the pot and all-in, raises of 75% (of the pot after
- *   the call) and all-in, one raise; the all-in only while it is at most
- *   `ALLIN_MAX_POT` pots (with 90 bb behind a 9-pot turn shove is a branch
- *   every iteration pays for and no strategy uses);
- * - plus the sizes the hand itself used on the turn (`lineMenu`): a real bet
- *   far from 75% is solved as played instead of being read as 75% and capped
- *   (44% of the library's turn bets were more than 25% of the pot from 75%);
+ * - turn: each player's bets by situation - the pot, the side and what they
+ *   did last on the flop (`TURN_SIZES`, `lib/solver/turnSizes.ts`, since
+ *   `turn-m2`; 75% for everyone before) - and all-in, raises of 75% (of the
+ *   pot after the call) and all-in, one raise; the all-in only while it is at
+ *   most three pots (with 90 bb behind a 9-pot turn shove is a branch every
+ *   iteration pays for and no strategy uses);
+ * - plus the sizes the hand itself used on the turn, for the player who used
+ *   them (`lineMenu`): a real bet far from the menu's is solved as played
+ *   instead of being read as the nearest size and capped;
  * - river below it: bets of 75% and all-in, always - no raise. Capping the
  *   river's all-in at three pots too solved twice as fast but cost the nuts
  *   their river shove, and a flat of the nuts on the turn came out a Blunder
@@ -58,8 +60,14 @@ import {
   spotKey,
   spotSymmetries,
   symmetrize,
+  TURN_BASE_MENU,
+  TURN_SIZES,
+  turnMenusOf,
   type BetMenu,
   type SolveResult,
+  type TurnPot,
+  type TurnSituation,
+  type TurnSizes,
 } from "../solver";
 import type { GradeResult } from "./grading";
 import { handStrength } from "./narrowing";
@@ -90,14 +98,16 @@ import type { Approximation, OptionAnalysis, TurnFacts, TurnRole, TurnSkipReason
 
 /* ------------------------------------------------------------ constants - */
 
-/** The turn's all-in is offered only up to this many pots (the river's always is). */
-export const ALLIN_MAX_POT = 3;
-/** The turn bet menu, the same for both players. */
-export const TURN_MENU: Readonly<BetMenu> = { bet: [0.75], raise: [0.75], allIn: true, allInMaxPot: ALLIN_MAX_POT };
+/**
+ * The turn's base menu: the raise, the all-in and its cap (three pots; the
+ * river's all-in has none) of every situation, and the whole menu where there
+ * is none (a bomb pot) and in the flop library's trees.
+ */
+export const TURN_MENU: Readonly<BetMenu> = TURN_BASE_MENU;
 /** The coarse river below the turn (§3.2: one size + all-in), with no raise (`TURN_RIVER_RAISE_CAP`). */
 export const TURN_RIVER_MENU: Readonly<BetMenu> = { bet: [0.75], raise: [], allIn: true };
 /** The tree's profile id, part of the spot key. */
-export const TURN_TREE = "turn-m1";
+export const TURN_TREE = "turn-m2";
 /** Raises after the first bet on the turn; none on the river below it. */
 export const TURN_RAISE_CAP = 1;
 export const TURN_RIVER_RAISE_CAP = 0;
@@ -123,8 +133,10 @@ export interface TurnProfile {
   /** Part of the spot key. */
   tree: string;
   menu: BetMenu;
+  /** Each player's bet sizes by situation, in place of `menu`'s (`turnMenusOf`); absent, both bet `menu`'s. */
+  sizes?: TurnSizes;
   /**
-   * Add the hand's own turn sizes to `menu` (`lineMenu`): a bet or raise the
+   * Add the hand's own turn sizes to the menu of the player who used them (`lineMenu`): a bet or raise the
    * hand made more than `LINE_SIZE_GAP` from every menu size becomes a size
    * of the tree, and a shove the menu leaves out (`allInMaxPot`) puts the
    * all-in back.
@@ -144,6 +156,7 @@ export const LINE_SIZE_GAP = 0.1;
 export const TURN_PROFILE: Readonly<TurnProfile> = {
   tree: TURN_TREE,
   menu: TURN_MENU,
+  sizes: TURN_SIZES,
   lineSizes: true,
   riverMenu: TURN_RIVER_MENU,
   raiseCap: TURN_RAISE_CAP,
@@ -177,14 +190,30 @@ export interface TurnSpotInput {
   key: { players: number; stackBucket: string; preflopLine: string; positions: readonly [string, string] };
   /** The turn's actions as played, for the line's own sizes (`TurnProfile.lineSizes`). */
   acts?: readonly StreetAct[];
+  /** What sets both players' bet sizes (`turnSituation`); null (a bomb pot) is the base menu. */
+  situation: TurnSituation | null;
+}
+
+const POTS: Readonly<Record<string, TurnPot>> = { limped: "limped", "single-raised": "srp", "3bet": "3bp", "4bet+": "4bp" };
+
+/**
+ * The situation of a played hand's turn: its pot type (`potTypeOf`) and who
+ * made the flop's last bet or raise. Null where the pot has none (a bomb pot).
+ */
+export function turnSituation(potType: string, flopActs: readonly StreetAct[], oopSeat: number): TurnSituation | null {
+  const pot = POTS[potType];
+  if (!pot) return null;
+  let last: StreetAct | null = null;
+  for (const act of flopActs) if (act.type === "bet" || act.type === "raise") last = act;
+  return { pot, bettor: last === null ? null : last.seat === oopSeat ? 0 : 1 };
 }
 
 /**
- * The turn menu for one hand: `base` plus the sizes the hand itself used on
- * the turn (A5a). A turn bet of 40% with a menu of 75% would be 35% of the
- * pot off the tree - a capped grade - for 44% of the turn bets in the
- * owner's library (§10); solving the size that was played instead costs one
- * branch, and only in the hands that need it. Sizes within `LINE_SIZE_GAP`
+ * One player's turn menu for one hand: `base` plus the sizes of `acts`, the
+ * player's own turn actions (A5a). A turn bet of 40% with a menu of 75%
+ * would be 35% of the pot off the tree - a capped grade; solving the size
+ * that was played instead costs one branch, and only in the hands that need
+ * it. Sizes within `LINE_SIZE_GAP`
  * of a menu size are left to translation. Returns the menu and a suffix for
  * the tree's id (`+b0.4`, `+r1.2`, `+ai`).
  */
@@ -199,15 +228,20 @@ export function lineMenu(
   let suffix = "";
   for (const act of acts) {
     if (act.type !== "bet" && act.type !== "raise") continue;
+    const x = act.sizePot;
     if (act.allIn || act.to >= stackBb - 1e-6) {
-      if (allInMaxPot !== undefined) suffix += "+ai";
-      allInMaxPot = undefined;
+      // A shove inside the cap is in the tree already.
+      if (allInMaxPot !== undefined && !(x !== null && x <= allInMaxPot)) {
+        suffix += "+ai";
+        allInMaxPot = undefined;
+      }
       continue;
     }
-    const x = act.sizePot;
     if (x === null || !(x > 0)) continue;
     const list = act.type === "bet" ? bet : raise;
-    const gap = list.length ? Math.min(...list.map((size) => Math.abs(size - x))) : Infinity;
+    // A menu size under the smallest bet is bet as that bet (a third of a 2 bb pot is 1 bb).
+    const least = act.type === "bet" && act.pot > 0 ? TURN_MIN_BET / act.pot : 0;
+    const gap = list.length ? Math.min(...list.map((size) => Math.abs(Math.max(size, least) - x))) : Infinity;
     if (gap > LINE_SIZE_GAP) {
       const size = round2(x);
       list.push(size);
@@ -260,6 +294,9 @@ export class TurnMemo {
   }
 }
 
+/** A pair of menus as text: what tells two turn trees of one profile apart. */
+const menusText = (menus: readonly BetMenu[]) => menus.map(({ bet, raise, allIn, allInMaxPot }) => `${bet.join(",")};${raise.join(",")};${allIn ? (allInMaxPot ?? "ai") : ""}`).join("/");
+
 /** Everything a turn solve depends on, as one string: the tree, the money, the rake and both ranges to six digits. */
 function turnMemoKey(input: TurnSpotInput, tree: string, ranges: readonly Float64Array[], rake: { percent: number; cap: number }): string {
   const six = (value: number) => Number(value.toPrecision(6));
@@ -297,11 +334,18 @@ export function solveTurnSpot(
   }
   const ranges: [Float64Array, Float64Array] = input.heroFirst ? [heroRange, villainRange] : [villainRange, heroRange];
   const rake = rakeOf(input.charts);
-  const line = profile.lineSizes && input.acts ? lineMenu(profile.menu, input.acts, input.stackBb) : null;
-  const menu = line?.menu ?? profile.menu;
-  const tree = profile.tree + (line?.suffix ?? "");
+  const oopSeat = input.heroFirst ? input.heroSeat : input.villainSeat;
+  let menus = profile.sizes ? turnMenusOf(input.situation, profile.sizes, profile.menu) : ([profile.menu, profile.menu] as [BetMenu, BetMenu]);
+  let tree = profile.tree;
+  if (profile.lineSizes && input.acts) {
+    const acts = input.acts;
+    const lines = menus.map((menu, p) => lineMenu(menu, acts.filter((act) => (act.seat === oopSeat) === (p === 0)), input.stackBb));
+    menus = [lines[0].menu, lines[1].menu];
+    tree += lines[0].suffix + lines[1].suffix;
+  }
+  const sized = `${tree}:${menusText(menus)}`;
 
-  const memoKey = memo ? turnMemoKey(input, tree, ranges, rake) : "";
+  const memoKey = memo ? turnMemoKey(input, sized, ranges, rake) : "";
   let result: SolveResult;
   try {
     result = memo?.get(memoKey) ?? solveTurn(
@@ -311,7 +355,7 @@ export function solveTurnSpot(
         pot: input.potBb,
         stack: input.stackBb,
         firstToAct: 0,
-        menus: [menu, menu],
+        menus,
         riverMenus: [profile.riverMenu, profile.riverMenu],
         raiseCap: profile.raiseCap,
         riverRaiseCap: profile.riverRaiseCap,
@@ -352,7 +396,7 @@ export function solveTurnSpot(
         line: "-",
         sprBucket: `spr${Math.round((input.stackBb / input.potBb) * 4) / 4}`,
         rake: rake.name.replace(/\s/g, ""),
-        tree,
+        tree: sized,
         ranges,
       }),
     );

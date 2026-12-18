@@ -15,8 +15,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { pickedSteps, setFor, spotOptions, streetSizes, unavailable, DEFAULT_SETTINGS } from "../../web/src/components/trainer/settings.js";
-import { FLOP_PROFILE, flopLinesFor, memoryLibrary, TURN_PROFILE } from "../../web/src/lib/analysis/index.js";
-import { decodeChunk, flopKey } from "../../web/src/lib/solver/index.js";
+import { FLOP_PROFILE, flopLinesFor, memoryLibrary } from "../../web/src/lib/analysis/index.js";
+import { decodeChunk, flopKey, TURN_SIZES, turnMenusOf } from "../../web/src/lib/solver/index.js";
+import { betBucket } from "../../web/src/lib/training/focusDeal.js";
 import { analysisReadsLine, closedLines, drawClosedLine, pickedLibraryFlop } from "../../web/src/lib/training/flop.js";
 import { scriptMoney } from "../../web/src/lib/training/handText.js";
 import { prepareFlopLibrary, runTrainingJob, type TrainingRequest } from "../../web/src/lib/training/jobs.js";
@@ -71,7 +72,12 @@ describe("turn and river spots", () => {
         expect(flopKey(spot.board.slice(0, 3))).toBe("Ks8h4d");
         // Out of position bets 50%, in position 25%: never the old 33% and 75%.
         for (const size of betSizes(spot, "flop")) expect([...oop, ...ip].some((own) => Math.abs(own - size) < 0.01)).toBe(true);
-        if (type === "river") for (const size of betSizes(spot, "turn")) expect(size).toBeCloseTo(TURN_PROFILE.menu.bet[0], 2);
+        // The turn's bets are the situation's sizes, or the all-in.
+        const bettor = (spot.script.flop ?? []).filter((act) => act.type === "bet" || act.type === "raise").pop();
+        const turnBets = turnMenusOf({ pot: "3bp", bettor: bettor ? (bettor.position === "BB" ? 0 : 1) : null }).flatMap((menu) => menu.bet);
+        const money = scriptMoney({ ...spot.script, turn: [], river: undefined });
+        const jam = Math.min(...[spot.hero, spot.villain].map((seat) => money.streetBehind.turn?.[seat] ?? 0)) / (money.streetPot.turn ?? 1);
+        if (type === "river") for (const size of betSizes(spot, "turn")) expect(turnBets.some((own) => Math.abs(own - size) < 0.02) || size >= jam - 0.02).toBe(true);
 
         const graded = await run({ type: "answer", jobId: 2, spot, menuIndex: 0 });
         if (graded.type !== "graded" || !graded.decision?.grade) throw new Error(`seed ${seed}: not graded`);
@@ -93,8 +99,12 @@ describe("turn and river spots", () => {
   });
 
   it("turns away a bet size the turn never bets without solving for it", async () => {
+    // A 3-bet pot's flop checked through: a bucket none of the villain's sizes falls in (over three pots behind, so no all-in either).
+    const bets = TURN_SIZES["3bp-oop-checked"].map(betBucket);
+    const size = ["20-40", "40-60", "60-85", "85-125"].find((id) => !bets.includes(id))!;
+    expect(size).toBeDefined();
     const started = performance.now();
-    const request: TrainingRequest = { type: "turn", jobId: 1, options: { set: CLASSIC, seat: "ip", facing: "bet", size: "20-40" }, seed: 1 };
+    const request: TrainingRequest = { type: "turn", jobId: 1, options: { set: CLASSIC, seat: "ip", facing: "bet", flop: "checked", size }, seed: 1 };
     const dealt = await run(request);
     expect(dealt.type === "spot" && dealt.spot).toBeNull();
     expect(performance.now() - started).toBeLessThan(2000);
@@ -141,7 +151,10 @@ describe("the settings", () => {
 
   it("know the sizes a picked line's solve bets", () => {
     expect(streetSizes(CLASSIC, "fffrfc", "flop")).toEqual([[0.25], [0.33, 0.66]]);
-    expect(streetSizes(CLASSIC, "fffrfc", "turn")).toEqual([[0.75], [0.75]]);
+    // The turn's follow who bet the flop last.
+    expect(streetSizes(CLASSIC, "fffrfc", "turn", "xx")).toEqual([TURN_SIZES["srp-oop-checked"], TURN_SIZES["srp-ip-checked"]]);
+    expect(streetSizes(CLASSIC, "fffrfc", "turn", "xb33")).toEqual([TURN_SIZES["srp-oop-caller"], TURN_SIZES["srp-ip-bettor"]]);
+    expect(streetSizes(CLASSIC, "fffrfrc", "turn", "b75")).toEqual([TURN_SIZES["3bp-oop-bettor"], TURN_SIZES["3bp-ip-caller"]]);
     expect(streetSizes(CLASSIC, "rffcff", "flop")).toBeNull();
     const sizes = streetSizes(CLASSIC, "fffrfc", "flop");
     expect(pickedSteps("xb33", sizes).map((step) => step.size)).toEqual([null, 0.33, null]);

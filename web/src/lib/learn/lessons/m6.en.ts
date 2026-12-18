@@ -147,7 +147,7 @@ export const m6En: LessonBodies<"range-splitting-ip-vs-checks-3bp"> = {
         blocks: [
           "Many live 3-bettors check only their weak hands and bet everything strong. Against them a check is a strong sign that the range is capped, and in role B you can stab more often and with more hands.",
           "Against players who almost never check-raise, the main reason to check back medium hands disappears: bet them for thin value and protection, and your check-back bucket shrinks. Against players who check-raise a lot, check back more of them.",
-          "The split puts your whole range in this spot on one of the flop library's flops, and the drills then put you in it on the turn and the river: a 3-bet pot, you in position, the opponent checked. On the turn you choose between checking, betting 75% of the pot and, when the stack is at most three pots, going all in. On the river you choose from a check, several bet sizes and all in. The grade is the one the analysis gives a real hand.",
+          "The split puts your whole range in this spot on one of the flop library's flops, and the drills then put you in it on the turn and the river: a 3-bet pot, you in position, the opponent checked. On the turn you choose between checking, betting and, when the stack is at most three pots, going all in. On the river you choose from a check, several bet sizes and all in. The grade is the one the analysis gives a real hand.",
           {
             note: {
               tone: "approximate",
@@ -175,7 +175,7 @@ export const m6En: LessonBodies<"range-splitting-ip-vs-checks-3bp"> = {
       "flop-split":
         "Three flops from Rail's flop library in a 3-bet pot, you in position after a check: put each hand class into check, small bet or big bet, graded class by class against the solve.",
       "turn-3bettor":
-        "Two turn spots as the in-position 3-bettor after a check, solved by Rail on demand: check, bet 75% of the pot, or all in when the stack is short enough.",
+        "Two turn spots as the in-position 3-bettor after a check, solved by Rail on demand: check, bet, or all in when the stack is short enough.",
       "turn-caller":
         "Two turn spots as the in-position caller after the 3-bettor checks, with the same menu. Read the check before you choose.",
       "river-3bettor":

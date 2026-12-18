@@ -417,11 +417,11 @@ export const xEn: LessonBodies<
         heading: "Aggression is not the same as bluffing",
         blocks: [
           "The opponents panel counts bets and raises; it cannot tell a bluff from a strong hand played fast. A player who bets a lot may simply hold a lot. The read that matters is what he shows down after betting — your own hands where you called and saw the cards — and that sample builds slowly.",
-          "The turn works the same way, with one caution: Rail solves the turn with a single bet size, so the turn drills here practise calling barrels against Rail's baseline, not against a locked opponent.",
+          "The turn works the same way, with one caution: the lab locks the river only, so the turn drills here practise calling barrels against Rail's baseline, not against a locked opponent.",
           {
             note: {
               tone: "approximate",
-              text: "The lab locks the river only. Turn spots are solved with one bet size (75% of the pot) and all-in, on ranges narrowed by Rail's heuristic model.",
+              text: "The lab locks the river only. Turn spots are solved with bet sizes by situation and all-in, on ranges narrowed by Rail's heuristic model.",
             },
           },
         ],

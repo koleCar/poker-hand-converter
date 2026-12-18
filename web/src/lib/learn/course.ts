@@ -450,9 +450,9 @@ export function countsTowardsPass(def: ExerciseDef, flopLibrary = false): def is
  *   are in the library (L2);
  * - `multiway-heuristic`: the library is heads-up; multiway flops are read by
  *   the heuristic and the MDF split (A9), without a solver grade (L2);
- * - `turn-tree`: the turn is solved on A5a's coarse tree — one bet size, 75%
- *   of the pot, plus all-in up to three pots — so turn sizes other than those
- *   are taught in words (L3);
+ * - `turn-tree`: the turn is solved on A5a's coarse tree — one or two bet
+ *   sizes per situation (`TURN_SIZES`), plus all-in up to three pots — so
+ *   turn sizes other than those are taught in words (L3);
  * - `locked-read`: the exploit lab freezes the opponent everywhere but the
  *   lock and best-responds on a river solve: a read is a model of a player,
  *   and the lab is a river only (L4).

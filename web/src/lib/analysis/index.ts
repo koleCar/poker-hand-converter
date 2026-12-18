@@ -350,7 +350,6 @@ export {
   type StudyCombo,
 } from "./river";
 export {
-  ALLIN_MAX_POT,
   LINE_SIZE_GAP,
   TURN_CATEGORIES,
   TURN_MAX_ITERATIONS,
@@ -360,6 +359,7 @@ export {
   TURN_RIVER_MENU,
   TURN_TARGET_PCT,
   TURN_TREE,
+  turnSituation,
   TurnMemo,
   followTurnLine,
   gradeTurn,

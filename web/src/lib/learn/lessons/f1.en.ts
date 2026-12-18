@@ -47,7 +47,7 @@ export const f1En: LessonBodies<"cbet-why-and-when" | "cbet-by-texture" | "hand-
         heading: "Small and often, or big and selective",
         blocks: [
           "How big to bet follows what your range holds at the top. Where both players hold about as many of the very best hands, and most of the raiser's edge is in the middle, a small bet with many hands works: each hand gains a little from folds and from denial. Where the raiser holds clearly more of the very best hands, it can bet bigger, and a bigger bet must then be polarised: strong hands, plus hands that can improve to beat what calls.",
-          "Rail's library solves every flop with two sizes, a third and three quarters of the pot. When the solve uses both with a hand, their EVs are close and Rail grades either as a good choice; what costs real money is a plan that does not fit the board.",
+          "Rail's library solves every flop with sizes that fit the situation; here they are a third and two thirds of the pot. When the solve uses both with a hand, their EVs are close and Rail grades either as a good choice; what costs real money is a plan that does not fit the board.",
           {
             checkpoint: {
               question: "On a king-high, dry, rainbow flop, which plan fits the raiser's range best?",
@@ -87,7 +87,7 @@ export const f1En: LessonBodies<"cbet-why-and-when" | "cbet-by-texture" | "hand-
     },
     exercises: {
       "flop-cbets":
-        "Six flops from Rail's library: you opened, the big blind called and checked. Check, bet a third or bet three quarters of the pot, graded by the library's solve of that flop.",
+        "Six flops from Rail's library: you opened, the big blind called and checked. Check, bet a third or bet two thirds of the pot, graded by the library's solve of that flop.",
       "your-hands": "Your own single-raised pots where you raised preflop and were checked to on the flop, the costliest first.",
     },
     checks: [
