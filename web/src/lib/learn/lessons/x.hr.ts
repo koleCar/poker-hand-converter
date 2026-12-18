@@ -410,11 +410,11 @@ export const xHr: LessonBodies<
         heading: "Agresija nije isto što i blefiranje",
         blocks: [
           "Panel protivnika broji betove i raiseove; ne može razlikovati blef od jake ruke odigrane brzo. Igrač koji puno beta možda jednostavno puno i drži. Procjena koja vrijedi je ono što pokaže na showdownu nakon betanja — tvoje ruke u kojima si callao i vidio karte — a taj uzorak raste sporo.",
-          "Turn radi isto, uz jedan oprez: Rail rješava turn s jednom veličinom beta, pa turn vježbe ovdje vježbaju callanje barrela protiv Railove osnove, a ne protiv zaključanog protivnika.",
+          "Turn radi isto, uz jedan oprez: laboratorij zaključava samo river, pa turn vježbe ovdje vježbaju callanje barrela protiv Railove osnove, a ne protiv zaključanog protivnika.",
           {
             note: {
               tone: "approximate",
-              text: "Laboratorij zaključava samo river. Turn situacije rješavaju se s jednom veličinom beta (75 % pota) i all-inom, na rasponima suženim Railovim heurističkim modelom.",
+              text: "Laboratorij zaključava samo river. Turn situacije rješavaju se s veličinama beta prema situaciji i all-inom, na rasponima suženim Railovim heurističkim modelom.",
             },
           },
         ],

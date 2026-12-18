@@ -35,7 +35,7 @@ export interface FlopBetRow {
   flop: string;
   /** Share of the raiser's range that bets, any size. */
   bet: number;
-  /** Share that bets big (75% of the pot, or all-in). */
+  /** Share that bets big (above `BIG_FROM`, or all-in). */
   big: number;
 }
 

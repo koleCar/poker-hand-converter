@@ -470,7 +470,7 @@ export const outlineHr: LessonOutlines = {
     summary: "Kako igrati turn nakon što su oba igrača checkala flop: lead izvan pozicije, bet u poziciji i obrana od obojega.",
     goals: [
       "Objasni kako checkani flop ograničava oba raspona, svaki na svoj način.",
-      "Objasni zašto Railovo rješenje rijetko leada turn izvan pozicije, čak i nakon checkanog flopa.",
+      "Objasni s kojim rukama Railovo rješenje leada turn nakon checkanog flopa i zašto većina raspona i dalje checka.",
       "Betaj turn u poziciji nakon što je flop prošao check-check.",
       "Brani se razumno od leadova i odgođenih betova na turnu.",
     ],

@@ -223,7 +223,7 @@ export const courseHr = {
     "approximate-ranges":
       "Približno: rasponi ovdje su ručno napisani rasponi za učenje ili počivaju na Railovom modelu sužavanja, a ne na rješenju cijele ruke. Ono što treba zapamtiti je smjer.",
     "turn-tree":
-      "Rail rješava turn s jednom veličinom beta, tri četvrtine pota, plus all-in kad su stackovi kratki, i grubim riverom ispod njega: isto stablo koje ocjenjuje tvoje turnove. Manji betovi na turnu i overbetovi ovdje se uče riječima i na riveru, čije rješenje ima više veličina.",
+      "Rail rješava turn s jednom ili dvije veličine beta za svaku situaciju, plus all-in kad su stackovi kratki, i grubim riverom ispod njega: isto stablo koje ocjenjuje tvoje turnove. Druge veličine na turnu ovdje se uče riječima i na riveru, čije rješenje ima više veličina.",
     conceptual: "Konceptualno: Rail ovu situaciju još ne analizira, pa lekcija uči ideju bez ocijenjene vježbe.",
     "straddle-not-analysed": "Rail analizira samo jedan straddle: jedan straddle od 2 bb sa sjedala lijevo od big blinda, za 4-6 igrača, oko 100 bb. Ostali potovi sa straddleom uče se riječima.",
     "locked-read":
@@ -315,7 +315,7 @@ export const courseHr = {
       trips: "Tris na boardu",
     } as Record<string, string>,
     source:
-      "Railova vlastita knjižnica flopova: rasponi iz chartova za 6-max i 100bb za tu liniju, riješeni na svakom flopu s betovima od 33 % i 75 % pota. „Beta“ je udio cijelog raspona koji beta; „beta veliko“ udio koji beta 75 % ili all-in. Svaki riješeni flop broji se jednom, pa je broj za skupinu obični prosjek njezinih flopova.",
+      "Railova vlastita knjižnica flopova: rasponi iz chartova za 6-max i 100bb za tu liniju, riješeni na svakom flopu s veličinama beta koje odgovaraju situaciji. „Beta“ je udio cijelog raspona koji beta; „beta veliko“ udio koji beta više od pola pota ili all-in. Svaki riješeni flop broji se jednom, pa je broj za skupinu obični prosjek njezinih flopova.",
     none: "Ovi brojevi dolaze iz knjižnice flopova solvane na trenutnim preflop rangeovima (GTO Wizardovim), koju Rail još nema. Prikazat će se ovdje kad je bude.",
   },
 
@@ -342,9 +342,9 @@ export const courseHr = {
     result: (correct: number, total: number, passed: boolean) =>
       `${correct} od ${total} klasa tamo gdje ih Rail igra${passed ? " — računa se kao točno." : " — nedovoljno da se računa kao točno."}`,
     libraryNote: (line: string, iterations: string, exploitability: string) =>
-      `Iz Railove knjižnice flopova: rasponi iz chartova za ${line} riješeni na ovom flopu (betovi od 33 % i 75 % pota, jedan raise, all-in), ${iterations} iteracija, unutar ${exploitability} % pota. Mali bet ovdje je do pola pota. Klasa se računa kao točna kad Rail tvoj izbor igra najviše 15 postotnih bodova rjeđe od svog najčešćeg.`,
+      `Iz Railove knjižnice flopova: rasponi iz chartova za ${line} riješeni na ovom flopu (veličine beta prema situaciji, jedan raise, all-in), ${iterations} iteracija, unutar ${exploitability} % pota. Mali bet ovdje je do pola pota. Klasa se računa kao točna kad Rail tvoj izbor igra najviše 15 postotnih bodova rjeđe od svog najčešćeg.`,
     turnNote:
-      "Iz rješenja turna na licu mjesta: preflop rasponi iz chartova suženi na flopu Railovim heurističkim modelom, turn riješen s betom od 75 % pota i all-inom. Klasa se računa kao točna kad Rail tvoj izbor igra najviše 15 postotnih bodova rjeđe od svog najčešćeg.",
+      "Iz rješenja turna na licu mjesta: preflop rasponi iz chartova suženi na flopu Railovim heurističkim modelom, turn riješen s veličinama beta prema situaciji i all-inom. Klasa se računa kao točna kad Rail tvoj izbor igra najviše 15 postotnih bodova rjeđe od svog najčešćeg.",
     riverNote:
       "Iz rješenja rivera na licu mjesta: preflop rasponi iz chartova suženi na flopu i turnu Railovim heurističkim modelom, river riješen s betovima od 33 %, 75 % i 150 % pota i all-inom. Mali bet je do pola pota, veliki do pota, overbet veći. Klasa se računa kao točna kad Rail tvoj izbor igra najviše 15 postotnih bodova rjeđe od svog najčešćeg.",
     made: {
@@ -423,7 +423,7 @@ export const courseHr = {
 
   spot: {
     flopNote: (line: string, iterations: string, exploitability: string) =>
-      `Situacija na flopu iz Railove knjižnice flopova: rasponi iz chartova za ${line} riješeni na ovom flopu (betovi od 33 % i 75 % pota, jedan raise, all-in; ${iterations} iteracija, unutar ${exploitability} % pota), isto rješenje kojim se ocjenjuju tvoji flopovi na ovoj liniji.`,
+      `Situacija na flopu iz Railove knjižnice flopova: rasponi iz chartova za ${line} riješeni na ovom flopu (veličine beta prema situaciji, jedan raise, all-in; ${iterations} iteracija, unutar ${exploitability} % pota), isto rješenje kojim se ocjenjuju tvoji flopovi na ovoj liniji.`,
     flopFirst: "Ti si prvi na potezu na flopu.",
     raised: (villain: string, to: number) => `${villain} raisea na ${String(Math.round(to * 100) / 100).replace(".", ",")} bb.`,
     lineName: (id: string) => {
@@ -443,7 +443,7 @@ export const courseHr = {
       return `${seats.join("–")}${pot}`;
     },
     turnNote:
-      "Situacija na turnu: Rail rješava turn i grubi river (bet od 75 % pota ili all-in), isto rješenje kojim analiza ocjenjuje turnove. Traje sekundu-dvije.",
+      "Situacija na turnu: Rail rješava turn, s veličinama beta prema situaciji i all-inom, i grubi river ispod njega: isto rješenje kojim analiza ocjenjuje turnove. Traje sekundu-dvije.",
     ownCards: "Tvoja ruka",
     turnFirst: "Ti si prvi na potezu na turnu.",
     turnRanges:

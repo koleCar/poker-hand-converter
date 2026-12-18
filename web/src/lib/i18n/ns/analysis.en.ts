@@ -511,7 +511,7 @@ function turnSentences(decision: DecisionAnalysis, trainer = false): string[] {
     out.push(`The opponent's range here is merged: ${pct(v.medium)} of it is medium-strength hands.`);
   }
   if (decision.approximations.includes("size-translated")) {
-    out.push("A bet size in this turn line was read as the nearest of the solver's sizes (75% of the pot and all-in, raises 75% and all-in, plus the sizes this hand used).");
+    out.push("A bet size in this turn line was read as the nearest of the solver's sizes (one or two for the situation and all-in, raises 75% and all-in, plus the sizes this hand used).");
   }
   if (turn.capped && !isBombPot(decision)) {
     out.push(
@@ -1284,7 +1284,7 @@ export const analysisEn = {
       weak: "Behind: beats under 25% now",
     } as Record<string, string>,
     solved: (iterations: number, exploitability: number) =>
-      `Solved through the river in ${num(iterations)} iterations to within ${num(exploitability, 2)}% of the pot. Ranges narrowed by a heuristic model on the flop; turn sizes 75% of the pot and all-in (raises 75% and all-in) plus any size this hand used; below it a coarse river, 75% and all-in.`,
+      `Solved through the river in ${num(iterations)} iterations to within ${num(exploitability, 2)}% of the pot. Ranges narrowed by a heuristic model on the flop; turn bet sizes by situation and all-in (raises 75% and all-in) plus any size this hand used; below it a coarse river, 75% and all-in.`,
     evNote: "EV in big blinds, net from the start of the turn, with the pot counted as winnable.",
   },
 

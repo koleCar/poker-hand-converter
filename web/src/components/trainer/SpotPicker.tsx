@@ -383,7 +383,7 @@ export function SpotPicker({
   const aggressor = state.node ? lineAggressor(state.line, charts.game.positions) : null;
   const streetName = (street: StreetMode) => t.modes[street] ?? street;
   const flopSizes = players ? streetSizes(settings.set, state.line, "flop") : null;
-  const turnSizes = players ? streetSizes(settings.set, state.line, "turn") : null;
+  const turnSizes = players ? streetSizes(settings.set, state.line, "turn", settings.flopLine) : null;
 
   return (
     <div className={css.picker}>

@@ -469,7 +469,7 @@ export const outlineEn: LessonOutlines = {
     summary: "How to play the turn after both players checked the flop: leading out of position, betting in position, and defending against both.",
     goals: [
       "Explain how a checked flop caps both ranges in different ways.",
-      "Explain why Rail's solve rarely leads the turn out of position, even after the flop checks through.",
+      "Explain which hands Rail's solve leads with on the turn after the flop checks through, and why most of the range still checks.",
       "Bet the turn in position after the flop checks through.",
       "Defend sensibly against turn leads and delayed bets.",
     ],

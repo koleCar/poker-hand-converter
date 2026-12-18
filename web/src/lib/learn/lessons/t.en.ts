@@ -38,8 +38,8 @@ export const tEn: LessonBodies<
       {
         heading: "What Rail's turn solves do with them",
         blocks: [
-          "Rail solved the button's turn after its flop bet was called and the big blind checked, on many boards. The pattern is clear: the button bets most often when the turn pairs the board or brings an overcard, and least often when it puts a third card of a suit on the board. On that card even many top pairs check: one more card of the suit makes the caller's flushes, and the bet would be called by them and fold out the rest.",
-          "Hands with nothing at all bet a lot on the good cards: an overcard that the big blind cannot hold often, or a pairing card that changes nothing, lets a bluff represent the strong part of the raiser's range.",
+          "Rail solved the button's turn after its flop bet was called and the big blind checked, on many boards. How often it bets changes less than you might expect: about half the time on a low blank, and less when the turn puts a third card of a suit on the board. What changes is which hands bet. On a blank about half of the top pairs bet; on the third card of a suit four in five of them check: the card makes the caller's flushes, and the bet would be called by them and fold out the rest.",
+          "Draws bet most of the time on every other card, and hands with no pair keep bluffing part of the time on all four kinds: the bets with sets and two pairs need some bluffs next to them.",
           {
             widget: { id: "range-vs-range", focus: "range", preset: "btn-vs-bb", board: ["Kd", "8c", "3d", "As"] },
             caption:
@@ -47,11 +47,11 @@ export const tEn: LessonBodies<
           },
           {
             checkpoint: {
-              question: "The button bet K♠8♦3♦ and the big blind called. Which turn does the button bet least often when checked to?",
+              question: "The button bet K♠8♦3♦ and the big blind called. On which turn do the button's top pairs check most often when checked to?",
               options: ["A♣", "3♣", "5♦", "2♠"],
               answer: 2,
               explain:
-                "The 5♦ puts three diamonds on the board. The big blind's calling range holds many diamond draws that just got there, while the button's range has more big cards and pairs, which the ace and the pairing three favour. A blank deuce changes little.",
+                "The 5♦ puts three diamonds on the board. The big blind's calling range holds many diamond draws that just got there, so a bet with one pair is called mostly by hands that beat it. On the other three cards more of the top pairs can still bet for value.",
             },
           },
         ],
@@ -71,7 +71,7 @@ export const tEn: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "The card sorting uses the concept library's hand-written teaching ranges. The turn drills are solved on demand from the charts' ranges narrowed through the flop by Rail's heuristic model, with one turn bet size, three quarters of the pot.",
+              text: "The card sorting uses the concept library's hand-written teaching ranges. The turn drills are solved on demand from the charts' ranges narrowed through the flop by Rail's heuristic model, with turn bet sizes by situation.",
             },
           },
         ],
@@ -80,7 +80,7 @@ export const tEn: LessonBodies<
     heuristics: {
       rules: [
         "Name the card's kind before your hand's: overcard, completing card, pairing card or blank.",
-        "As the raiser, keep betting most on overcards and pairing cards; slow down on the card that completes the obvious draw.",
+        "As the raiser, bet about half your range on a blank; on the card that completes the obvious draw, slow down with one pair.",
         "On a completing card, even good one-pair hands often check.",
         "Hands with no showdown value make the best bluffs on cards that favour your range.",
       ],
@@ -151,7 +151,7 @@ export const tEn: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Turn solves on demand: the charts' ranges narrowed through the flop by Rail's heuristic model, with one turn bet size (three quarters of the pot) and all-in when the stacks are short.",
+              text: "Turn solves on demand: the charts' ranges narrowed through the flop by Rail's heuristic model, with turn bet sizes by situation and all-in when the stacks are short.",
             },
           },
         ],
@@ -219,7 +219,7 @@ export const tEn: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Rail's turn tree has one bet size, three quarters of the pot, plus all-in when the stacks are short, so turn overbets are taught here with the arithmetic and with the river solve, which has a 150% size. The river split below is graded with that size as its own group.",
+              text: "Rail's turn solve has one or two bet sizes for each situation, plus all-in when the stacks are short. Overbets are also practised on the river, whose solve always has a 150% size: the river split below is graded with that size as its own group.",
             },
           },
         ],
@@ -238,7 +238,7 @@ export const tEn: LessonBodies<
       ],
     },
     exercises: {
-      "size-the-turn": "Four turns after a called flop bet, checked to you: check, bet three quarters of the pot or go all-in, graded by Rail's turn solve.",
+      "size-the-turn": "Four turns after a called flop bet, checked to you: check, bet or go all-in, graded by Rail's turn solve.",
       "overbet-split": "Two rivers in position after a check: put each hand class into check, small, big or overbet, graded by Rail's river solve.",
       "your-hands": "Your own turn decisions where Rail would have bet, the costliest first.",
     },
@@ -259,7 +259,7 @@ export const tEn: LessonBodies<
       {
         heading: "Betting in position after the check",
         blocks: [
-          "When the big blind checks again on the turn, Rail's solve has the button bet often: more often than on many turns after a called flop bet. Its range is capped, but the big blind's has shown two checks and holds a lot of hands that cannot stand a bet.",
+          "When the big blind checks again on the turn, Rail's solve has the button bet a bit over a third of its range, less than after a called flop bet: its range is capped. The hands that bet are the strong ones it kept back and the draws; most middle pairs and ace-highs check again. The big blind has shown two checks and holds a lot of hands that cannot stand a bet, so the bluffs get their folds.",
           "The price is the flop's: a bet of three quarters of the 5.5 bb pot is about 4.1 bb, and as a pure bluff it needs about 42.7% folds. Against a range that checked twice, it often gets them.",
           {
             widget: { id: "bet-math", focus: "alpha", pot: 5.5, bet: 4.1, share: 0.45 },
@@ -270,21 +270,21 @@ export const tEn: LessonBodies<
       {
         heading: "Leading out of position",
         blocks: [
-          "A lead on the turn after the flop checks through is called a probe. In Rail's turn solves, the big blind leads rarely, even here: the hands that lead most often are made straights and strong draws, and the rest of its range checks and lets the button bet.",
+          "A lead on the turn after the flop checks through is called a probe. In Rail's turn solves, the big blind leads with about a quarter of its range here: sets, straights and strong draws lead most often, middle pairs and ace-highs almost never, and most of the range checks.",
           {
             checkpoint: {
               question: "The flop checked through. In Rail's turn solve, what does most of the big blind's range do first on the turn?",
-              options: ["Leads three quarters of the pot", "Checks", "Goes all-in"],
+              options: ["Leads with a bet", "Checks", "Goes all-in"],
               answer: 1,
               explain:
-                "The button bets often when checked to, so the big blind's weak and medium hands lose little by checking and can call or fold after. Leading is kept for the hands that want to build a pot at once.",
+                "The big blind's weak and medium hands lose little by checking: they can call or fold after. Leading is kept for the hands that want to build a pot at once, and the button checks back too often to leave that to it.",
             },
           },
           "Facing the button's bet, the big blind defends as usual: against 4.1 bb into 5.5 bb, [[bluffing-math-alpha-mdf|minimum defence]] is 5.5 / 9.6, about 57%, of the range that checked.",
           {
             note: {
               tone: "approximate",
-              text: "Rail's turn tree has one bet size, three quarters of the pot. Smaller probes, which many players use, are not in it, so the solve's choice to lead rarely is a choice between checking and a big lead.",
+              text: "Rail's turn solve gives the lead one or two sizes. Other probe sizes, which many players use, are not in it.",
             },
           },
         ],
@@ -292,9 +292,9 @@ export const tEn: LessonBodies<
     ],
     heuristics: {
       rules: [
-        "After the flop checks through, bet the turn in position often when checked to again.",
+        "After the flop checks through, bet the turn in position with strong hands and draws; check most middle pairs and ace-highs again.",
         "A bluff of three quarters of the pot still needs about 43% folds; two checks often supply them.",
-        "Out of position, lead only with hands that want a big pot now; check the rest.",
+        "Out of position, lead with strong hands and strong draws; check the rest.",
         "Defend a turn bet with at least the share minimum defence asks.",
       ],
       breaks: [
@@ -331,18 +331,18 @@ export const tEn: LessonBodies<
       {
         heading: "Which hands keep calling",
         blocks: [
-          "In Rail's turn solves, against a bet of three quarters of the pot, the classes defend in a clear order: top pairs call nearly always, middle pairs often, weak pairs fold more often than they call, gutshots mostly fold, and hands with no pair fold. The most interesting line is the draws.",
+          "In Rail's turn solves, against a bet of two thirds of the pot, the classes defend in a clear order: top pairs call nearly always, middle pairs often, weak pairs fold more often than they call, gutshots mostly fold, and hands with no pair fold. The most interesting line is the draws.",
           {
             checkpoint: {
-              question: "Out of position against a turn bet of three quarters of the pot, which hand does Rail's solve fold most often?",
-              options: ["A flush draw", "A middle pair", "A top pair"],
+              question: "Out of position against a turn bet of two thirds of the pot, which hand does Rail's solve fold most often?",
+              options: ["A gutshot", "A middle pair", "A top pair"],
               answer: 0,
               explain:
-                "With one card to come a flush draw has 9 outs among 46 cards, about 19.6%, short of the 30% the price asks. In position it can still call more often, because it bets when it hits and checks when it misses; out of position it pays the price and often gets no more when it hits.",
-              math: { fn: "ratio", args: [9, 46], value: 0.196 },
+                "With one card to come a gutshot has 4 outs among 46 cards, about 8.7%, far short of the 29% the price asks. A flush draw has 9 outs, about 19.6%: still short, so out of position the solve folds it a good part of the time too. In position it nearly always continues, because it bets when it hits and checks when it misses; out of position it pays the price and often gets no more when it hits.",
+              math: { fn: "ratio", args: [4, 46], value: 0.087 },
             },
           },
-          "That is equity realisation on the turn: the same draw is a call in position and often a fold out of position.",
+          "That is equity realisation on the turn: the same flush draw is a call in position and often a fold out of position.",
         ],
       },
       {
@@ -352,7 +352,7 @@ export const tEn: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Turn solves on demand: the charts' ranges narrowed through the flop by Rail's heuristic model, with one turn bet size, three quarters of the pot, and all-in when the stacks are short.",
+              text: "Turn solves on demand: the charts' ranges narrowed through the flop by Rail's heuristic model, with turn bet sizes by situation and all-in when the stacks are short.",
             },
           },
         ],
@@ -388,15 +388,15 @@ export const tEn: LessonBodies<
       {
         heading: "Check-raising the turn",
         blocks: [
-          "Out of position against a turn bet, the strongest move is the check-raise. It is also the most expensive one, and Rail's solves keep it narrow: the big blind raises mostly with straights, sets and two pairs, and only a few strong draws join them.",
+          "Out of position against a turn bet, the strongest move is the check-raise. It is also the most expensive one, and Rail's solves keep it narrow, about one hand in twenty: sets and full houses raise most often, the strongest combination draws join them, and even most straights and two pairs just call.",
           "The reason is the stacks. A turn raise in a single-raised pot sets up a river all-in; a draw that raises and misses has to give up a big pot or bluff the rest. Strong made hands raise because they want all the money in, and they still win when called.",
           {
             checkpoint: {
-              question: "Out of position against a turn bet of three quarters of the pot, which hand does Rail's solve raise most often?",
-              options: ["A straight", "A flush draw", "A top pair"],
+              question: "Out of position against a turn bet of two thirds of the pot, which hand does Rail's solve raise most often?",
+              options: ["A set", "A flush draw", "A top pair"],
               answer: 0,
               explain:
-                "The straight wants to get the stacks in and is rarely behind. The flush draw mostly calls or folds out of position, and the top pair calls: it beats the bluffs and the worse pairs, and a raise would only be called by better.",
+                "The set wants to get the stacks in and is rarely behind. The flush draw mostly calls or folds out of position, and the top pair calls: it beats the bluffs and the worse pairs, and a raise would only be called by better.",
             },
           },
         ],
@@ -404,8 +404,8 @@ export const tEn: LessonBodies<
       {
         heading: "Leading the turn",
         blocks: [
-          "Leading into the raiser on the turn — after calling the flop, or after the flop checked through — is a small part of a sound strategy. In Rail's solves it is rare in both lines, and the hands that lead are the ones that want a big pot at once: strong made hands that improved, and the strongest draws.",
-          "Everything else checks: the raiser bets often enough to do the work, and your medium hands keep their showdown value.",
+          "Leading into the raiser on the turn — after calling the flop, or after the flop checked through — is the smaller part of a sound strategy. In Rail's solves it is rare after a called flop bet, and takes about a quarter of the range after the flop checked through. The hands that lead are the ones that want a big pot at once: strong made hands and the strongest draws.",
+          "Most of the rest checks: after a called flop bet the raiser bets often enough to do the work, and your medium hands keep their showdown value.",
         ],
       },
       {
@@ -420,7 +420,7 @@ export const tEn: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Rail's turn tree has one bet size and one raise size, three quarters of the pot each, plus all-in. Smaller leads and raises are taught here in words.",
+              text: "Rail's turn solve has one or two bet sizes for each situation and one raise size, three quarters of the pot, plus all-in. Other leads and raises are taught here in words.",
             },
           },
         ],
@@ -429,7 +429,7 @@ export const tEn: LessonBodies<
     heuristics: {
       rules: [
         "Check-raise the turn mostly with strong made hands, plus a few of the strongest draws.",
-        "Lead the turn rarely: only hands that want a big pot now.",
+        "Lead the turn rarely after calling the flop, more often after it checked through: with hands that want a big pot now.",
         "Check-call your medium hands; let the raiser bet.",
         "Size leads and raises so the stacks go in by the river.",
       ],
@@ -464,7 +464,7 @@ export const tEn: LessonBodies<
       {
         heading: "Barrel or give up",
         blocks: [
-          "Rail's solves of the 3-bettor's turn show the same split as in single-raised pots, sharper. Top pairs and better bet more often than they check; hands with no pair and no showdown value bet a lot; middle pairs check most of the time. With so little behind, a medium hand that bets and is raised has nowhere to go.",
+          "Rail's solves of the 3-bettor's turn show the same split as in single-raised pots, sharper. Top pairs and better bet more often than they check; hands with no pair and no showdown value bet a lot; middle pairs mix, and check more often than either. With so little behind, a medium hand that bets and is raised has nowhere to go.",
           {
             checkpoint: {
               question: "The 3-bettor is checked to on the turn with about 2.4 times the pot behind. Which hand is the most natural check?",
@@ -483,7 +483,7 @@ export const tEn: LessonBodies<
           {
             note: {
               tone: "approximate",
-              text: "Turn solves on demand: the charts' 3-bet and calling ranges narrowed through the flop by Rail's heuristic model, with one turn bet size, three quarters of the pot, and all-in when the stacks are short.",
+              text: "Turn solves on demand: the charts' 3-bet and calling ranges narrowed through the flop by Rail's heuristic model, with turn bet sizes by situation and all-in when the stacks are short.",
             },
           },
         ],
@@ -492,7 +492,7 @@ export const tEn: LessonBodies<
     heuristics: {
       rules: [
         "In a 3-bet pot, count the SPR on the turn: near 2, a turn bet sets up the river all-in.",
-        "Barrel strong hands and air; check middle pairs.",
+        "Barrel strong hands and air; check middle pairs more often.",
         "Defend with top pairs and strong draws; most middle pairs fold.",
         "Decide on the turn whether you are playing for the stacks.",
       ],

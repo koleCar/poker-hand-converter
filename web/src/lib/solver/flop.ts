@@ -46,6 +46,11 @@ import { TreeBuilder } from "./tree";
 export interface FlopSpot extends SpotInput {
   /** Turn menus; default `menus`. */
   turnMenus?: readonly [BetMenu, BetMenu];
+  /**
+   * Turn menus by how the flop went (the path to the deal, `X-B1.82-C`), in
+   * place of `turnMenus`: the turn's sizes by situation (`turnSizes.ts`).
+   */
+  turnMenusAt?: (path: string) => readonly [BetMenu, BetMenu];
   /** River menus; default the turn's. */
   riverMenus?: readonly [BetMenu, BetMenu];
   /** Raises per turn after the first bet; default `raiseCap`. */
@@ -222,6 +227,7 @@ export function buildFlopGame(spot: FlopSpot, options: FlopBuildOptions = {}): B
 
   const keepTurn = options.keepTurn;
   const turnDeal = (c0: number, c1: number, allIn: boolean, path: string): number => {
+    const rules = spot.turnMenusAt ? rulesOf(spot, spot.turnMenusAt(path), turnCap) : turnRules;
     const edges = turns.map(({ card }) => ({
       label: cardCode(card),
       card,
@@ -237,7 +243,7 @@ export function buildFlopGame(spot: FlopSpot, options: FlopBuildOptions = {}): B
               stack: spot.stack,
               rake: spot.rake,
               first: firstToAct,
-              rules: turnRules,
+              rules,
               info: deepInfo(),
               close: (a0, a1, allIn2, path2) => riverDeal(card, a0, a1, allIn2, path2),
             },

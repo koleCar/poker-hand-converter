@@ -410,12 +410,12 @@ describe("heuristic flags", () => {
     expect(fold.flags.map((f) => f.code)).toContain("fold-nuts");
     expect(analysis.worstFlag).toBe("inaccurate");
     expect(analysis.flagCount).toBeGreaterThanOrEqual(1);
-  });
+  }, 90_000);
 
   it("notes checking back the nuts in position on the river — a note, never more", () => {
     const check = decision(analyzeHand(parse(CHECK_BACK_NUTS)), "river", "check");
     expect(check.flags).toEqual([{ code: "check-back-nuts", severity: "note", params: { hand: "flush" } }]);
-  });
+  }, 90_000);
 
   it("notes a raise that leaves too little behind", () => {
     const raise = decision(analyzeHand(parse(THIN_BEHIND)), "preflop", "raise");

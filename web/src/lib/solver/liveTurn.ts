@@ -7,8 +7,8 @@
  * deal (the preflop ranges times each player's flop strategy along the line,
  * `rangesAt`), the pot and the stacks the flop's betting left, the rake. This
  * builds that turn game for one dealt card and solves it through a coarse
- * river - the same tree turn grading solves (`lib/analysis/turn.ts`), to a
- * tighter target - so no turn has to be stored: a full solve's turn files are
+ * river - the same tree turn grading solves (`lib/analysis/turn.ts`, the bet
+ * sizes by situation, `turnSizes.ts`), to a tighter target - so no turn has to be stored: a full solve's turn files are
  * ~10 MB each and ~3 GB a flop, the chunk ~100 KB.
  *
  * The result is an ordinary turn `SolveResult` (`nodes: "all"`, the rivers
@@ -27,9 +27,10 @@ import { spotSymmetries, symmetrize } from "./isomorphism";
 import { rangesAt, solveTurn, type SolveOptions, type SolveResult } from "./solve";
 import type { BetMenu } from "./betting";
 import type { TurnSpot } from "./subgame";
+import { bettorOfPath, potOfLineKey, turnMenusOf, TURN_BASE_MENU, type TurnSituation } from "./turnSizes";
 
-/** The turn's bet menu: 75% and all-in up to three pots, one raise of 75%. Turn grading's (`TURN_MENU`). */
-export const LIVE_TURN_MENU: Readonly<BetMenu> = { bet: [0.75], raise: [0.75], allIn: true, allInMaxPot: 3 };
+/** The turn's bet menu before the situation's sizes go in (`turnMenusOf`): one raise of 75%, all-in up to three pots. */
+export const LIVE_TURN_MENU: Readonly<BetMenu> = TURN_BASE_MENU;
 /** The river below it: 75% and all-in, no raise (`TURN_RIVER_MENU`). */
 export const LIVE_RIVER_MENU: Readonly<BetMenu> = { bet: [0.75], raise: [], allIn: true };
 
@@ -78,6 +79,11 @@ export function turnDeal(chunk: FlopChunk, chance: number): TurnDeal | null {
   return stack > 1e-9 ? { pot, stack } : null;
 }
 
+/** What sets the turn's sizes at a deal of a chunk: the line's pot and who made the flop's last bet (the flop's first actor is out of position). */
+export function liveTurnSituation(chunk: FlopChunk, chance: number): TurnSituation {
+  return { pot: potOfLineKey(chunk.header.lineKey), bettor: bettorOfPath(chunk.result.nodes[chance].path) };
+}
+
 /** Both ranges over all 1326 combos as the turn card comes: the flop's narrowing, the card's combos out. */
 function rangesAtDeal(chunk: FlopChunk, chance: number, card: string): [Float64Array, Float64Array] {
   const reach = rangesAt(chunk.result, chance);
@@ -117,11 +123,12 @@ export function liveTurnSpot(chunk: FlopChunk, chance: number, card: string): Tu
   const group = spotSymmetries(board, raw);
   const ranges: [Float64Array, Float64Array] = [pruned(symmetrize(raw[0], group)), pruned(symmetrize(raw[1], group))];
   const { rake, custom } = chunk.header;
-  // A custom spot's chunk carries its own turn and river sizes (`customSpot.ts`); the library's turns use the live turn's.
+  // A custom spot's chunk carries its own turn and river sizes (`customSpot.ts`); the library's turns take their situation's.
+  const [oop, ip] = turnMenusOf(liveTurnSituation(chunk, chance));
   const sizes = custom
     ? { menus: custom.turn.menus, riverMenus: custom.river.menus, raiseCap: custom.turn.raiseCap, riverRaiseCap: custom.river.raiseCap, allInThreshold: custom.allInThreshold }
     : {
-        menus: [LIVE_TURN.menu, LIVE_TURN.menu] as const,
+        menus: chunk.result.firstToAct === 0 ? ([oop, ip] as const) : ([ip, oop] as const),
         riverMenus: [LIVE_TURN.riverMenu, LIVE_TURN.riverMenu] as const,
         raiseCap: LIVE_TURN.raiseCap,
         riverRaiseCap: LIVE_TURN.riverRaiseCap,

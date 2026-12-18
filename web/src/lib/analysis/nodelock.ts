@@ -47,6 +47,7 @@ import {
   nodelockHeader,
   Solver,
   splitLockPath,
+  TURN_BASE_MENU,
   type BuiltSubgame,
   type FlopChunk,
   type FlopChunkHeader,
@@ -117,14 +118,23 @@ export function withRangeLocks(spot: FlopSpot, set: LockSet): FlopSpot {
   return { ...spot, ranges: [ranges[0], ranges[1]] };
 }
 
+/** Whether a turn game has every node a lock set names, with the actions it was locked on. */
+function hasNodes(spot: TurnSpot, set: LockSet): boolean {
+  const actions = new Map<string, string>();
+  for (const node of buildTurnGame(spot).info) if (node) actions.set(node.path, node.actions.map((a) => a.label).join(" "));
+  return set.nodes.every((node) => actions.get(turnGamePath(node)) === node.actions.join(" "));
+}
+
 /** The turn game of a turn or river lock: the chunk's deal on its flop line, the lock's turn card. */
 export function nodelockTurnSpot(baseline: FlopChunk, set: LockSet): Extract<NodelockSpot, { street: "turn" }> {
   const parts = splitLockPath(set.nodes[0].path);
   if (!parts.turn) throw new NodelockError(`${set.nodes[0].path} names no turn card`);
   const deal = baseline.result.nodes.findIndex((node) => node.kind === "chance" && node.path === parts.flop);
   if (deal < 0) throw new NodelockError(`the chunk has no turn deal after ${parts.flop || "the flop root"}`);
-  const spot = liveTurnSpot(baseline, deal, parts.turn);
   const nodeActions = lockNodeActions(set, turnGamePath);
+  let spot = liveTurnSpot(baseline, deal, parts.turn);
+  // A lock made while every turn bet 75% (before the sizes by situation) names nodes or sizes the turn no longer has: its own tree is kept.
+  if (!baseline.header.custom && !hasNodes({ ...spot, ...(nodeActions ? { nodeActions } : {}) }, set)) spot = { ...spot, menus: [TURN_BASE_MENU, TURN_BASE_MENU] };
   return { street: "turn", spot: { ...spot, symmetry: lockSymmetries(set, spot.board), ...(nodeActions ? { nodeActions } : {}) }, deal, card: parts.turn };
 }
 
