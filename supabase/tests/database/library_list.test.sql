@@ -21,7 +21,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(65);
+select plan(69);
 
 insert into auth.users (id, email, email_confirmed_at, created_at) values
   ('00000000-0000-0000-0000-00000000b5a1', 'library.a@example.com', now(), now()),
@@ -252,6 +252,11 @@ select ok(public.library_act_sql('no-such-act') is null, '... and an unknown act
 select is(public.library_act_sql('c:rfi_opp'), 'hs.rfi_opp > 0', 'a counter by its key: its chance above 0');
 select ok(public.library_act_sql('c:no_such_counter') is null, '... an unknown counter is none');
 select ok(public.library_act_sql('c:rfi_opp > 0 or true') is null, '... and nothing but a counter''s key is read');
+-- An all-in or overbet on a street (20271221090000): a bit of the hand's facts row.
+select ok(public.library_act_sql('allInFlop') like '%(f.line_sizes & 1) <> 0)', 'all-in on the flop: bit 0 of line_sizes');
+select ok(public.library_act_sql('facingAllInTurn') like '%(f.line_sizes & 32) <> 0)', '... facing one on the turn: bit 5');
+select ok(public.library_act_sql('facingOverbetRiver') like '%(f.line_sizes & 2048) <> 0)', '... facing an overbet on the river: bit 11');
+select ok(public.library_act_sql('allInPreflop') is null, '... and no other street');
 select is(pg_temp.ids('{"flopSuits":["twoTone"]}'), '1', 'flop suits: the one two-tone flop (2c 7d Kd)');
 select is(pg_temp.ids('{"flopSuits":["rainbow","monotone"]}'), '', '... no rainbow or monotone one, and no flop is none of them');
 select is(pg_temp.ids('{"flopHigh":["K"],"flopConnect":["noStraight"],"flopPairing":["unpaired"]}'), '1', 'flop high card, straights, pairing');

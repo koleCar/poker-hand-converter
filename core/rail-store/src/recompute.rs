@@ -655,7 +655,7 @@ const SEAT_POSITION: usize = 4;
 const SEAT_TOTALS: usize = 9;
 
 /// `hand_list`'s columns, in this order.
-pub(crate) const LIST_COLUMNS: [&str; 41] = [
+pub(crate) const LIST_COLUMNS: [&str; 42] = [
     "played_at",
     "hand_key",
     "site_hand_id",
@@ -697,6 +697,7 @@ pub(crate) const LIST_COLUMNS: [&str; 41] = [
     "hero_bluff",
     "vs_bluff",
     "eff_stack_tenths",
+    "line_sizes",
 ];
 const LIST_SEGMENT: usize = 3;
 const LIST_ALL_IN: usize = 10;
@@ -837,6 +838,7 @@ pub(crate) fn list_values(
         int(stats.list.extras.bluff[0]),
         int(stats.list.extras.bluff[1]),
         stats.list.extras.eff_stack_tenths.map_or(Value::Null, int),
+        int(stats.list.extras.line_sizes),
     ])
 }
 

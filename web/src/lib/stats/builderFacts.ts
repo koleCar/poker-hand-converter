@@ -26,9 +26,10 @@ import type { StatsRow } from "./mapping";
  * The facts' version (`hand_facts.facts_version`). Bumped when a fact's
  * meaning changes: every stored hand is then derived again (the rebuild
  * route, `hands_needing_stats`' `p_facts_version`). `facts/2`: the effective
- * stack (docs/ANALYTICS.md Step 11).
+ * stack (docs/ANALYTICS.md Step 11). `facts/3`: all-ins and overbets on each
+ * street ({@link LINE_SIZES}, 2026-12-21).
  */
-export const FACTS_VERSION = "facts/2" as const;
+export const FACTS_VERSION = "facts/3" as const;
 
 /** The builder's facts of one hand (`facts::HandExtras`). */
 export interface BuilderFacts {
@@ -61,6 +62,34 @@ export interface BuilderFacts {
    * Effective stack filter's (docs/ANALYTICS.md Step 11).
    */
   effStack: number | null;
+  /**
+   * All-ins and overbets on the flop, turn and river, as bits:
+   * {@link LINE_SIZES}' `k`-th on street `s` (0 flop, 1 turn, 2 river) is bit
+   * `s * 4 + k` ({@link lineSizeBit}).
+   */
+  lineSizes: number;
+}
+
+/**
+ * What `lineSizes` holds on each street, in bit order (`facts::LINE_SIZES`):
+ * the hero bet or raised all-in; the hero acted facing an opponent's all-in
+ * bet or raise; the hero bet or raised more than the pot (a raise's increment
+ * over the pot after calling); the hero acted facing an opponent's overbet.
+ */
+export const LINE_SIZES = ["allIn", "facingAllIn", "overbet", "facingOverbet"] as const;
+
+/** The filter builder's street names, in `lineSizes`' order. */
+export const LINE_STREETS = ["Flop", "Turn", "River"] as const;
+
+/** The bit of a line-size name (`allInFlop`, `facingOverbetRiver`), if it is one. */
+export function lineSizeBit(name: string): number | null {
+  for (let s = 0; s < LINE_STREETS.length; s++) {
+    const street = LINE_STREETS[s];
+    if (!name.endsWith(street)) continue;
+    const k = (LINE_SIZES as readonly string[]).indexOf(name.slice(0, -street.length));
+    if (k >= 0) return 1 << (s * 4 + k);
+  }
+  return null;
 }
 
 /** A hero's made hand, weakest first; stored as its index. */
@@ -277,6 +306,8 @@ function postflopOrder(position: Position | string | null): number {
 
 const STREET_INDEX: Record<string, number> = { preflop: 0, flop: 1, turn: 2, river: 3 };
 const NOT_IN_POT = new Set(["show", "muck", "collect", "cashout-choose", "cashout-pay"]);
+/** What the hero decides when it acts (`facts.rs` `sizes`): facing a bet, its answer to it. */
+const DECIDES = new Set(["fold", "check", "call", "bet", "raise"]);
 
 /** The hero's sizes: the open preflop, the first bet or raise on each later street. */
 function sizes(hand: PhfHand, heroSeat: number, facts: BuilderFacts): void {
@@ -287,18 +318,37 @@ function sizes(hand: PhfHand, heroSeat: number, facts: BuilderFacts): void {
   const totals = new Map<number, number>();
   let raisedPreflop = false;
   const done = [false, false, false, false];
+  // An opponent's all-in (bit 1) and overbet (bit 3) the hero has yet to act on, this street.
+  let facing = 0;
   for (const action of hand.actions) {
     if (action.runoutIndex !== 0) continue;
     if (action.street !== street) {
       street = action.street;
       level = 0;
       totals.clear();
+      facing = 0;
     }
     // Rust's `u32::MAX` for an action without a seat: a key no seat has.
     const seat = action.seat ?? -1;
     const before = totals.get(seat) ?? 0;
     const index = STREET_INDEX[street] ?? 4;
     const voluntary = action.type === "bet" || action.type === "raise";
+    if (index >= 1 && index <= 3) {
+      const shift = (index - 1) * 4;
+      if (seat === heroSeat && DECIDES.has(action.type)) {
+        facts.lineSizes |= facing << shift;
+        facing = 0;
+      }
+      if (voluntary) {
+        const over =
+          action.type === "bet" || level === 0
+            ? pot > 0 && action.amount > pot
+            : action.streetTotal - level > pot + Math.max(level - before, 0);
+        const bits = (action.allIn ? 1 : 0) | (over ? 4 : 0);
+        if (seat === heroSeat) facts.lineSizes |= bits << shift;
+        else facing |= bits << 1;
+      }
+    }
     if (seat === heroSeat && voluntary && index < 4 && !done[index]) {
       done[index] = true;
       if (index === 0) {
@@ -398,6 +448,7 @@ export function builderFacts(hand: PhfHand, rows: readonly StatsRow[]): BuilderF
     level: null,
     bluff: [0, 0],
     effStack: null,
+    lineSizes: 0,
   };
   const hero = rows.find((row) => row.is_hero);
   const flopSeers = rows.filter((row) => row.flop_seen > 0);

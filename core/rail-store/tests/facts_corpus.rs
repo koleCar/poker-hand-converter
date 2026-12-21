@@ -55,6 +55,7 @@ fn as_json(extras: &HandExtras) -> Value {
         "level": extras.level,
         "bluff": extras.bluff,
         "effStack": extras.eff_stack_tenths,
+        "lineSizes": extras.line_sizes,
     })
 }
 

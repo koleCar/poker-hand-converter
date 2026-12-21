@@ -1900,6 +1900,7 @@ export type Database = {
           hand_key: string
           hero_bluff: number
           hero_ip: boolean | null
+          line_sizes: number | null
           open_tenths: number | null
           owner_id: string
           players_flop: number
@@ -1930,6 +1931,7 @@ export type Database = {
           hand_key: string
           hero_bluff?: number
           hero_ip?: boolean | null
+          line_sizes?: number | null
           open_tenths?: number | null
           owner_id: string
           players_flop?: number
@@ -1960,6 +1962,7 @@ export type Database = {
           hand_key?: string
           hero_bluff?: number
           hero_ip?: boolean | null
+          line_sizes?: number | null
           open_tenths?: number | null
           owner_id?: string
           players_flop?: number
