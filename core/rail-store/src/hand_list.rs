@@ -126,8 +126,9 @@ pub struct HandFilter {
     /// The pot's and the result's orders in each hand's money rather than in
     /// big blinds ([`MONEY_SORTS`]): the list shows `$` (2026-11-16).
     pub sort_in_money: bool,
-    /// The builder's groups of the hero's actions ([`ACTS`] names): a hand
-    /// matches a group with any of its actions, and every group.
+    /// The builder's groups of the hero's actions ([`ACTS`] names, `c:`
+    /// counters, and the all-ins and overbets of [`crate::facts::line_size_bit`]):
+    /// a hand matches a group with any of its actions, and every group.
     pub acts: Vec<Vec<String>>,
     /// The flop's suits: `rainbow`, `twoTone`, `monotone` (any of them).
     pub flop_suits: Vec<String>,
@@ -1155,6 +1156,13 @@ fn builder_clauses(filter: &HandFilter, w: &mut Where) {
         let mut any = Vec::new();
         if mask != 0 {
             any.push(format!("(l.hero_acts & {mask}) <> 0"));
+        }
+        let sizes = group
+            .iter()
+            .filter_map(|name| crate::facts::line_size_bit(name))
+            .fold(0i64, |mask, bit| mask | bit);
+        if sizes != 0 {
+            any.push(format!("(l.line_sizes & {sizes}) <> 0"));
         }
         if let Some(clause) = counter_clause(group, filter.subject.is_some()) {
             any.push(clause);

@@ -116,6 +116,8 @@ export type HandFactsInsert = {
   vs_bluff: number;
   /** The hero's effective stack at its first preflop action, tenths of the largest forced blind (facts/2). */
   eff_stack_tenths: number | null;
+  /** All-ins and overbets on the flop, turn and river (`builderFacts` `LINE_SIZES` bits, facts/3). */
+  line_sizes: number;
 };
 
 /**
@@ -173,6 +175,7 @@ export function handDerivation(
       hero_bluff: facts.bluff[0],
       vs_bluff: facts.bluff[1],
       eff_stack_tenths: facts.effStack,
+      line_sizes: facts.lineSizes,
     },
   };
 }

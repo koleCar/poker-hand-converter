@@ -51,6 +51,30 @@ pub struct HandExtras {
     /// [`rail_stats::events::effective_first_action_bb`] / 100): the
     /// Effective stack filter's.
     pub eff_stack_tenths: Option<i64>,
+    /// All-ins and overbets on the flop, turn and river (2026-12-21, the
+    /// owner's ask), as bits: [`LINE_SIZES`]' `k`-th on street `s` (0 flop,
+    /// 1 turn, 2 river) is bit `s * 4 + k` ([`line_size_bit`]).
+    pub line_sizes: i64,
+}
+
+/// What [`HandExtras::line_sizes`] holds on each street, in bit order: the
+/// hero bet or raised all-in; the hero acted facing an opponent's all-in bet
+/// or raise; the hero bet or raised more than the pot (a raise's increment
+/// over the pot after calling, as [`HandExtras::bet_pct`] measures it); the
+/// hero acted facing an opponent's bet or raise of more than the pot.
+pub const LINE_SIZES: &[&str] = &["allIn", "facingAllIn", "overbet", "facingOverbet"];
+
+/// The filter builder's street names, in [`HandExtras::line_sizes`]' order.
+pub const LINE_STREETS: &[&str] = &["Flop", "Turn", "River"];
+
+/// The bit of a line-size name (`allInFlop`, `facingOverbetRiver`) in
+/// [`HandExtras::line_sizes`], if it is one.
+pub fn line_size_bit(name: &str) -> Option<i64> {
+    LINE_STREETS.iter().enumerate().find_map(|(s, street)| {
+        let kind = name.strip_suffix(street)?;
+        let k = LINE_SIZES.iter().position(|k| *k == kind)?;
+        Some(1i64 << (s * 4 + k))
+    })
 }
 
 /// A hero's made hand, weakest first; stored as its index.
@@ -519,7 +543,60 @@ pub(crate) fn fill_caught_bluffing(conn: &rusqlite::Connection) -> crate::error:
     Ok(())
 }
 
-/// The hero's sizes: the open preflop, the first bet or raise on each later street.
+/// Migration 39's Rust step: `line_sizes` on `hand_list`, `recompute_list`
+/// and `subject_list` when missing (SQLite has no `ADD COLUMN IF NOT EXISTS`,
+/// and the tests run a migration again on a stepped-back store), then every
+/// list row with a board filled from its hand's PHF, so the store needs no
+/// statistics rebuild. A PHF that cannot be read is skipped (its row keeps
+/// 0). Idempotent.
+pub(crate) fn add_line_sizes(conn: &rusqlite::Connection) -> crate::error::Result<()> {
+    for table in ["hand_list", "recompute_list", "subject_list"] {
+        let present = conn
+            .prepare(&format!(
+                "SELECT 1 FROM pragma_table_info('{table}') WHERE name = 'line_sizes'"
+            ))?
+            .exists([])?;
+        if !present {
+            conn.execute(
+                &format!("ALTER TABLE {table} ADD COLUMN line_sizes INTEGER NOT NULL DEFAULT 0"),
+                [],
+            )?;
+        }
+    }
+    let mut read = conn.prepare(
+        "SELECT l.played_at, l.hand_key, h.phf, h.phf_size FROM hand_list l
+         JOIN hands h ON h.hand_key = l.hand_key
+         WHERE length(l.board) >= 8",
+    )?;
+    let mut write = conn
+        .prepare("UPDATE hand_list SET line_sizes = ?3 WHERE played_at = ?1 AND hand_key = ?2")?;
+    let mut rows = read.query([])?;
+    while let Some(row) = rows.next()? {
+        let played_at: String = row.get(0)?;
+        let hand_key: String = row.get(1)?;
+        let blob: Vec<u8> = row.get(2)?;
+        let size = u64::try_from(row.get::<_, i64>(3)?)
+            .map_err(|_| crate::error::Error::OutOfRange("PHF size"))?;
+        let Some(hand) = crate::batch::decompress_phf(&blob, size)
+            .ok()
+            .and_then(|json| serde_json::from_str::<PhfHand>(&json).ok())
+        else {
+            log::warn!("line sizes of {hand_key}: the PHF could not be read; left at 0");
+            continue;
+        };
+        let bits = crate::batch::PreparedStats::from_phf(&hand)
+            .list
+            .extras
+            .line_sizes;
+        if bits != 0 {
+            write.execute(rusqlite::params![played_at, hand_key, bits])?;
+        }
+    }
+    Ok(())
+}
+
+/// The hero's sizes: the open preflop, the first bet or raise on each later
+/// street; and the all-ins and overbets it made or faced ([`LINE_SIZES`]).
 fn sizes(hand: &PhfHand, hero_seat: u32, extras: &mut HandExtras) {
     let big_blind = hand.game.big_blind.max(1);
     let mut pot: i64 = 0;
@@ -528,6 +605,8 @@ fn sizes(hand: &PhfHand, hero_seat: u32, extras: &mut HandExtras) {
     let mut totals: std::collections::HashMap<u32, i64> = std::collections::HashMap::new();
     let mut raised_preflop = false;
     let mut done = [false; 4];
+    // An opponent's all-in (bit 1) and overbet (bit 3) the hero has yet to act on, this street.
+    let mut facing: i64 = 0;
     for action in hand
         .actions
         .iter()
@@ -537,6 +616,7 @@ fn sizes(hand: &PhfHand, hero_seat: u32, extras: &mut HandExtras) {
             street = action.street;
             level = 0;
             totals.clear();
+            facing = 0;
         }
         let seat = action.seat.unwrap_or(u32::MAX);
         let before = *totals.get(&seat).unwrap_or(&0);
@@ -548,6 +628,35 @@ fn sizes(hand: &PhfHand, hero_seat: u32, extras: &mut HandExtras) {
             _ => 4,
         };
         let voluntary = matches!(action.kind, ActionType::Bet | ActionType::Raise);
+        if (1..4).contains(&index) {
+            let shift = (index - 1) * 4;
+            let decides = matches!(
+                action.kind,
+                ActionType::Fold
+                    | ActionType::Check
+                    | ActionType::Call
+                    | ActionType::Bet
+                    | ActionType::Raise
+            );
+            if seat == hero_seat && decides {
+                extras.line_sizes |= facing << shift;
+                facing = 0;
+            }
+            if voluntary {
+                let over = if action.kind == ActionType::Bet || level == 0 {
+                    pot > 0 && action.amount > pot
+                } else {
+                    let call = (level - before).max(0);
+                    action.street_total - level > pot + call
+                };
+                let bits = i64::from(action.all_in) | (i64::from(over) << 2);
+                if seat == hero_seat {
+                    extras.line_sizes |= bits << shift;
+                } else {
+                    facing |= bits << 1;
+                }
+            }
+        }
         if seat == hero_seat && voluntary && index < 4 && !done[index] {
             done[index] = true;
             if index == 0 {
@@ -614,6 +723,16 @@ mod tests {
         assert_eq!(made("Kh 7d", "Ks 7c 7s"), "fullHouse");
         assert_eq!(made("Ah 3d", "Ks 7c 2d"), "highCard");
         assert_eq!(made("Ah 3d", "Ks Kc 2d"), "highCard");
+    }
+
+    #[test]
+    fn names_the_line_size_bits() {
+        assert_eq!(line_size_bit("allInFlop"), Some(1));
+        assert_eq!(line_size_bit("facingAllInTurn"), Some(1 << 5));
+        assert_eq!(line_size_bit("overbetRiver"), Some(1 << 10));
+        assert_eq!(line_size_bit("facingOverbetRiver"), Some(1 << 11));
+        assert_eq!(line_size_bit("cbetFlop"), None);
+        assert_eq!(line_size_bit("allIn"), None);
     }
 
     #[test]

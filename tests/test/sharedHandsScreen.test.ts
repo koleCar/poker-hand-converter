@@ -762,6 +762,7 @@ describe("the filter builder's groups (V1, 2026-11-05)", () => {
       ...EMPTY_FILTER,
       preflopDid: ["threeBet", "fourBet"],
       flopLine: ["cbetFlop"],
+      riverLine: ["allInRiver", "facingOverbetRiver"],
       flopSuits: ["monotone"],
       players: ["2"],
       weekdays: ["6", "7"],
@@ -773,7 +774,7 @@ describe("the filter builder's groups (V1, 2026-11-05)", () => {
       knownCards: true,
     };
     const query = toQuery(filter, NOW);
-    expect(query.acts).toEqual([["threeBet", "fourBet"], ["cbetFlop"]]);
+    expect(query.acts).toEqual([["threeBet", "fourBet"], ["cbetFlop"], ["allInRiver", "facingOverbetRiver"]]);
     expect(query.flopSuits).toEqual(["monotone"]);
     expect(query.players).toEqual(["2"]);
     expect(query.weekdays).toEqual([6, 7]);
@@ -785,7 +786,7 @@ describe("the filter builder's groups (V1, 2026-11-05)", () => {
     expect(query.grades).toEqual(["blunder"]);
     expect(query.knownCards).toBe(true);
     expect(fromSaved(toSaved(filter))).toEqual(filter);
-    expect(activeGroups(filter)).toBe(11);
+    expect(activeGroups(filter)).toBe(12);
     const plain = toQuery(EMPTY_FILTER, NOW);
     for (const key of ["acts", "flopSuits", "weekdays", "utcOffsetMinutes", "lastHands", "heroStackMin", "knownCards"]) {
       expect(plain).not.toHaveProperty(key);

@@ -1465,6 +1465,7 @@ struct Facts {
     bounty: bool,
     level: Option<i64>,
     bluff: [i64; 2],
+    sizes: i64,
 }
 
 fn list_facts(conn: &Connection) -> BTreeMap<String, Facts> {
@@ -1472,7 +1473,7 @@ fn list_facts(conn: &Connection) -> BTreeMap<String, Facts> {
         .prepare(
             "SELECT hand_key, open_tenths, flop_bet_pct, turn_bet_pct, river_bet_pct, flop_made, turn_made,
                     river_made, flop_kicker, turn_kicker, river_kicker, flop_draws, turn_draws, players_flop,
-                    hero_ip, vs_seats, vs_positions, buy_in_cents, bounty, tour_level, hero_bluff, vs_bluff FROM hand_list",
+                    hero_ip, vs_seats, vs_positions, buy_in_cents, bounty, tour_level, hero_bluff, vs_bluff, line_sizes FROM hand_list",
         )
         .expect("prepare");
     stmt.query_map([], |row| {
@@ -1492,6 +1493,7 @@ fn list_facts(conn: &Connection) -> BTreeMap<String, Facts> {
                 bounty: row.get(18)?,
                 level: row.get(19)?,
                 bluff: [row.get(20)?, row.get(21)?],
+                sizes: row.get(22)?,
             },
         ))
     })
@@ -1531,6 +1533,7 @@ fn the_builder_facts_are_the_phf_s_and_filter_as_a_scan_does() {
             bounty: derived.bounty,
             level: derived.level,
             bluff: derived.bluff,
+            sizes: derived.line_sizes,
         };
         assert_eq!(stored, &want, "{}", row.hand_key);
     }
@@ -1625,6 +1628,25 @@ fn the_builder_facts_are_the_phf_s_and_filter_as_a_scan_does() {
         },
         &|row| f(row).bluff[0] & 1 != 0,
         "the hero caught bluffing on the flop",
+        true,
+    );
+    // All-ins and overbets join a line group's other actions (any of them).
+    expect(
+        &HandFilter {
+            acts: vec![strings(&["allInFlop", "facingAllInTurn"])],
+            ..HandFilter::default()
+        },
+        &|row| f(row).sizes & (1 | 1 << 5) != 0,
+        "the hero all-in on the flop, or facing one on the turn",
+        true,
+    );
+    expect(
+        &HandFilter {
+            acts: vec![strings(&["overbetRiver", "facingOverbetRiver"])],
+            ..HandFilter::default()
+        },
+        &|row| f(row).sizes & (1 << 10 | 1 << 11) != 0,
+        "an overbet on the river, made or faced",
         true,
     );
     expect(
@@ -1799,7 +1821,7 @@ fn the_builder_facts_are_the_phf_s_and_filter_as_a_scan_does() {
     );
     store.close();
     conn.execute_batch(
-        "DROP TABLE pool_player_results; ALTER TABLE hand_list DROP COLUMN eff_stack_tenths; ALTER TABLE recompute_list DROP COLUMN eff_stack_tenths; DROP TABLE analysis_checker_rows; DROP INDEX hand_analysis_checker_idx;
+        "DROP TABLE pool_player_results; ALTER TABLE hand_list DROP COLUMN line_sizes; ALTER TABLE recompute_list DROP COLUMN line_sizes; ALTER TABLE hand_list DROP COLUMN eff_stack_tenths; ALTER TABLE recompute_list DROP COLUMN eff_stack_tenths; DROP TABLE analysis_checker_rows; DROP INDEX hand_analysis_checker_idx;
          ALTER TABLE hand_analysis DROP COLUMN checker_version; ALTER TABLE hand_analysis DROP COLUMN checker_position;
          DROP TABLE deleted_hands; DROP TABLE range_presets; DROP TABLE node_lock_folders; DROP TABLE node_locks;
          ALTER TABLE hand_list DROP COLUMN hero_bluff; ALTER TABLE hand_list DROP COLUMN vs_bluff;
